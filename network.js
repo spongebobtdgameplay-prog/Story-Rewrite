@@ -919,11 +919,16 @@ async function EnterServerStage(StageId) {
 }
 
 async function CheckServerStage(StageId, RemovedIndexes, BranchId = "") {
+    // Completion mutates server progress. Invalidate any earlier /api/save read
+    // so it cannot be reused by the chapter map or overwrite this newer result.
+    const Generation = BeginSaveMutation();
+    ServerSaveRequestPromise = null;
+
     const Result = await ApiRequest("/api/stage/check", {
         method: "POST",
         body: JSON.stringify({ stageId: StageId, removedIndexes: RemovedIndexes, branchId: BranchId })
     });
-    if (Result?.save) StoreLastKnownServerSave(Result.save);
+    if (Result?.save) StoreLastKnownServerSave(Result.save, Generation);
     return Result;
 }
 
