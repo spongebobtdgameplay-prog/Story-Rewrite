@@ -5,7 +5,8 @@ const LevelPageState = {
     SelectedStageId: null,
     AutoStartStageId: null,
     Ready: false,
-    RefreshPromise: null
+    RefreshPromise: null,
+    RefreshAgain: false
 };
 
 window.addEventListener("DOMContentLoaded", InitLevelsPage);
@@ -62,42 +63,52 @@ async function InitLevelsPage() {
 }
 
 async function RefreshLevelsProgress() {
-    if (!LevelPageState.Ready || LevelPageState.RefreshPromise) {
+    if (!LevelPageState.Ready) return;
+
+    if (LevelPageState.RefreshPromise) {
+        // If the map is activated again during an older save read, queue a fresh
+        // read instead of letting that possibly stale response be the final render.
+        LevelPageState.RefreshAgain = true;
         return LevelPageState.RefreshPromise;
     }
 
     const Refresh = (async () => {
-        try {
-            const LatestSave = await FetchServerSave();
-            if (!LatestSave || !LevelPageState.Data) return;
+        do {
+            LevelPageState.RefreshAgain = false;
+            try {
+                const LatestSave = await FetchServerSave();
+                if (!LatestSave || !LevelPageState.Data) continue;
 
-            LevelPageState.Save = NormalizeSave(LevelPageState.Data, LatestSave);
-            ApplyStoryCosmetic(LevelPageState.Save);
+                LevelPageState.Save = NormalizeSave(LevelPageState.Data, LatestSave);
+                ApplyStoryCosmetic(LevelPageState.Save);
 
-            const CurrentStage = LevelPageState.Data.stages[LevelPageState.Save.currentStage];
-            if (CurrentStage && IsWorldUnlocked(LevelPageState.Save, CurrentStage.worldId)) {
-                LevelPageState.SelectedWorldId = CurrentStage.worldId;
-            } else if (!IsWorldUnlocked(LevelPageState.Save, LevelPageState.SelectedWorldId)) {
-                LevelPageState.SelectedWorldId = LevelPageState.Data.worlds.find(World =>
-                    IsWorldUnlocked(LevelPageState.Save, World.id)
-                )?.id || LevelPageState.Data.worlds[0]?.id;
+                const CurrentStage = LevelPageState.Data.stages[LevelPageState.Save.currentStage];
+                if (CurrentStage && IsWorldUnlocked(LevelPageState.Save, CurrentStage.worldId)) {
+                    LevelPageState.SelectedWorldId = CurrentStage.worldId;
+                } else if (!IsWorldUnlocked(LevelPageState.Save, LevelPageState.SelectedWorldId)) {
+                    LevelPageState.SelectedWorldId = LevelPageState.Data.worlds.find(World =>
+                        IsWorldUnlocked(LevelPageState.Save, World.id)
+                    )?.id || LevelPageState.Data.worlds[0]?.id;
+                }
+
+                LevelPageState.SelectedStageId = GetDefaultStageId(LevelPageState.SelectedWorldId);
+                RenderLevelsPage();
+            } catch (Error) {
+                console.warn("Could not refresh chapter-map progress:", Error);
             }
-
-            LevelPageState.SelectedStageId = GetDefaultStageId(LevelPageState.SelectedWorldId);
-            RenderLevelsPage();
-        } catch (Error) {
-            console.warn("Could not refresh chapter-map progress:", Error);
-        }
+        } while (LevelPageState.RefreshAgain && LevelPageState.Ready);
     })();
 
     LevelPageState.RefreshPromise = Refresh;
     try {
         await Refresh;
     } finally {
-        if (LevelPageState.RefreshPromise === Refresh) LevelPageState.RefreshPromise = null;
+        if (LevelPageState.RefreshPromise === Refresh) {
+            LevelPageState.RefreshPromise = null;
+            LevelPageState.RefreshAgain = false;
+        }
     }
 }
-
 function ApplyChapterMapGradients() {
     window.GlobalModule?.gradients?.applySurfaces?.();
 }
