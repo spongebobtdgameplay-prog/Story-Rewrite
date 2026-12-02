@@ -387,7 +387,7 @@
             if (Status) Status.textContent = Error.status === 403 ? "Access not authorized" : (Error.message || "Could not load workspace");
             if (Error.status === 401) return;
             if (Error.status === 403) {
-                for (const Id of ["ThinkSafetyBotMetric", "ThinkAlertsCard", "ThinkSafetyPolicyCard", "ThinkSafetyBotCard"]) {
+                for (const Id of ["ThinkSafetyBotMetric", "ThinkAlertsCard", "ThinkSafetyPolicyCard", "ThinkSafetyBotCard", "ThinkChatReportsCard"]) {
                     if ($(Id)) $(Id).hidden = true;
                 }
             }
