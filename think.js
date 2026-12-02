@@ -151,6 +151,83 @@
         if (Metric) Metric.textContent = String(Items.filter(Item => Item.status === "pending").length);
     }
 
+    function ChatReportActions(Report) {
+        const Buttons = [];
+        if (Report.status === "pending" && Overview.permissions.canMarkReports) {
+            Buttons.push('<button class="ThinkButton small" type="button" data-report-status="under_review" data-report-id="' + Esc(Report.report_id) + '">Open review</button>');
+        }
+        if (Report.status === "under_review" && Overview.permissions.canReviewReports) {
+            Buttons.push('<button class="ThinkButton small primary" type="button" data-report-status="confirmed" data-report-id="' + Esc(Report.report_id) + '">Confirm violation</button>');
+            Buttons.push('<button class="ThinkButton small" type="button" data-report-status="cleared" data-report-id="' + Esc(Report.report_id) + '">Clear report</button>');
+            Buttons.push('<button class="ThinkButton small danger" type="button" data-report-status="dismissed" data-report-id="' + Esc(Report.report_id) + '">Dismiss duplicate</button>');
+        }
+        return Buttons.length ? '<div class="ThinkActions">' + Buttons.join("") + "</div>" : "";
+    }
+
+    function RenderChatReports() {
+        const Card = $("ThinkChatReportsCard");
+        const Container = $("ThinkChatReports");
+        if (!Card || !Container) return;
+        const CanView = Boolean(Overview.permissions.canViewReports);
+        Card.hidden = !CanView;
+        if (!CanView) return;
+
+        const Search = String($("ThinkChatReportSearch")?.value || "").trim().toLowerCase();
+        const Filter = String($("ThinkChatReportStatusFilter")?.value || "open");
+        const All = Overview.chatReports || [];
+        const OpenCount = All.filter(Report => ["pending", "under_review"].includes(Report.status)).length;
+        const Count = $("ThinkChatReportsCount");
+        if (Count) Count.textContent = OpenCount + " open · " + All.length + " stored";
+
+        const Items = All.filter(Report => {
+            if (Filter === "open" && !["pending", "under_review"].includes(Report.status)) return false;
+            if (Filter === "resolved" && !["confirmed", "cleared", "dismissed"].includes(Report.status)) return false;
+            if (["pending", "under_review", "confirmed", "cleared", "dismissed"].includes(Filter) && Report.status !== Filter) return false;
+            if (!Search) return true;
+            return [
+                Report.report_id, Report.room_code, Report.reporter_username, Report.reported_username,
+                Report.message_text, Report.safetybot_assessment?.summary, Report.review_note
+            ].some(Value => String(Value || "").toLowerCase().includes(Search));
+        });
+
+        Container.innerHTML = Items.length ? Items.map(Report => {
+            const Assessment = Report.safetybot_assessment && typeof Report.safetybot_assessment === "object"
+                ? Report.safetybot_assessment
+                : {};
+            const BotStatus = String(Report.safetybot_status || "queued");
+            const BotSummary = BotStatus === "reviewed"
+                ? String(Assessment.summary || "SafetyBot completed the assessment without a summary.")
+                : BotStatus === "processing"
+                    ? "SafetyBot is assessing this report in the background. Human review remains separate."
+                    : BotStatus === "failed"
+                        ? String(Assessment.summary || "SafetyBot could not complete its assessment. A human reviewer can still review the evidence.")
+                        : "Queued for SafetyBot assessment. The report stays pending until a human reviewer opens it.";
+            const Recommendation = Assessment.recommendation
+                ? "Recommendation: " + StatusText(Assessment.recommendation) + " · confidence: " + String(Assessment.confidence || "low")
+                : "No recommendation recorded yet.";
+            const Categories = Array.isArray(Assessment.categories) && Assessment.categories.length
+                ? " · categories: " + Assessment.categories.join(", ")
+                : "";
+            const Context = Array.isArray(Report.conversation_json) ? Report.conversation_json : [];
+            const ContextHtml = Context.length
+                ? '<details class="ThinkReportContext"><summary>Conversation context (' + Context.length + ' messages)</summary><ol>' +
+                    Context.map(Message => '<li class="' + (Message.reported ? "reported" : "") + '"><strong>' + Esc(Message.username || "Player") + '</strong>' + Esc(Message.text || "") + "</li>").join("") +
+                  "</ol></details>"
+                : "";
+            const ReviewNote = Report.review_note
+                ? '<p class="ThinkReportReviewNote"><b>Human review note · ' + Esc(Report.reviewed_by || "Reviewer") + ':</b> ' + Esc(Report.review_note) + "</p>"
+                : "";
+            return '<article class="ThinkRow ThinkReportRow"><div class="ThinkReportMain">' +
+                '<div class="ThinkReportHeading"><strong>Report ' + Esc(String(Report.report_id || "").slice(0, 8)) + " · " + Esc(Report.reported_username) + "</strong>" +
+                Badge(Report.status) + Badge(BotStatus) + '</div>' +
+                '<div class="ThinkMeta"><span>Reported by ' + Esc(Report.reporter_username) + '</span><span>Room ' + Esc(Report.room_code) + '</span><span>' + Esc(DateText(Report.created_at)) + '</span></div>' +
+                '<div class="ThinkReportMessage">' + Esc(Report.message_text || "") + "</div>" +
+                '<div class="ThinkReportAssessment"><strong>SafetyBot advisory assessment · ' + Esc(BotStatus === "reviewed" ? Recommendation + Categories : StatusText(BotStatus)) + '</strong><p>' + Esc(BotSummary) + "</p></div>" +
+                ContextHtml + ReviewNote + ChatReportActions(Report) +
+                "</div></article>";
+        }).join("") : Empty(Filter === "open" ? "No open chat reports. New reports will appear here." : "No chat reports match this filter.");
+    }
+
     function RenderIdeas() {
         const Container = $("ThinkIdeas");
         if (!Container) return;
@@ -199,6 +276,8 @@
         RenderAlerts();
         RenderRoster();
         RenderCases();
+        RenderChatReports();
+        if ($("ThinkChatReportsCard")) $("ThinkChatReportsCard").hidden = !Overview.permissions.canViewReports;
         RenderRequests();
         RenderIdeas();
         RenderAudit();
@@ -233,11 +312,21 @@
         if (!Modal || !Input || !Title || !Intro || !Label || !Submit) return;
         PendingReviewAction = Action;
         ReviewReturnFocus = document.activeElement;
-        const IsCase = Action.type === "case", IsRequired = Number(Action.minimum || 0) > 0;
-        Title.textContent = IsCase ? "Confirm investigation finding" : Action.decision === "approve" ? "Approve higher-action request" : "Reject higher-action request";
-        Intro.textContent = IsCase ? "Record the evidence-based reason for confirming this case." : "Record the review decision for this linked investigation.";
-        Label.textContent = IsCase ? "Why does the evidence support confirming this finding?" : Action.decision === "approve" ? "Explain why the evidence justifies this action" : "Reason for rejection (optional)";
-        Submit.textContent = IsCase ? "Confirm finding" : Action.decision === "approve" ? "Approve request" : "Reject request";
+        const IsCase = Action.type === "case", IsReport = Action.type === "report";
+        const IsRequired = Number(Action.minimum || 0) > 0;
+        const ReportTitle = { confirmed: "Confirm reported violation", cleared: "Clear chat report", dismissed: "Dismiss duplicate report" };
+        Title.textContent = IsReport
+            ? (ReportTitle[Action.status] || "Review chat report")
+            : IsCase ? "Confirm investigation finding" : Action.decision === "approve" ? "Approve higher-action request" : "Reject higher-action request";
+        Intro.textContent = IsReport
+            ? "Record the evidence-based reason for this human decision. This does not automatically remove a message or punish an account."
+            : IsCase ? "Record the evidence-based reason for confirming this case." : "Record the review decision for this linked investigation.";
+        Label.textContent = IsReport
+            ? "Why is this report being resolved this way?"
+            : IsCase ? "Why does the evidence support confirming this finding?" : Action.decision === "approve" ? "Explain why the evidence justifies this action" : "Reason for rejection (optional)";
+        Submit.textContent = IsReport
+            ? (ReportTitle[Action.status] || "Submit report decision")
+            : IsCase ? "Confirm finding" : Action.decision === "approve" ? "Approve request" : "Reject request";
         Input.value = "";
         Input.required = IsRequired;
         Input.minLength = IsRequired ? Number(Action.minimum) : 0;
@@ -262,7 +351,8 @@
         if (Submit) Submit.disabled = true;
         SetReviewModalFeedback("Submitting review…", true);
         try {
-            if (Action.type === "case") await Post("/api/think/cases/" + Action.id + "/status", { status: "confirmed", note: Note });
+            if (Action.type === "report") await Post("/api/think/reports/" + Action.id + "/review", { status: Action.status, note: Note });
+            else if (Action.type === "case") await Post("/api/think/cases/" + Action.id + "/status", { status: "confirmed", note: Note });
             else await Post("/api/think/requests/" + Action.id + "/review", { decision: Action.decision, note: Note, durationMinutes: 1440 });
             CloseReviewNoteModal();
             await Load();
@@ -297,7 +387,7 @@
             if (Status) Status.textContent = Error.status === 403 ? "Access not authorized" : (Error.message || "Could not load workspace");
             if (Error.status === 401) return;
             if (Error.status === 403) {
-                for (const Id of ["ThinkSafetyBotMetric", "ThinkAlertsCard", "ThinkSafetyPolicyCard", "ThinkSafetyBotCard"]) {
+                for (const Id of ["ThinkSafetyBotMetric", "ThinkAlertsCard", "ThinkSafetyPolicyCard", "ThinkSafetyBotCard", "ThinkChatReportsCard"]) {
                     if ($(Id)) $(Id).hidden = true;
                 }
             }
@@ -373,13 +463,23 @@
 
     if ($("CaseSearch")) $("CaseSearch").addEventListener("input", RenderCases);
     if ($("CaseStatusFilter")) $("CaseStatusFilter").addEventListener("change", RenderCases);
+    if ($("ThinkChatReportSearch")) $("ThinkChatReportSearch").addEventListener("input", RenderChatReports);
+    if ($("ThinkChatReportStatusFilter")) $("ThinkChatReportStatusFilter").addEventListener("change", RenderChatReports);
     Root.querySelectorAll(".ThinkReload").forEach(Button => Button.addEventListener("click", Load));
 
     Root.addEventListener("click", async Event => {
         const Button = Event.target.closest("button");
         if (!Button || !Overview) return;
         try {
-            if (Button.dataset.caseStatus) {
+            if (Button.dataset.reportStatus) {
+                const ReportId = String(Button.dataset.reportId || "");
+                if (Button.dataset.reportStatus === "under_review") {
+                    await Post("/api/think/reports/" + encodeURIComponent(ReportId) + "/review", { status: "under_review" });
+                    await Load();
+                } else {
+                    OpenReviewNoteModal({ type: "report", id: ReportId, status: Button.dataset.reportStatus, minimum: 25 });
+                }
+            } else if (Button.dataset.caseStatus) {
                 const CaseId = Number(Button.dataset.caseId);
                 if (Button.dataset.caseStatus === "confirmed") {
                     OpenReviewNoteModal({ type: "case", id: CaseId, minimum: 25 });

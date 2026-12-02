@@ -46,10 +46,91 @@ Module.prototype._compile = function(Content, Filename) {
             throw new Error("server-v19 moderation patch failed: room:chat handler boundary.");
         }
 
-        const NewChatHandler = "    Socket.on(\"room:chat\", async Payload => {\n        const Room = GetRoomForSocket(Socket);\n        if (!Room) return;\n        if (Room.chatBannedNames.has(Socket.data.username)) {\n            Socket.emit(\"room:chatError\", { error: \"The host has disabled your room chat.\" });\n            return;\n        }\n        if (!Payload || typeof Payload !== \"object\" || Array.isArray(Payload)) return;\n\n        const RawText = NormalizeChatLayoutTextV19(Payload.text, ChatMaxLength);\n        if (!RawText) return;\n        if (RawText.length > ChatMaxLength) {\n            Socket.emit(\"room:chatError\", { error: \"Messages are limited to \" + ChatMaxLength + \" characters.\" });\n            return;\n        }\n        if (!AllowChatMessage(Socket)) return;\n\n        const Stage = StagesData.stages[Room.stageId];\n        const VoteOption = ParseVoteOption(RawText, Stage);\n        if (VoteOption !== null && Room.status === \"playing\") {\n            ToggleRoomVote(Room, Socket, VoteOption, true);\n            return;\n        }\n\n        if (Socket.data.chatFilterBusy) {\n            Socket.emit(\"room:chatError\", { error: \"Your previous message is still being checked.\" });\n            return;\n        }\n\n        Socket.data.chatFilterBusy = true;\n\n        try {\n            const ModerationInput = MaskChatProfanityV19(RawText);\n            const HasUnmaskedContent = /[\p{L}\p{N}]/u.test(ModerationInput);\n            const Moderation = HasUnmaskedContent\n                ? await CheckRemoteChatModeration(ModerationInput)\n                : { flagged: false, categories: [], fallback: false };\n\n            if (GetRoomForSocket(Socket) !== Room || !Room.players.has(Socket.id)) return;\n\n            if (Moderation.flagged) {\n                const Detected = Moderation.categories.length\n                    ? Moderation.categories.map(Category => String(Category).replace(/_/g, \" \")).join(\", \")\n                    : \"Abusive content\";\n\n                Socket.emit(\"room:chatError\", { error: \"Your message was blocked by chat moderation.\" });\n                Socket.emit(\"room:contentWarning\", {\n                    detected: Detected,\n                    aiDetected: true,\n                    contentWarning: true\n                });\n                return;\n            }\n\n            const Text = Moderation.fallback\n                ? CensorChatTextLocalFallbackV19(RawText)\n                : MaskChatProfanityV19(RawText);\n            if (!Text) return;\n\n            const Message = { username: Socket.data.username, text: Text, sentAt: Date.now() };\n            if (BlockSplitMessageAbuse(Room, Message, Socket)) return;\n\n            Room.messages.push(Message);\n            Room.messages = Room.messages.slice(-ChatHistoryLimit);\n            Io.to(Room.code).emit(\"room:chat\", Message);\n            QueueAutomaticAbuseReview(Room, Message);\n        } catch (Error) {\n            console.error(\"Chat moderation failed\", Error);\n            Socket.emit(\"room:chatError\", {\n                error: \"Chat moderation is temporarily unavailable.\"\n            });\n        } finally {\n            Socket.data.chatFilterBusy = false;\n        }\n    });";
+        const NewChatHandler = "    Socket.on(\"room:chat\", async Payload => {\n        const Room = GetRoomForSocket(Socket);\n        if (!Room) return;\n        if (Room.chatBannedNames.has(Socket.data.username)) {\n            Socket.emit(\"room:chatError\", { error: \"The host has disabled your room chat.\" });\n            return;\n        }\n        if (!Payload || typeof Payload !== \"object\" || Array.isArray(Payload)) return;\n\n        const RawText = NormalizeChatLayoutTextV19(Payload.text, ChatMaxLength);\n        if (!RawText) return;\n        if (RawText.length > ChatMaxLength) {\n            Socket.emit(\"room:chatError\", { error: \"Messages are limited to \" + ChatMaxLength + \" characters.\" });\n            return;\n        }\n        if (!AllowChatMessage(Socket)) return;\n\n        const Stage = StagesData.stages[Room.stageId];\n        const VoteOption = ParseVoteOption(RawText, Stage);\n        if (VoteOption !== null && Room.status === \"playing\") {\n            ToggleRoomVote(Room, Socket, VoteOption, true);\n            return;\n        }\n\n        if (Socket.data.chatFilterBusy) {\n            Socket.emit(\"room:chatError\", { error: \"Your previous message is still being checked.\" });\n            return;\n        }\n\n        Socket.data.chatFilterBusy = true;\n\n        try {\n            const ModerationInput = MaskChatProfanityV19(RawText);\n            const HasUnmaskedContent = /[\p{L}\p{N}]/u.test(ModerationInput);\n            const Moderation = HasUnmaskedContent\n                ? await CheckRemoteChatModeration(ModerationInput)\n                : { flagged: false, categories: [], fallback: false };\n\n            if (GetRoomForSocket(Socket) !== Room || !Room.players.has(Socket.id)) return;\n\n            if (Moderation.flagged) {\n                const Detected = Moderation.categories.length\n                    ? Moderation.categories.map(Category => String(Category).replace(/_/g, \" \")).join(\", \")\n                    : \"Abusive content\";\n\n                Socket.emit(\"room:chatError\", { error: \"Your message was blocked by chat moderation.\" });\n                Socket.emit(\"room:contentWarning\", {\n                    detected: Detected,\n                    aiDetected: true,\n                    contentWarning: true\n                });\n                return;\n            }\n\n            const Text = Moderation.fallback\n                ? CensorChatTextLocalFallbackV19(RawText)\n                : MaskChatProfanityV19(RawText);\n            if (!Text) return;\n\n            const Message = { id: crypto.randomUUID(), username: Socket.data.username, text: Text, sentAt: Date.now() };\n            if (BlockSplitMessageAbuse(Room, Message, Socket)) return;\n\n            Room.messages.push(Message);\n            Room.messages = Room.messages.slice(-ChatHistoryLimit);\n            Io.to(Room.code).emit(\"room:chat\", Message);\n            // Manual reports are handled by the persistent review queue; no post-send auto-punishment.\n        } catch (Error) {\n            console.error(\"Chat moderation failed\", Error);\n            Socket.emit(\"room:chatError\", {\n                error: \"Chat moderation is temporarily unavailable.\"\n            });\n        } finally {\n            Socket.data.chatFilterBusy = false;\n        }\n    });";
         Source = Source.slice(0, StartIndex)
             + NewChatHandler + "\n\n"
             + Source.slice(EndIndex);
+
+
+        const ReportHandlerAnchor = '    Socket.on("room:start", async (Payload, Reply = () => {}) => {';
+        if (Source.split(ReportHandlerAnchor).length !== 2) {
+            throw new Error("server-v19 moderation patch failed: persistent report handler insertion anchor.");
+        }
+                const ReportHandler = [
+            '    Socket.on("room:report", async (Payload, Reply = () => {}) => {',
+            '        try {',
+            '            const Room = GetRoomForSocket(Socket);',
+            '            const Reporter = Room?.players.get(Socket.id);',
+            '            if (!Room || !Reporter) return Reply({ ok: false, error: "Join a room before reporting a message." });',
+            '',
+            '            const MessageId = String(Payload?.messageId || "").trim();',
+            '            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(MessageId)) {',
+            '                return Reply({ ok: false, error: "That message cannot be reported." });',
+            '            }',
+            '',
+            '            const Message = FindRoomMessage(Room, MessageId);',
+            '            if (!Message || Message.bot || Message.system || Message.vote || String(Message.username || "").toLowerCase() === "storybot") {',
+            '                return Reply({ ok: false, error: "That message is no longer available to report." });',
+            '            }',
+            '',
+            '            const ReporterUsername = NormalizeUsername(Reporter.username || Socket.data.username);',
+            '            const ReportedUsername = NormalizeUsername(Message.username);',
+            '            if (!ReporterUsername || !ReportedUsername || ReporterUsername.toLowerCase() === ReportedUsername.toLowerCase()) {',
+            '                return Reply({ ok: false, error: "You cannot report your own message." });',
+            '            }',
+            '',
+            '            const Now = Date.now();',
+            '            const RecentReports = Array.isArray(Socket.data.chatReportTimes)',
+            '                ? Socket.data.chatReportTimes.filter(Time => Now - Time < 10 * 60 * 1000)',
+            '                : [];',
+            '            if (RecentReports.length >= 10) {',
+            '                Socket.data.chatReportTimes = RecentReports;',
+            '                return Reply({ ok: false, error: "You have reached the report limit. Try again later." });',
+            '            }',
+            '            RecentReports.push(Now);',
+            '            Socket.data.chatReportTimes = RecentReports;',
+            '',
+            '            const Messages = Array.isArray(Room.messages) ? Room.messages : [];',
+            '            const MessageIndex = Messages.findIndex(Entry => String(Entry?.id || "") === MessageId);',
+            '            const Context = MessageIndex >= 0',
+            '                ? Messages.slice(Math.max(0, MessageIndex - 5), Math.min(Messages.length, MessageIndex + 6))',
+            '                : [Message];',
+            '            const ConversationContext = Context.map(Entry => ({',
+            '                username: String(Entry?.username || "Player").slice(0, 32),',
+            '                text: String(Entry?.text || "").slice(0, 260),',
+            '                sentAt: Math.max(0, Math.floor(Number(Entry?.sentAt) || 0)),',
+            '                reported: String(Entry?.id || "") === MessageId',
+            '            }));',
+            '',
+            '            const Runtime = GetThinkRuntime();',
+            '            if (typeof Runtime.enqueueChatReport !== "function") {',
+            '                throw new Error("The persistent report queue is not available.");',
+            '            }',
+            '            const Stored = await Runtime.enqueueChatReport({',
+            '                reportId: crypto.randomUUID(),',
+            '                roomCode: Room.code,',
+            '                messageId: MessageId,',
+            '                reporterUsername: ReporterUsername,',
+            '                reportedUsername: ReportedUsername,',
+            '                messageText: String(Message.text || "").slice(0, 500),',
+            '                messageSentAt: Math.max(0, Math.floor(Number(Message.sentAt) || Now)),',
+            '                conversationContext: ConversationContext',
+            '            });',
+            '            if (!Stored?.ok) return Reply({ ok: false, error: Stored?.error || "That report could not be saved." });',
+            '',
+            '            return Reply({',
+            '                ok: true,',
+            '                reportId: String(Stored.reportId || ""),',
+            '                status: "pending",',
+            '                safetybotStatus: "queued"',
+            '            });',
+            '        } catch (Error) {',
+            '            console.error("Persistent chat report queue failed", String(Error?.message || Error).slice(0, 180));',
+            '            return Reply({ ok: false, error: "The report queue is temporarily unavailable. Try again shortly." });',
+            '        }',
+            '    });'
+        ].join("\n");
+        Source = Source.replace(ReportHandlerAnchor, ReportHandler + "\n\n" + ReportHandlerAnchor);
 
         ModerationPatchApplied = true;
         return OriginalCompile.call(this, Source, Filename);

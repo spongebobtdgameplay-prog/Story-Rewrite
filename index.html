@@ -24,8 +24,11 @@ body,
 html {
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #4d301f;
-    background-image: none;
+    background-color: var(--story-gradient-base, #4d301f);
+    background-image: var(--story-global-gradient-image, var(--story-theme-image-parchment));
+    background-repeat: var(--story-global-gradient-repeat, repeat);
+    background-size: var(--story-global-gradient-size, cover);
+    background-position: var(--story-global-gradient-position, center);
 }
 
 body {
@@ -51,7 +54,11 @@ body {
     padding: 24px;
     color: #f5e3c4;
     text-align: center;
-    background: var(--story-gradient-token-156);
+    background-color: var(--story-gradient-base, #4d301f);
+    background-image: var(--story-global-gradient-image, var(--story-theme-image-parchment));
+    background-repeat: var(--story-global-gradient-repeat, repeat);
+    background-size: var(--story-global-gradient-size, cover);
+    background-position: var(--story-global-gradient-position, center);
 }
 
 #StoryShellLoading[hidden] {
@@ -105,7 +112,11 @@ body {
     display: block;
     visibility: hidden;
     border: 0;
-    background: #8a6749;
+    background-color: var(--story-gradient-base, #4d301f);
+    background-image: var(--story-global-gradient-image, var(--story-theme-image-parchment));
+    background-repeat: var(--story-global-gradient-repeat, repeat);
+    background-size: var(--story-global-gradient-size, cover);
+    background-position: var(--story-global-gradient-position, center);
     touch-action: pan-x pan-y pinch-zoom;
     overscroll-behavior: none;
 }
@@ -264,11 +275,11 @@ body {
 </style>
 <script src="server-config.js?v=20261106-sameorigin1"></script>
 <script src="auth-bootstrap.js?v=20261125-marker-renamed1"></script>
-    <link rel="stylesheet" href="global-module.css?v=20261120-gradient-cache-stabilization1">
+    <link rel="stylesheet" href="global-module.css?v=20261202-shell-gradient-sync1">
     <script src="global-module.js?v=20261125-gradient-no-flicker1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
 </head>
-<body>
+<body data-story-gradient-theme="parchment">
 <div id="StoryShellRoot">
     <div id="StoryShellLoading" role="status" aria-live="polite" aria-busy="true">
         <div class="StoryShellLoadingCard">
