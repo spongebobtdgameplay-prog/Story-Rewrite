@@ -1,6 +1,21 @@
 let GameReconnectAttempts = 0;
 let GameReconnectTimer = null;
 
+window.StoryRewriteTabClosing = Boolean(window.StoryRewriteTabClosing);
+window.addEventListener("pagehide", Event => {
+    if (Event.persisted) return;
+    window.StoryRewriteTabClosing = true;
+    if (GameReconnectTimer) {
+        clearTimeout(GameReconnectTimer);
+        GameReconnectTimer = null;
+    }
+    try {
+        if (MultiplayerSocket?.connected) {
+            MultiplayerSocket.emit("session:end", { reason: "tab_closed" });
+        }
+    } catch {}
+}, { capture: true });
+
 function SetGameConnectionStatus(Text, Tone = "neutral") {
     const Status = document.getElementById("StatusText");
     if (!Status) return;
@@ -26,7 +41,7 @@ StartMultiplayer = function() {
     if (typeof BindChatModerationSocket === "function") BindChatModerationSocket(MultiplayerSocket);
 
     const JoinCurrentRoom = () => {
-        if (!MultiplayerSocket?.connected) return;
+        if (window.StoryRewriteTabClosing || !MultiplayerSocket?.connected) return;
 
         SetGameConnectionStatus("Rejoining the multiplayer room...");
         MultiplayerSocket.timeout(12000).emit("room:join", { code: RoomCode }, (Error, Result) => {
@@ -53,6 +68,11 @@ StartMultiplayer = function() {
     };
 
     MultiplayerSocket.on("connect", () => {
+        if (window.StoryRewriteTabClosing) {
+            MultiplayerSocket.emit("session:end", { reason: "tab_closed" });
+            MultiplayerSocket.disconnect();
+            return;
+        }
         GameReconnectAttempts = 0;
         if (GameReconnectTimer) {
             clearTimeout(GameReconnectTimer);
@@ -62,7 +82,7 @@ StartMultiplayer = function() {
     });
 
     MultiplayerSocket.on("disconnect", Reason => {
-        if (Reason === "io client disconnect") return;
+        if (window.StoryRewriteTabClosing || Reason === "io client disconnect") return;
         SetGameConnectionStatus("Reconnecting to multiplayer...");
 
         if (GameReconnectTimer) clearTimeout(GameReconnectTimer);
@@ -72,6 +92,7 @@ StartMultiplayer = function() {
     });
 
     MultiplayerSocket.on("connect_error", Error => {
+        if (window.StoryRewriteTabClosing) return;
         if (GameConnectionIsFatal(Error)) {
             SetGameConnectionStatus("Your sign-in expired. Sign in again.", "bad");
             return;
