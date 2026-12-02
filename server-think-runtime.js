@@ -70,7 +70,7 @@ function createThinkRuntime(Dependencies) {
                 "WITH next_report AS (" +
                     " SELECT report_id FROM story_chat_reports" +
                     " WHERE safetybot_status = 'queued' AND status IN ('pending','under_review')" +
-                    " ORDER BY created_at ASC, report_id ASC FOR UPDATE SKIP LOCKED LIMIT 1" +
+                    " ORDER BY created_at ASC, report_id ASC LIMIT 1 FOR UPDATE SKIP LOCKED" +
                 ") " +
                 "UPDATE story_chat_reports AS Report " +
                 "SET safetybot_status = 'processing', safetybot_attempts = Report.safetybot_attempts + 1, updated_at = NOW() " +
