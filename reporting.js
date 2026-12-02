@@ -108,10 +108,13 @@ function SubmitChatReport(Message, Button) {
         }
 
         Button.dataset.reportId = Result.reportId || "";
-        Button.textContent = "Reported";
+        Button.textContent = "Queued";
         Button.disabled = true;
-        Button.setAttribute("aria-label", "Message reported");
-        ShowChatModerationNotice("Report received and added to the review queue.", true);
+        Button.setAttribute("aria-label", "Message added to the moderation queue");
+        ShowChatModerationNotice(
+            "Report saved. SafetyBot will add an assessment; an authorized moderator makes the decision.",
+            true
+        );
     });
 }
 
