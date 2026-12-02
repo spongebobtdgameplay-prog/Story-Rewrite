@@ -809,6 +809,7 @@
             repeat: String(Definition.repeat || "no-repeat"),
             size: String(Definition.size || "cover"),
             position: String(Definition.position || "center center"),
+            attachment: String(Definition.attachment || "scroll"),
             color: String(Definition.color || "#4d301f")
         }));
         return true;
@@ -826,7 +827,8 @@
         image: "var(--story-theme-image-parchment)",
         repeat: "repeat, repeat, no-repeat, no-repeat, no-repeat",
         size: "120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh",
-        position: "0 0, 0 0, center top, center top, center top"
+        position: "0 0, 0 0, center top, center top, center top",
+        attachment: "fixed, fixed, fixed, fixed, fixed"
     });
     RegisterTheme("paper", {
         image: "var(--story-theme-image-paper)"
@@ -878,6 +880,7 @@
         Root.style.setProperty("--story-global-gradient-repeat", Definition.repeat);
         Root.style.setProperty("--story-global-gradient-size", Definition.size);
         Root.style.setProperty("--story-global-gradient-position", Definition.position);
+        Root.style.setProperty("--story-global-gradient-attachment", Definition.attachment);
         return true;
     }
 
