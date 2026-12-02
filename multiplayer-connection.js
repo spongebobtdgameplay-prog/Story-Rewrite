@@ -2,6 +2,17 @@ let MultiplayerReconnectAttempts = 0;
 let MultiplayerReconnectTimer = null;
 let MultiplayerRoomRejoinInFlight = false;
 
+window.StoryRewriteTabClosing = Boolean(window.StoryRewriteTabClosing);
+window.addEventListener("pagehide", Event => {
+    if (Event.persisted) return;
+    window.StoryRewriteTabClosing = true;
+    try {
+        if (MultiplayerSocket?.connected) {
+            MultiplayerSocket.emit("session:end", { reason: "tab_closed" });
+        }
+    } catch {}
+}, { capture: true });
+
 const MULTIPLAYER_BACKEND_RETRIES = 3;
 const MULTIPLAYER_SOCKET_WAIT_MS = 20000;
 const MULTIPLAYER_SCRIPT_RETRIES = 4;
@@ -312,6 +323,7 @@ BindSocket = function(Socket) {
     });
 
     Socket.on("disconnect", Reason => {
+        if (window.StoryRewriteTabClosing) return;
         if (typeof SetMultiplayerConnectionBadge === "function") SetMultiplayerConnectionBadge("reconnecting");
         if (Reason === "io client disconnect") return;
 
@@ -325,6 +337,7 @@ BindSocket = function(Socket) {
     });
 
     Socket.on("connect_error", Error => {
+        if (window.StoryRewriteTabClosing) return;
         if (typeof SetMultiplayerConnectionBadge === "function") SetMultiplayerConnectionBadge("reconnecting");
         if (IsFatalMultiplayerError(Error)) {
             const Target = MultiplayerState ? "room" : "lobby";
