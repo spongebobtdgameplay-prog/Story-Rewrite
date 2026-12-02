@@ -1,6 +1,6 @@
 let AccountMode = "register";
 let AccountStatusTimer = 0;
-let RegistrationChallengeRequired = false;
+let RegistrationChallengeRequired = true;
 let RegistrationTurnstileWidgetId = null;
 let RegistrationTurnstileToken = "";
 
@@ -12,6 +12,7 @@ function RenderRegistrationTurnstile() {
         RegistrationTurnstileWidgetId = window.turnstile.render(Widget, {
             sitekey: "0x4AAAAAAGGFz5TIyJ7WoKVe",
             theme: "auto",
+            action: "register",
             callback: Token => {
                 RegistrationTurnstileToken = String(Token || "");
             },
@@ -54,8 +55,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
 
     const ServerSetup = document.getElementById("ServerSetup");
-    document.getElementById("TurnstileContainer")?.classList.add("Hidden");
     if (!GetServerUrl()) ServerSetup.classList.remove("Hidden");
+    ShowRegistrationChallenge();
 
     document.getElementById("RegisterTab").addEventListener("click", () => SetMode("register"));
     document.getElementById("LoginTab").addEventListener("click", () => SetMode("login"));
