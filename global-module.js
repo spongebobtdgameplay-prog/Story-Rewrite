@@ -822,6 +822,12 @@
         size: "120px 96px, 120px 96px, 100% 100%, 100% 100%, 100% 100%",
         position: "0 0, 0 0, center center, center center, center center"
     });
+    RegisterTheme("terms", {
+        image: "var(--story-theme-image-parchment)",
+        repeat: "repeat, repeat, no-repeat, no-repeat, no-repeat",
+        size: "120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh",
+        position: "0 0, 0 0, center top, center top, center top"
+    });
     RegisterTheme("paper", {
         image: "var(--story-theme-image-paper)"
     });
@@ -857,6 +863,7 @@
         if (Body.classList.contains("MultiplayerPage")) return "multiplayer";
         if (Body.classList.contains("AccountSettingsPage")) return "account-settings";
         if (Body.classList.contains("AccountPage")) return "account";
+        if (Body.classList.contains("TermsPage")) return "terms";
         if (Body.classList.contains("paper-body")) return "paper";
         return "parchment";
     }
