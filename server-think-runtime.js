@@ -211,6 +211,25 @@ function createThinkRuntime(Dependencies) {
             .slice(0, Limit);
     }
 
+    function safeChatReportAssessment(Value) {
+        if (!Value || typeof Value !== "object" || Array.isArray(Value)) return {};
+        return {
+            recommendation: ["likely_violation", "likely_no_violation", "uncertain"].includes(Value.recommendation)
+                ? Value.recommendation
+                : "uncertain",
+            confidence: ["low", "medium", "high"].includes(Value.confidence)
+                ? Value.confidence
+                : "low",
+            categories: (Array.isArray(Value.categories) ? Value.categories : [])
+                .filter(Item => typeof Item === "string")
+                .slice(0, 5)
+                .map(Item => redactModerationText(Item, 48)),
+            summary: redactModerationText(Value.summary || "", 600),
+            assessedAt: redactModerationText(Value.assessedAt || "", 40),
+            source: "SafetyBot"
+        };
+    }
+
     async function readModerationHistory(Staff, TargetUsername) {
         if (!canRead(Staff?.role)) {
             const Error = new Error("Moderation history is available only to authorized Silicon Valley staff.");
@@ -301,7 +320,7 @@ function createThinkRuntime(Dependencies) {
                 message: redactModerationText(Row.message_text, 320),
                 status: String(Row.status || "pending"),
                 safetybotStatus: String(Row.safetybot_status || "queued"),
-                safetybotAssessment: Row.safetybot_assessment || {},
+                safetybotAssessment: safeChatReportAssessment(Row.safetybot_assessment),
                 reviewNote: redactModerationText(Row.review_note, 240),
                 reviewedBy: redactModerationText(Row.reviewed_by, 32),
                 createdAt: Row.created_at,
@@ -603,7 +622,7 @@ function createThinkRuntime(Dependencies) {
                     })),
                     status: String(Row.status || "pending"),
                     safetybot_status: String(Row.safetybot_status || "queued"),
-                    safetybot_assessment: Row.safetybot_assessment || {},
+                    safetybot_assessment: safeChatReportAssessment(Row.safetybot_assessment),
                     reviewed_by: redactModerationText(Row.reviewed_by, 32),
                     review_note: redactModerationText(Row.review_note, 600),
                     created_at: Row.created_at,
