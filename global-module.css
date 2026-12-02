@@ -29,6 +29,7 @@
     --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
     --story-global-gradient-size: 120px 96px, 120px 96px, 100% 100%, 100% 100%, 100% 100%;
     --story-global-gradient-position: 0 0, 0 0, center center, center center, center center;
+    --story-global-gradient-attachment: scroll;
 }
 
 /* Select each page's final theme before first paint. GlobalModule applies the same token after load. */
@@ -89,6 +90,7 @@
     --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
     --story-global-gradient-size: 120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh;
     --story-global-gradient-position: 0 0, 0 0, center top, center top, center top;
+    --story-global-gradient-attachment: fixed, fixed, fixed, fixed, fixed;
 }
 html {
     min-height: 100%;
@@ -97,7 +99,7 @@ html {
     background-repeat: var(--story-global-gradient-repeat) !important;
     background-position: var(--story-global-gradient-position) !important;
     background-size: var(--story-global-gradient-size) !important;
-    background-attachment: scroll !important;
+    background-attachment: var(--story-global-gradient-attachment, scroll) !important;
 }
 
 /* The global canvas is the html background. No fixed pseudo-element or body-level canvas. */
