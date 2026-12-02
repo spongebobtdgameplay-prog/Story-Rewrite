@@ -619,3 +619,39 @@ body.ThinkPage .ThinkButton.primary:hover {
 body.ThinkPage .ThinkButton.danger:hover {
     background: rgba(111,47,38,.25) !important;
 }
+
+
+.ThinkChatReportQueue .ThinkCardHead { align-items: flex-start; }
+.ThinkReportRow { display: block; }
+.ThinkReportMain { min-width: 0; }
+.ThinkReportHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ThinkReportMessage {
+    margin-top: 10px;
+    padding: 11px 12px;
+    border: 1px solid rgba(216,168,104,.2);
+    border-radius: 10px;
+    color: #f5e7d0;
+    background: rgba(8,6,4,.28);
+    font-size: .75rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.ThinkReportAssessment {
+    margin-top: 10px;
+    padding: 11px 12px;
+    border: 1px solid rgba(158,196,157,.2);
+    border-radius: 10px;
+    background: rgba(51,100,54,.08);
+}
+.ThinkReportAssessment strong { display: block; color: #d8e8c9; font-size: .6875rem; }
+.ThinkReportAssessment p { margin: 5px 0 0; color: #c7b99f; font-size: .6875rem; line-height: 1.55; }
+.ThinkReportContext { margin-top: 10px; color: var(--think-muted); font-size: .6875rem; }
+.ThinkReportContext summary { cursor: pointer; color: #d8c1a1; font-weight: 750; }
+.ThinkReportContext ol { display: grid; gap: 5px; margin: 8px 0 0; padding-left: 22px; }
+.ThinkReportContext li { padding: 5px 7px; border-radius: 7px; background: rgba(8,6,4,.22); line-height: 1.45; overflow-wrap: anywhere; }
+.ThinkReportContext li.reported { outline: 1px solid rgba(229,185,120,.45); color: #f2d4a6; }
+.ThinkReportContext li strong { display: inline; margin-right: 6px; color: #d7bd92; }
+.ThinkReportReviewNote { margin-top: 9px; color: #c4dfbf; font-size: .6875rem; line-height: 1.5; }
+.ThinkBadge.under_review { color: #f1d19a; border-color: rgba(229,185,120,.4); }
+.ThinkBadge.dismissed { color: #b7aaa0; }
