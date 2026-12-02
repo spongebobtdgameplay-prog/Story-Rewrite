@@ -30,6 +30,40 @@ const Database = DatabaseUrl
     })
     : null;
 
+let ChatReportSchemaPromise = null;
+
+async function EnsureChatReportSchema() {
+    if (!Database) throw new Error("The report database is unavailable.");
+    if (!ChatReportSchemaPromise) {
+        ChatReportSchemaPromise = (async () => {
+            await Database.query(`
+                CREATE TABLE IF NOT EXISTS story_chat_reports (
+                    report_id UUID PRIMARY KEY,
+                    room_code VARCHAR(6) NOT NULL,
+                    message_id UUID NOT NULL,
+                    reporter_username VARCHAR(32) NOT NULL,
+                    reported_username VARCHAR(32) NOT NULL,
+                    message_text TEXT NOT NULL,
+                    message_sent_at BIGINT NOT NULL,
+                    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    reviewed_by VARCHAR(32),
+                    reviewed_at TIMESTAMPTZ,
+                    UNIQUE (room_code, message_id, reporter_username)
+                )
+            `);
+            await Database.query(`
+                CREATE INDEX IF NOT EXISTS story_chat_reports_pending_created_idx
+                ON story_chat_reports (status, created_at DESC)
+            `);
+        })().catch(Error => {
+            ChatReportSchemaPromise = null;
+            throw Error;
+        });
+    }
+    return ChatReportSchemaPromise;
+}
+
 function DefaultSave() {
     const FirstWorld = StagesData.worlds[0];
     return {
@@ -819,10 +853,80 @@ Io.on("connection", Socket => {
         }
         if (!AllowChatMessage(Socket)) return;
 
-        const Message = { username: Socket.data.username, text: Text, sentAt: Date.now() };
+        const Message = { id: crypto.randomUUID(), username: Socket.data.username, text: Text, sentAt: Date.now() };
         Room.messages.push(Message);
         Room.messages = Room.messages.slice(-ChatHistoryLimit);
         Io.to(Room.code).emit("room:chat", Message);
+    });
+
+    Socket.on("room:report", async (Payload, Reply = () => {}) => {
+        try {
+            const Room = GetRoomForSocket(Socket);
+            if (!Room) return Reply({ ok: false, error: "Join a room before reporting a message." });
+
+            const MessageId = String(Payload?.messageId || "").trim();
+            if (!MessageId || MessageId.length > 80) {
+                return Reply({ ok: false, error: "That message cannot be reported." });
+            }
+
+            const Message = Room.messages.find(Entry => String(Entry?.id || "") === MessageId);
+            if (!Message) {
+                return Reply({ ok: false, error: "That message is no longer available to report." });
+            }
+
+            const Reporter = NormalizeUsername(Socket.data.username);
+            const ReportedUsername = NormalizeUsername(Message.username);
+            if (!Reporter || !ReportedUsername || Reporter === ReportedUsername) {
+                return Reply({ ok: false, error: "You cannot report your own message." });
+            }
+            if (Message.bot || Message.system || Message.vote || ReportedUsername === "StoryBot") {
+                return Reply({ ok: false, error: "That message cannot be reported." });
+            }
+
+            const Now = Date.now();
+            const RecentReports = Array.isArray(Socket.data.chatReportTimes)
+                ? Socket.data.chatReportTimes.filter(Time => Now - Time < 10 * 60 * 1000)
+                : [];
+            if (RecentReports.length >= 10) {
+                Socket.data.chatReportTimes = RecentReports;
+                return Reply({ ok: false, error: "You have reached the report limit. Try again later." });
+            }
+            RecentReports.push(Now);
+            Socket.data.chatReportTimes = RecentReports;
+
+            await EnsureChatReportSchema();
+            const ReportId = crypto.randomUUID();
+            const Result = await Database.query(
+                `INSERT INTO story_chat_reports (
+                    report_id, room_code, message_id, reporter_username,
+                    reported_username, message_text, message_sent_at, status
+                ) VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7, 'pending')
+                ON CONFLICT (room_code, message_id, reporter_username) DO NOTHING
+                RETURNING report_id`,
+                [
+                    ReportId,
+                    Room.code,
+                    Message.id,
+                    Reporter,
+                    ReportedUsername,
+                    String(Message.text || "").slice(0, ChatMaxLength),
+                    Math.max(0, Math.floor(Number(Message.sentAt) || Now))
+                ]
+            );
+
+            if (!Result.rowCount) {
+                return Reply({ ok: false, error: "You already reported this message." });
+            }
+
+            return Reply({
+                ok: true,
+                reportId: String(Result.rows[0].report_id),
+                status: "pending"
+            });
+        } catch (Error) {
+            console.error("Chat report queue failed", Error);
+            return Reply({ ok: false, error: "The report queue is temporarily unavailable. Try again shortly." });
+        }
     });
 
     Socket.on("room:start", async (Payload, Reply = () => {}) => {
