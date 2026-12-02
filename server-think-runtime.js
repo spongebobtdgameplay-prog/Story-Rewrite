@@ -65,7 +65,11 @@ function createThinkRuntime(Dependencies) {
         if (ChatReportWorkerBusy || !Database) return;
         ChatReportWorkerBusy = true;
         let Report = null;
+        let RetryScheduled = false;
         try {
+            await Database.query(
+                "UPDATE story_chat_reports SET safetybot_status = 'queued', updated_at = NOW() WHERE safetybot_status = 'processing' AND updated_at < NOW() - INTERVAL '5 minutes' AND status IN ('pending','under_review')"
+            );
             const Claimed = await Database.query(
                 "WITH next_report AS (" +
                     " SELECT report_id FROM story_chat_reports" +
@@ -116,6 +120,7 @@ function createThinkRuntime(Dependencies) {
         } catch (Error) {
             if (Report) {
                 const Retry = Number(Report.safetybot_attempts || 0) < 3;
+                RetryScheduled = Retry;
                 const FailureAssessment = {
                     version: 1,
                     recommendation: "uncertain",
@@ -136,7 +141,7 @@ function createThinkRuntime(Dependencies) {
             console.error("SafetyBot report assessment failed:", String(Error?.message || Error).slice(0, 180));
         } finally {
             ChatReportWorkerBusy = false;
-            scheduleChatReportWorker(Report ? 1500 : 12000);
+            scheduleChatReportWorker(RetryScheduled ? 30000 : Report ? 1500 : 12000);
         }
     }
 
@@ -208,6 +213,8 @@ function createThinkRuntime(Dependencies) {
             .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, "[redacted API key]")
             .replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/gi, "[redacted private key]")
             .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
+            .replace(/\b(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}\b/g, "[redacted phone]")
+            .replace(/\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/gi, "[redacted postal code]")
             .slice(0, Limit);
     }
 
