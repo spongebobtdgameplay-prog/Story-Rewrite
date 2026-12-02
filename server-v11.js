@@ -514,6 +514,7 @@ const NewChatHandlerPrefix = `    Socket.on("room:chat", async Payload => {
             if (!Text) return;
 
             const Message = { username: Socket.data.username, text: Text, sentAt: Date.now() };
+            Message.id = crypto.randomUUID();
             if (BlockSplitMessageAbuse(Room, Message, Socket)) return;
             Room.messages.push(Message);
             Room.messages = Room.messages.slice(-ChatHistoryLimit);
@@ -598,6 +599,7 @@ function ParseVoteOption(Text, Stage) {
 }
 
 function PushRoomMessage(Room, Message) {
+    if (!Message.id) Message.id = crypto.randomUUID();
     Room.messages.push(Message);
     Room.messages = Room.messages.slice(-ChatHistoryLimit);
     Io.to(Room.code).emit("room:chat", Message);
