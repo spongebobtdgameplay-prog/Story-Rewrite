@@ -228,24 +228,6 @@ function BindChatModerationSocket(Socket) {
         ShowAbuseContentWarning(Payload || {});
     });
 
-    Socket.on("room:reportResult", Payload => {
-        const ReportId = String(Payload?.reportId || "");
-        const Button = ReportId
-            ? document.querySelector('.ChatReportButton[data-report-id="' + CSS.escape(ReportId) + '"]')
-            : null;
-
-        if (Button) {
-            Button.textContent = Payload?.actionTaken ? "Removed" : "Reviewed";
-        }
-
-        ShowChatModerationNotice(
-            Payload?.actionTaken
-                ? "The reported message was removed and the player was warned."
-                : "The review did not find enough evidence to take action.",
-            Boolean(Payload?.actionTaken)
-        );
-    });
-
     Socket.on("room:moderationResult", Payload => {
         ShowAbuseContentWarning(Payload || {});
     });
@@ -325,7 +307,7 @@ setTimeout(() => clearInterval(ChatModerationBindTimer), 30000);
                     <div class="StoryTermsWarningLead">The multiplayer moderation filter flagged this message.</div>
                     <h3>Terms &amp; Conditions</h3>
                     <p>Multiplayer chat must not contain profanity, slurs, targeted harassment, threats, or other abusive conduct.</p>
-                    <div class="StoryTermsWarningRule"><strong>Context matters:</strong> A filter flag is not the same as a confirmed violation. Reports are reviewed in context. Attempts to bypass chat filters by splitting abusive terms into fragments can also count as a violation.</div>
+                    <div class="StoryTermsWarningRule"><strong>Context matters:</strong> A filter flag or report is not proof of a violation. Reports enter a review queue; SafetyBot's assessment is advisory, and an authorized human moderator records the decision. Attempts to bypass chat filters by splitting abusive terms into fragments can also count as a violation.</div>
                     <h3>What happens next</h3>
                     <p>Confirmed violations add warnings. Three confirmed warnings trigger a 10-minute automatic chat timeout.</p>
                     <div class="StoryTermsWarningActions">
