@@ -141,7 +141,7 @@ function createThinkRuntime(Dependencies) {
             console.error("SafetyBot report assessment failed:", String(Error?.message || Error).slice(0, 180));
         } finally {
             ChatReportWorkerBusy = false;
-            scheduleChatReportWorker(RetryScheduled ? 30000 : Report ? 1500 : 12000);
+            scheduleChatReportWorker(RetryScheduled ? 30000 : Report ? 5000 : 12000);
         }
     }
 
