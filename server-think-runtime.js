@@ -10,6 +10,8 @@ function createThinkRuntime(Dependencies) {
     const OwnerKey = "darius56";
     let SchemaPromise = null;
     const SafetyBotRequestWindows = new Map();
+    let ChatReportWorkerTimer = null;
+    let ChatReportWorkerBusy = false;
 
     async function ensureSchema() {
         if (!Database) throw new Error("The account database is not configured.");
@@ -28,12 +30,162 @@ function createThinkRuntime(Dependencies) {
                 await Database.query("CREATE INDEX IF NOT EXISTS story_rewrite_think_alerts_recipient_idx ON story_rewrite_think_alerts (recipient_username_key, created_at DESC)");
                 await Database.query("CREATE TABLE IF NOT EXISTS story_rewrite_think_access_requests (id BIGSERIAL PRIMARY KEY, requester_username_key TEXT NOT NULL, requester_username TEXT NOT NULL, requested_role TEXT NOT NULL CHECK (requested_role IN ('moderator','top_moderator')), reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')), reviewed_by TEXT, review_note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), reviewed_at TIMESTAMPTZ)");
                 await Database.query("CREATE TABLE IF NOT EXISTS story_rewrite_think_restrictions (username_key TEXT PRIMARY KEY, username TEXT NOT NULL, reason TEXT NOT NULL, restricted_by TEXT NOT NULL, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+                await Database.query("CREATE TABLE IF NOT EXISTS story_chat_reports (report_id UUID PRIMARY KEY, room_code VARCHAR(6) NOT NULL, message_id UUID NOT NULL, reporter_username VARCHAR(32) NOT NULL, reported_username VARCHAR(32) NOT NULL, message_text TEXT NOT NULL, message_sent_at BIGINT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), reviewed_by VARCHAR(32), reviewed_at TIMESTAMPTZ, UNIQUE (room_code, message_id, reporter_username))");
+                await Database.query("ALTER TABLE story_chat_reports ADD COLUMN IF NOT EXISTS conversation_json JSONB NOT NULL DEFAULT '[]'::jsonb");
+                await Database.query("ALTER TABLE story_chat_reports ADD COLUMN IF NOT EXISTS safetybot_status VARCHAR(16) NOT NULL DEFAULT 'queued'");
+                await Database.query("ALTER TABLE story_chat_reports ADD COLUMN IF NOT EXISTS safetybot_assessment JSONB NOT NULL DEFAULT '{}'::jsonb");
+                await Database.query("ALTER TABLE story_chat_reports ADD COLUMN IF NOT EXISTS safetybot_attempts INTEGER NOT NULL DEFAULT 0");
+                await Database.query("ALTER TABLE story_chat_reports ADD COLUMN IF NOT EXISTS review_note TEXT");
+                await Database.query("ALTER TABLE story_chat_reports ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
+                await Database.query("CREATE INDEX IF NOT EXISTS story_chat_reports_review_queue_idx ON story_chat_reports (status, safetybot_status, created_at ASC)");
+                await Database.query("UPDATE story_chat_reports SET safetybot_status = 'queued', updated_at = NOW() WHERE safetybot_status = 'processing' AND updated_at < NOW() - INTERVAL '5 minutes' AND status IN ('pending','under_review')");
             })().catch(Error => {
                 SchemaPromise = null;
                 throw Error;
             });
         }
-        return SchemaPromise;
+        return SchemaPromise.then(() => {
+            scheduleChatReportWorker(5000);
+        });
+    }
+
+    function scheduleChatReportWorker(DelayMs = 12000) {
+        if (ChatReportWorkerTimer || !Database) return;
+        ChatReportWorkerTimer = setTimeout(() => {
+            ChatReportWorkerTimer = null;
+            processNextChatReport().catch(Error => {
+                console.error("SafetyBot report queue worker failed:", String(Error?.message || Error).slice(0, 180));
+                scheduleChatReportWorker(15000);
+            });
+        }, Math.max(1000, Number(DelayMs) || 12000));
+        ChatReportWorkerTimer.unref?.();
+    }
+
+    async function processNextChatReport() {
+        if (ChatReportWorkerBusy || !Database) return;
+        ChatReportWorkerBusy = true;
+        let Report = null;
+        try {
+            const Claimed = await Database.query(
+                "WITH next_report AS (" +
+                    " SELECT report_id FROM story_chat_reports" +
+                    " WHERE safetybot_status = 'queued' AND status IN ('pending','under_review')" +
+                    " ORDER BY created_at ASC, report_id ASC FOR UPDATE SKIP LOCKED LIMIT 1" +
+                ") " +
+                "UPDATE story_chat_reports AS Report " +
+                "SET safetybot_status = 'processing', safetybot_attempts = Report.safetybot_attempts + 1, updated_at = NOW() " +
+                "FROM next_report WHERE Report.report_id = next_report.report_id " +
+                "RETURNING Report.report_id, Report.reporter_username, Report.reported_username, Report.message_text, Report.conversation_json, Report.safetybot_attempts"
+            );
+            Report = Claimed.rows[0] || null;
+            if (!Report) return;
+
+            const SafetyBot = require("./storybot-gemini-guest.js");
+            if (typeof SafetyBot.reviewChatReport !== "function") {
+                throw new Error("The SafetyBot report assessor is unavailable.");
+            }
+            const Assessment = await SafetyBot.reviewChatReport({
+                reporterUsername: Report.reporter_username,
+                reportedMessage: {
+                    username: Report.reported_username,
+                    text: Report.message_text
+                },
+                recentConversation: Array.isArray(Report.conversation_json) ? Report.conversation_json : [],
+                manuallyReported: true
+            });
+            const StoredAssessment = {
+                version: 1,
+                recommendation: ["likely_violation", "likely_no_violation", "uncertain"].includes(Assessment?.recommendation)
+                    ? Assessment.recommendation
+                    : "uncertain",
+                confidence: ["low", "medium", "high"].includes(Assessment?.confidence)
+                    ? Assessment.confidence
+                    : "low",
+                categories: (Array.isArray(Assessment?.categories) ? Assessment.categories : [])
+                    .filter(Value => typeof Value === "string")
+                    .slice(0, 5)
+                    .map(Value => redactModerationText(Value, 48)),
+                summary: redactModerationText(Assessment?.summary || "SafetyBot did not provide an assessment summary.", 600),
+                assessedAt: new Date().toISOString(),
+                source: "SafetyBot"
+            };
+            await Database.query(
+                "UPDATE story_chat_reports SET safetybot_status = 'reviewed', safetybot_assessment = $1::jsonb, updated_at = NOW() WHERE report_id = $2::uuid",
+                [JSON.stringify(StoredAssessment), Report.report_id]
+            );
+        } catch (Error) {
+            if (Report) {
+                const Retry = Number(Report.safetybot_attempts || 0) < 3;
+                const FailureAssessment = {
+                    version: 1,
+                    recommendation: "uncertain",
+                    confidence: "low",
+                    categories: [],
+                    summary: "SafetyBot could not complete this assessment. The report remains available for human review.",
+                    assessmentError: "temporary_failure",
+                    assessedAt: new Date().toISOString(),
+                    source: "SafetyBot"
+                };
+                await Database.query(
+                    "UPDATE story_chat_reports SET safetybot_status = $1, safetybot_assessment = $2::jsonb, updated_at = NOW() WHERE report_id = $3::uuid",
+                    [Retry ? "queued" : "failed", JSON.stringify(FailureAssessment), Report.report_id]
+                ).catch(UpdateError => {
+                    console.error("SafetyBot report failure state could not be stored:", String(UpdateError?.message || UpdateError).slice(0, 160));
+                });
+            }
+            console.error("SafetyBot report assessment failed:", String(Error?.message || Error).slice(0, 180));
+        } finally {
+            ChatReportWorkerBusy = false;
+            scheduleChatReportWorker(Report ? 1500 : 12000);
+        }
+    }
+
+    async function enqueueChatReport(Input) {
+        await ensureSchema();
+        if (!Input || typeof Input !== "object" || Array.isArray(Input)) {
+            return { ok: false, error: "That report could not be saved." };
+        }
+        const ReportId = String(Input.reportId || "").trim();
+        const RoomCode = String(Input.roomCode || "").trim().toUpperCase();
+        const MessageId = String(Input.messageId || "").trim();
+        const Reporter = String(Input.reporterUsername || "").trim().slice(0, 32);
+        const Reported = String(Input.reportedUsername || "").trim().slice(0, 32);
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ReportId) ||
+            !/^[A-Z0-9]{6}$/.test(RoomCode) ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(MessageId) ||
+            !/^[A-Za-z0-9_]{3,20}$/.test(Reporter) ||
+            !/^[A-Za-z0-9_]{3,20}$/.test(Reported) ||
+            UsernameKey(Reporter) === UsernameKey(Reported)) {
+            return { ok: false, error: "That report could not be saved." };
+        }
+        const MessageText = redactModerationText(Input.messageText, 500);
+        if (!MessageText.trim()) return { ok: false, error: "That message cannot be reported." };
+        const Context = (Array.isArray(Input.conversationContext) ? Input.conversationContext : [])
+            .slice(-12)
+            .map(Message => ({
+                username: redactModerationText(Message?.username || "Player", 32),
+                text: redactModerationText(Message?.text || "", 260),
+                sentAt: Math.max(0, Math.floor(Number(Message?.sentAt) || 0)),
+                reported: Boolean(Message?.reported)
+            }));
+        const Inserted = await Database.query(
+            "INSERT INTO story_chat_reports (report_id, room_code, message_id, reporter_username, reported_username, message_text, message_sent_at, status, conversation_json, safetybot_status, safetybot_assessment, safetybot_attempts, updated_at) " +
+            "VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7, 'pending', $8::jsonb, 'queued', '{}'::jsonb, 0, NOW()) " +
+            "ON CONFLICT (room_code, message_id, reporter_username) DO NOTHING RETURNING report_id",
+            [
+                ReportId,
+                RoomCode,
+                MessageId,
+                Reporter,
+                Reported,
+                MessageText,
+                Math.max(0, Math.floor(Number(Input.messageSentAt) || Date.now())),
+                JSON.stringify(Context)
+            ]
+        );
+        if (!Inserted.rowCount) return { ok: false, error: "You already reported this message." };
+        scheduleChatReportWorker(5000);
+        return { ok: true, reportId: String(Inserted.rows[0].report_id) };
     }
 
     async function getStaff(Username) {
@@ -68,7 +220,7 @@ function createThinkRuntime(Dependencies) {
         const Target = String(TargetUsername || "").trim().slice(0, 32);
         if (!/^[A-Za-z0-9_]{3,20}$/.test(Target)) throw new Error("Enter a valid player username.");
         const TargetKey = UsernameKey(Target);
-        const [Cases, Requests, Restrictions, Audit] = await Promise.all([
+        const [Cases, Requests, Restrictions, Audit, ChatReports] = await Promise.all([
             Database.query(
                 "SELECT id, category, reason, status, filed_by, created_at, updated_at, reviewed_by, review_note FROM story_rewrite_think_cases WHERE target_username_key = $1 ORDER BY created_at DESC LIMIT 20",
                 [TargetKey]
@@ -82,7 +234,11 @@ function createThinkRuntime(Dependencies) {
                 [TargetKey]
             ),
             Database.query(
-                "SELECT action, actor_username, actor_role, created_at FROM story_rewrite_think_audit WHERE LOWER(target_username) = LOWER($1) AND action IN ('think_case_created','think_case_status_changed','think_action_requested','think_action_approved','think_action_rejected','think_action_blocked_by_storybot','think_action_blocked_by_safetybot') ORDER BY created_at DESC LIMIT 30",
+                "SELECT action, actor_username, actor_role, created_at FROM story_rewrite_think_audit WHERE LOWER(target_username) = LOWER($1) AND action IN ('think_case_created','think_case_status_changed','think_action_requested','think_action_approved','think_action_rejected','think_action_blocked_by_storybot','think_action_blocked_by_safetybot','think_chat_report_reviewed') ORDER BY created_at DESC LIMIT 30",
+                [Target]
+            ),
+            Database.query(
+                "SELECT report_id, room_code, reporter_username, message_text, status, safetybot_status, safetybot_assessment, review_note, reviewed_by, created_at, reviewed_at FROM story_chat_reports WHERE LOWER(reported_username) = LOWER($1) ORDER BY created_at DESC LIMIT 10",
                 [Target]
             )
         ]);
@@ -138,13 +294,27 @@ function createThinkRuntime(Dependencies) {
                 actorRole: String(Row.actor_role || ""),
                 createdAt: Row.created_at
             })),
+            chatReports: ChatReports.rows.map(Row => ({
+                reportId: String(Row.report_id),
+                roomCode: String(Row.room_code || ""),
+                reporter: redactModerationText(Row.reporter_username, 32),
+                message: redactModerationText(Row.message_text, 320),
+                status: String(Row.status || "pending"),
+                safetybotStatus: String(Row.safetybot_status || "queued"),
+                safetybotAssessment: Row.safetybot_assessment || {},
+                reviewNote: redactModerationText(Row.review_note, 240),
+                reviewedBy: redactModerationText(Row.reviewed_by, 32),
+                createdAt: Row.created_at,
+                reviewedAt: Row.reviewed_at
+            })),
             currentRoomChatBans: RoomChatBans
         };
         await writeAudit(Staff, "safetybot_moderation_history_viewed", Target, {
             cases: History.cases.length,
             actionRequests: History.actionRequests.length,
             restrictions: History.restrictions.length,
-            moderationActions: History.moderationActions.length
+            moderationActions: History.moderationActions.length,
+            chatReports: History.chatReports.length
         });
         return History;
     }
@@ -391,21 +561,54 @@ function createThinkRuntime(Dependencies) {
                 Database.query("SELECT id, severity, message, source, created_at, acknowledged_at FROM story_rewrite_think_alerts WHERE recipient_username_key = $1 ORDER BY created_at DESC LIMIT 50", [UsernameKey(Account.username)]),
                 Staff.role === "owner"
                     ? Database.query("SELECT id, requester_username, requested_role, reason, status, created_at FROM story_rewrite_think_access_requests ORDER BY created_at DESC LIMIT 50")
-                    : Database.query("SELECT id, requester_username, requested_role, reason, status, created_at FROM story_rewrite_think_access_requests WHERE requester_username_key = $1 ORDER BY created_at DESC LIMIT 20", [UsernameKey(Account.username)])
+                    : Database.query("SELECT id, requester_username, requested_role, reason, status, created_at FROM story_rewrite_think_access_requests WHERE requester_username_key = $1 ORDER BY created_at DESC LIMIT 20", [UsernameKey(Account.username)]),
+                canCreateCase(Staff.role)
+                    ? Database.query("SELECT report_id, room_code, message_id, reporter_username, reported_username, message_text, message_sent_at, conversation_json, status, safetybot_status, safetybot_assessment, reviewed_by, review_note, created_at, reviewed_at FROM story_chat_reports ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END, created_at ASC LIMIT 100")
+                    : Promise.resolve({ rows: [] })
             ]);
             const Roster = [{ username: "Darius56", role: "owner", active: true }];
             for (const Row of Results[0].rows) if (UsernameKey(Row.username) !== OwnerKey) Roster.push(Row);
             SendJson(Response, 200, {
                 ok: true,
                 staff: { username: Staff.username || Account.username, role: Staff.role, isOwner: Staff.role === "owner" },
-                permissions: { canCreateCase: canCreateCase(Staff.role), canReview: canReview(Staff.role), canManageStaff: Staff.role === "owner", canSubmitIdea: true },
+                permissions: {
+                    canCreateCase: canCreateCase(Staff.role),
+                    canReview: canReview(Staff.role),
+                    canViewReports: canCreateCase(Staff.role),
+                    canMarkReports: canCreateCase(Staff.role),
+                    canReviewReports: canReview(Staff.role),
+                    canManageStaff: Staff.role === "owner",
+                    canSubmitIdea: true
+                },
                 roster: Roster,
                 cases: Results[1].rows,
                 requests: Results[2].rows,
                 ideas: Results[3].rows,
                 audit: Results[4].rows,
                 alerts: Results[5].rows,
-                accessRequests: Results[6].rows
+                accessRequests: Results[6].rows,
+                chatReports: Results[7].rows.map(Row => ({
+                    report_id: String(Row.report_id),
+                    room_code: String(Row.room_code || ""),
+                    message_id: String(Row.message_id || ""),
+                    reporter_username: redactModerationText(Row.reporter_username, 32),
+                    reported_username: redactModerationText(Row.reported_username, 32),
+                    message_text: redactModerationText(Row.message_text, 500),
+                    message_sent_at: Row.message_sent_at,
+                    conversation_json: (Array.isArray(Row.conversation_json) ? Row.conversation_json : []).slice(-12).map(Message => ({
+                        username: redactModerationText(Message?.username, 32),
+                        text: redactModerationText(Message?.text, 260),
+                        sentAt: Message?.sentAt,
+                        reported: Boolean(Message?.reported)
+                    })),
+                    status: String(Row.status || "pending"),
+                    safetybot_status: String(Row.safetybot_status || "queued"),
+                    safetybot_assessment: Row.safetybot_assessment || {},
+                    reviewed_by: redactModerationText(Row.reviewed_by, 32),
+                    review_note: redactModerationText(Row.review_note, 600),
+                    created_at: Row.created_at,
+                    reviewed_at: Row.reviewed_at
+                }))
             }, Origin);
             return true;
         }
@@ -451,6 +654,45 @@ function createThinkRuntime(Dependencies) {
                 await addAlert(Account.username, "Pay more attention to what you're doing. Review the relevant messages and evidence before adding more investigation cases. Your activity is being reviewed.");
             }
             SendJson(Response, 201, { ok: true, caseId: Inserted.rows[0].id }, Origin);
+            return true;
+        }
+
+        const ReportReviewMatch = RequestPath.match(/^\/api\/think\/reports\/([0-9a-f-]{36})\/review$/i);
+        if (ReportReviewMatch && Request.method === "POST") {
+            const Body = await ReadJson(Request).catch(() => ({}));
+            const Status = String(Body && Body.status || "");
+            const Note = String(Body && Body.note || "").trim().slice(0, 1000);
+            if (!["under_review", "confirmed", "cleared", "dismissed"].includes(Status)) {
+                SendJson(Response, 400, { error: "Choose a valid report review status." }, Origin);
+                return true;
+            }
+            if (Status === "under_review" && !canCreateCase(Staff.role)) {
+                SendJson(Response, 403, { error: "Your developer tier cannot open chat reports for review." }, Origin);
+                return true;
+            }
+            if (Status !== "under_review" && !canReview(Staff.role)) {
+                SendJson(Response, 403, { error: "Only a top-tier moderator or owner can resolve a chat report." }, Origin);
+                return true;
+            }
+            if (Status !== "under_review" && Note.length < 25) {
+                SendJson(Response, 400, { error: "Add a review note of at least 25 characters explaining the decision." }, Origin);
+                return true;
+            }
+            const Updated = await Database.query(
+                "UPDATE story_chat_reports SET status = $1, reviewed_by = $2, review_note = $3, reviewed_at = CASE WHEN $1 = 'under_review' THEN NULL ELSE NOW() END, updated_at = NOW() " +
+                "WHERE report_id = $4::uuid AND status = $5 RETURNING report_id, reported_username, status",
+                [Status, Account.username, Note || null, ReportReviewMatch[1], Status === "under_review" ? "pending" : "under_review"]
+            );
+            if (!Updated.rowCount) {
+                SendJson(Response, 404, { error: "That report is no longer awaiting this review step." }, Origin);
+                return true;
+            }
+            await writeAudit(Staff, "think_chat_report_reviewed", Updated.rows[0].reported_username, {
+                reportId: String(Updated.rows[0].report_id),
+                status: Status,
+                note: Note
+            });
+            SendJson(Response, 200, { ok: true, status: Status }, Origin);
             return true;
         }
 
