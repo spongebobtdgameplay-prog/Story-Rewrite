@@ -256,10 +256,12 @@ function createThinkRuntime(Dependencies) {
                 "SELECT action, actor_username, actor_role, created_at FROM story_rewrite_think_audit WHERE LOWER(target_username) = LOWER($1) AND action IN ('think_case_created','think_case_status_changed','think_action_requested','think_action_approved','think_action_rejected','think_action_blocked_by_storybot','think_action_blocked_by_safetybot','think_chat_report_reviewed') ORDER BY created_at DESC LIMIT 30",
                 [Target]
             ),
-            Database.query(
-                "SELECT report_id, room_code, reporter_username, message_text, status, safetybot_status, safetybot_assessment, review_note, reviewed_by, created_at, reviewed_at FROM story_chat_reports WHERE LOWER(reported_username) = LOWER($1) ORDER BY created_at DESC LIMIT 10",
-                [Target]
-            )
+            canCreateCase(Staff.role)
+                ? Database.query(
+                    "SELECT report_id, room_code, reporter_username, message_text, status, safetybot_status, safetybot_assessment, review_note, reviewed_by, created_at, reviewed_at FROM story_chat_reports WHERE LOWER(reported_username) = LOWER($1) ORDER BY created_at DESC LIMIT 10",
+                    [Target]
+                )
+                : Promise.resolve({ rows: [] })
         ]);
         const RoomChatBans = [];
         if (Rooms) {
