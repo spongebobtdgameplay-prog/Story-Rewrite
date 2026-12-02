@@ -212,7 +212,7 @@ function createThinkRuntime(Dependencies) {
     }
 
     function safeChatReportAssessment(Value) {
-        if (!Value || typeof Value !== "object" || Array.isArray(Value)) return {};
+        if (!Value || typeof Value !== "object" || Array.isArray(Value) || !Object.keys(Value).length) return {};
         return {
             recommendation: ["likely_violation", "likely_no_violation", "uncertain"].includes(Value.recommendation)
                 ? Value.recommendation
@@ -680,7 +680,7 @@ function createThinkRuntime(Dependencies) {
         if (ReportReviewMatch && Request.method === "POST") {
             const Body = await ReadJson(Request).catch(() => ({}));
             const Status = String(Body && Body.status || "");
-            const Note = String(Body && Body.note || "").trim().slice(0, 1000);
+            const Note = redactModerationText(Body && Body.note || "", 1000).trim();
             if (!["under_review", "confirmed", "cleared", "dismissed"].includes(Status)) {
                 SendJson(Response, 400, { error: "Choose a valid report review status." }, Origin);
                 return true;
