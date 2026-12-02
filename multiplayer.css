@@ -693,22 +693,30 @@
 
 .ChatMessage {
     position: relative;
+    padding-top: 29px;
+}
+
+.ChatMessageContent {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .ChatReportButton {
-    float: right;
+    position: absolute;
+    top: 5px;
+    right: 6px;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    min-height: 25px;
-    margin: -3px 0 1px 10px;
-    padding: 3px 8px;
-    border: 1px solid rgba(193, 139, 83, .42);
-    border-radius: 999px;
-    background: rgba(48, 25, 17, .42);
-    color: #d8b889;
-    font: 800 0.625rem/1 system-ui, sans-serif;
-    letter-spacing: .04em;
+    gap: 3px;
+    min-height: 18px;
+    margin: 0;
+    padding: 2px 6px;
+    border: 1px solid rgba(193, 139, 83, .36);
+    border-radius: 6px;
+    background: rgba(48, 25, 17, .48);
+    color: #cdb18a;
+    font: 750 0.5625rem/1 system-ui, sans-serif;
+    letter-spacing: .025em;
     cursor: pointer;
 }
 
@@ -725,8 +733,8 @@
 }
 
 .ChatReportButton svg {
-    width: 13px;
-    height: 13px;
+    width: 10px;
+    height: 10px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.8;
