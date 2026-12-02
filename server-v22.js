@@ -247,3 +247,36 @@ if (!PatchApplied) {
     throw new Error("server-v22 Turnstile patch did not attach to the active backend.");
 }
 
+if (String(process.env.TURNSTILE_EMPTY_TOKEN_PROBE_ON_START || "") === "1") {
+    const ProbePort = Number(process.env.PORT || 57410);
+    setTimeout(async () => {
+        try {
+            const ProbeResponse = await fetch("http://127.0.0.1:" + ProbePort + "/api/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Origin": "https://www.storyrewritegame.com"
+                },
+                body: JSON.stringify({
+                    username: "TurnstileProbe",
+                    password: "EmptyTokenProbe-Only-NotARealAccount-123!",
+                    turnstileToken: ""
+                })
+            });
+            const ProbeBody = await ProbeResponse.json().catch(() => ({}));
+            const ProbePassed = ProbeResponse.status === 428 && ProbeBody?.challengeRequired === true;
+            console.info("TURNSTILE_EMPTY_TOKEN_PROBE", JSON.stringify({
+                passed: ProbePassed,
+                status: ProbeResponse.status,
+                challengeRequired: ProbeBody?.challengeRequired === true
+            }));
+        } catch (ProbeError) {
+            console.error("TURNSTILE_EMPTY_TOKEN_PROBE", JSON.stringify({
+                passed: false,
+                error: String(ProbeError?.message || ProbeError).slice(0, 180)
+            }));
+        }
+    }, 1200);
+}
+
+
