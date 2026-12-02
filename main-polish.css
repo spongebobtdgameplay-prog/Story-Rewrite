@@ -477,3 +477,71 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .StorySocialUnreadBadge[hidden] { display: none !important; }
+
+
+/* Keep About discoverable in the top bar without turning it into a main-game tab. */
+.BrandAboutLink {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    margin-top: 5px;
+    padding: 2px 0;
+    color: #d9b88d;
+    font: 800 0.6875rem/1.2 system-ui, sans-serif;
+    letter-spacing: .045em;
+    text-decoration: none;
+    transition: color .14s ease, text-decoration-color .14s ease;
+}
+.BrandAboutLink::before {
+    content: "ⓘ";
+    margin-right: 5px;
+    color: #c18b4d;
+    font-size: .8rem;
+}
+.BrandAboutLink:hover {
+    color: #fff0d1;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.BrandAboutLink:focus-visible {
+    outline: 2px solid #f2ca8f;
+    outline-offset: 4px;
+    border-radius: 3px;
+}
+
+/* The legal link is part of the page flow, not a floating badge over the game. */
+.StoryPublicFooter {
+    width: min(1340px, calc(100% - 30px));
+    margin: 12px auto 24px;
+    padding: 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    color: #ccb796;
+    font: 700 .75rem/1.4 system-ui, sans-serif;
+}
+.StoryPublicFooter a {
+    padding: 5px 4px;
+    color: #d9b88d;
+    text-decoration: none;
+    opacity: .84;
+    transition: color .14s ease, opacity .14s ease;
+}
+.StoryPublicFooter a:hover {
+    color: #fff0d1;
+    opacity: 1;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.StoryPublicFooter a:focus-visible {
+    outline: 2px solid #f2ca8f;
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+@media (max-width: 520px) {
+    .StoryPublicFooter {
+        width: calc(100% - 24px);
+        margin: 10px auto 18px;
+        font-size: .6875rem;
+    }
+}

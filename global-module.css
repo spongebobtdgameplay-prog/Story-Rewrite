@@ -80,6 +80,16 @@
     --story-global-gradient-size: cover, cover;
     --story-global-gradient-position: center center, center center;
 }
+
+/* Legal pages are long-scrolling documents: keep the large parchment layers at
+   viewport dimensions so document-height changes do not resize the backdrop. */
+:root:has(body.TermsPage) {
+    --story-gradient-base: #4d301f;
+    --story-global-gradient-image: var(--story-theme-image-parchment);
+    --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+    --story-global-gradient-size: 120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh;
+    --story-global-gradient-position: 0 0, 0 0, center top, center top, center top;
+}
 html {
     min-height: 100%;
     background-color: var(--story-gradient-base) !important;
