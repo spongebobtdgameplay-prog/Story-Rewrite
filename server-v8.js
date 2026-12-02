@@ -825,7 +825,10 @@ Io.on("connection", Socket => {
             const Room = GetRoomForSocket(Socket);
             if (!Room) return Reply({ ok: false, error: "Room missing." });
             if (Room.hostSocketId !== Socket.id) return Reply({ ok: false, error: "Only the host can start." });
-            if (Room.status !== "lobby") return Reply({ ok: false, error: "Game already started." });
+            const RestartingAfterGameOver = Room.status === "gameover";
+            if (Room.status !== "lobby" && !RestartingAfterGameOver) {
+                return Reply({ ok: false, error: "Game already started." });
+            }
             if ([...Room.players.values()].some(Player => !Player.ready && Player.username !== Room.hostUsername)) {
                 return Reply({ ok: false, error: "Everyone else must be ready." });
             }
@@ -844,6 +847,9 @@ Io.on("connection", Socket => {
 
             Reply({ ok: true, stageId: Room.stageId });
             Io.to(Room.code).emit("game:started", { code: Room.code, stageId: Room.stageId });
+            if (RestartingAfterGameOver) {
+                Io.to(Room.code).emit("game:stage", { stageId: Room.stageId, restarted: true });
+            }
             EmitRoom(Room);
         } catch (Error) {
             console.error("Room start failed", Error);
