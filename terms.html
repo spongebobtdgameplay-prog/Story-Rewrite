@@ -47,7 +47,7 @@ body.TermsPage{min-height:100vh;margin:0;overflow-x:hidden;overscroll-behavior-y
             <div class="TermsEyebrow">Story Rewrite · Community</div>
             <h1>Terms of Service</h1>
             <p>Story Rewrite is a shared story game. Keep multiplayer chat welcoming, play fairly, and report harmful messages instead of escalating the situation. These rules apply to chat, usernames, room activity, and other player-facing content.</p>
-            <div class="TermsUpdated">Community rules · Applies to multiplayer features</div>
+            <div class="TermsUpdated">Community rules · Updated December 2, 2026</div>
         </div>
     </header>
 
@@ -71,18 +71,19 @@ body.TermsPage{min-height:100vh;margin:0;overflow-x:hidden;overscroll-behavior-y
 
         <section class="TermsSection">
             <h2>3. Reporting harmful messages</h2>
-            <p>Use the <strong>Report</strong> control attached to a player's chat message when you believe it breaks these rules. Reports are reviewed against the message and available surrounding conversation. A report is a request for review, not proof that a violation occurred.</p>
+            <p>Use the <strong>Report</strong> control attached to another player's chat message when you believe it breaks these rules. A report is saved to a restricted moderation queue with the reported message and a limited amount of surrounding conversation context. A report is a request for review, not proof that a violation occurred.</p>
             <ul>
                 <li>Report the message that contains the concern and avoid retaliation or public pile-ons.</li>
                 <li>Do not knowingly submit false, misleading, or retaliatory reports.</li>
-                <li>StoryBot can explain the rules and help you think through a situation, but it does not independently file a report or promise a moderation outcome.</li>
+                <li>SafetyBot assesses queued reports in the background and stores a short evidence summary, recommendation, confidence level, and relevant categories for authorized moderators.</li>
+                <li>SafetyBot's assessment is advisory. Authorized human moderators make and record the final report decision.</li>
             </ul>
         </section>
 
         <section class="TermsSection">
             <h2>4. Moderation and consequences</h2>
-            <p>Moderation may use automated checks and AI-assisted review of reported or flagged messages. Simple keyword matches are signals to review content, not conclusive proof on their own. Review considers the exact message, surrounding context, and these Terms.</p>
-            <p>Depending on the content, severity, and repetition, actions may include censoring or removing a message, a warning, a temporary chat timeout, removal from a room, or further restrictions. Attempts to evade a restriction can lead to additional action.</p>
+            <p>Automated checks may block a message before it is posted. After a player submits a report, the report enters the persistent queue; SafetyBot's assessment does not automatically remove the message, mute the player, or restrict an account. Keyword matches and AI recommendations are review signals, not conclusive proof.</p>
+            <p>An authorized human reviewer checks the reported message and its surrounding context, then records whether the report is confirmed, cleared, or dismissed. Any separate enforcement action must follow the game's authorized moderation process and cannot be triggered solely by a report or SafetyBot's recommendation.</p>
         </section>
 
         <section class="TermsSection">
@@ -96,7 +97,7 @@ body.TermsPage{min-height:100vh;margin:0;overflow-x:hidden;overscroll-behavior-y
             <div class="TermsNotice">If something is unclear, ask for clarification respectfully or use the game's reporting tools. Do not use the rules as a reason to target or shame another player.</div>
         </section>
     </div>
-    <footer class="TermsFooter">These community rules explain expected behaviour in Story Rewrite; they are not legal advice and do not create a guarantee that every automated review will be correct.</footer>
+    <footer class="TermsFooter">These community rules explain expected behaviour in Story Rewrite. SafetyBot's report summary is advisory; final report outcomes are recorded by authorized human reviewers.</footer>
     </div>
 </main>
 <script src="server-config.js?v=20261106-sameorigin1"></script>
