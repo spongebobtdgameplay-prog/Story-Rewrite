@@ -1005,7 +1005,7 @@ function createThinkRuntime(Dependencies) {
         return true;
     }
 
-    return { ensureSchema, isRestricted, handle };
+    return { ensureSchema, isRestricted, handle, enqueueChatReport };
 }
 
 module.exports = { createThinkRuntime };
