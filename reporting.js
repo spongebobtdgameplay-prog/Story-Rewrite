@@ -95,19 +95,23 @@ function SubmitChatReport(Message, Button) {
     }
 
     Button.disabled = true;
-    Button.textContent = "Queuing";
+    Button.setAttribute("aria-busy", "true");
+    Button.textContent = "Sending…";
 
-    Socket.timeout(12000).emit("room:report", { messageId: Message.id }, (Error, Result) => {
+    Socket.timeout(20000).emit("room:report", { messageId: Message.id }, (Error, Result) => {
+        Button.removeAttribute("aria-busy");
         if (Error || !Result?.ok) {
             Button.disabled = false;
             Button.textContent = "Report";
-            ShowChatModerationNotice(Result?.error || "The report could not be queued.");
+            ShowChatModerationNotice(Result?.error || "The report service did not respond. Try again.");
             return;
         }
 
         Button.dataset.reportId = Result.reportId || "";
         Button.textContent = "Reported";
-        ShowChatModerationNotice("Report received. The conversation evidence will be reviewed.", true);
+        Button.disabled = true;
+        Button.setAttribute("aria-label", "Message reported");
+        ShowChatModerationNotice("Report received and added to the review queue.", true);
     });
 }
 
@@ -127,6 +131,11 @@ function AttachChatReportControl(Element, Message) {
     ) {
         return;
     }
+
+    const Content = document.createElement("div");
+    Content.className = "ChatMessageContent";
+    while (Element.firstChild) Content.appendChild(Element.firstChild);
+    Element.appendChild(Content);
 
     const Button = document.createElement("button");
     Button.className = "ChatReportButton";
