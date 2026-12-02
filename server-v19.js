@@ -130,7 +130,7 @@ Module.prototype._compile = function(Content, Filename) {
             '        }',
             '    });'
         ].join("\n");
-        Source = Source.replace(ReportHandlerAnchor, ReportHandler + "\\n\\n" + ReportHandlerAnchor);
+        Source = Source.replace(ReportHandlerAnchor, ReportHandler + "\n\n" + ReportHandlerAnchor);
 
         ModerationPatchApplied = true;
         return OriginalCompile.call(this, Source, Filename);
