@@ -853,7 +853,7 @@ Io.on("connection", Socket => {
         }
         if (!AllowChatMessage(Socket)) return;
 
-        const Message = { id: crypto.randomUUID(), username: Socket.data.username, text: Text, sentAt: Date.now() };
+        const Message = { username: Socket.data.username, text: Text, sentAt: Date.now() };
         Room.messages.push(Message);
         Room.messages = Room.messages.slice(-ChatHistoryLimit);
         Io.to(Room.code).emit("room:chat", Message);
