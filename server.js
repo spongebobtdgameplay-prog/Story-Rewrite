@@ -98,6 +98,11 @@ function InstallRoomSessionGuard(Socket) {
     };
 
     OriginalSocketOn("disconnect", ClearCurrentSession);
+    OriginalSocketOn("session:end", (Payload, Reply = () => {}) => {
+        ClearCurrentSession();
+        try { Reply({ ok: true }); } catch {}
+        Socket.disconnect(true);
+    });
 
     Socket.on = function(EventName, Listener) {
         if (EventName === "room:join") {
