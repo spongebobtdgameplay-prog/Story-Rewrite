@@ -4,6 +4,7 @@ const Module = require("module");
 const OriginalCompile = Module.prototype._compile;
 const TargetGeneratedServer = path.resolve(__dirname, "server-v8.js");
 let PatchApplied = false;
+console.info("Turnstile server verifier key configured:", Boolean(String(process.env.TURNSTILE_SECRET_KEY || "").trim()));
 
 Module.prototype._compile = function(Content, Filename) {
     if (Filename && path.resolve(Filename) === TargetGeneratedServer) {
