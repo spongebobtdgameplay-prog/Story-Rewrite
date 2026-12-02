@@ -758,6 +758,11 @@ Io.on("connection", Socket => {
 
             const Username = Socket.data.username;
             const ExistingEntry = [...Room.players.entries()].find(([, Player]) => Player.username === Username);
+            if (ExistingEntry && ExistingEntry[0] === Socket.id && Socket.data.roomCode === Room.code) {
+                const State = BuildRoomState(Room);
+                Reply({ ok: true, code: Room.code, state: State });
+                return;
+            }
             if (ExistingEntry && ExistingEntry[0] !== Socket.id) {
                 const OldSocket = Io.sockets.sockets.get(ExistingEntry[0]);
                 if (OldSocket) {
