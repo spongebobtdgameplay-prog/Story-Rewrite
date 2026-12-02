@@ -7,8 +7,8 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Silicon Valley Think — Story Rewrite</title>
-<link rel="stylesheet" href="think.css?v=20261120-gradient-cache-stabilization1">
-    <link rel="stylesheet" href="global-module.css?v=20261120-gradient-cache-stabilization1">
+<link rel="stylesheet" href="think.css?v=20261202-report-queue1">
+    <link rel="stylesheet" href="global-module.css?v=20261202-shell-gradient-sync1">
     <script src="global-module.js?v=20261125-gradient-no-flicker1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
 </head>
@@ -55,6 +55,28 @@
         <section class="ThinkCard full" id="ThinkAlertsCard" hidden>
             <div class="ThinkCardHead"><div><h2>SafetyBot oversight notices</h2><p>Warnings are based on recorded actions and evidence completeness.</p></div></div>
             <div class="ThinkList" id="ThinkAlerts"></div>
+        </section>
+
+        <section class="ThinkCard full ThinkChatReportQueue" id="ThinkChatReportsCard" hidden>
+            <div class="ThinkCardHead">
+                <div>
+                    <h2>Multiplayer chat report queue</h2>
+                    <p>Reports are stored here for moderator review. SafetyBot adds an advisory assessment; it does not remove messages or punish accounts.</p>
+                </div>
+                <span class="ThinkRole" id="ThinkChatReportsCount">0 open</span>
+            </div>
+            <div class="ThinkToolbar">
+                <input class="ThinkSearch" id="ThinkChatReportSearch" type="search" maxlength="100" placeholder="Search player, report, room, or message" aria-label="Search chat reports">
+                <select id="ThinkChatReportStatusFilter" aria-label="Filter chat report status">
+                    <option value="open">Open queue</option>
+                    <option value="pending">Pending review</option>
+                    <option value="under_review">Under review</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="all">All reports</option>
+                </select>
+            </div>
+            <div class="ThinkList" id="ThinkChatReports" aria-live="polite"></div>
+            <p class="ThinkSubtle">SafetyBot's stored note is a short evidence summary, not private chain-of-thought. Final findings are recorded separately by authorized human reviewers.</p>
         </section>
 
         <div class="ThinkGrid">
@@ -202,7 +224,7 @@
 <script src="server-config.js?v=20261106-sameorigin1"></script>
 <script src="network.js?v=20261108-heartbeat1"></script>
 <script src="shell-ui.js?v=20261031-githubfix1"></script>
-<script src="think.js?v=20261108-roomkeep1"></script>
+<script src="think.js?v=20261202-report-queue1"></script>
 <script src="safetybot-think.js?v=20261108-safetybot-tools1"></script>
 </body>
 </html>
