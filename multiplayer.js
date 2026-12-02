@@ -85,7 +85,12 @@ window.addEventListener("StoryShellActivate", Event => {
     const Route = String(Event?.detail?.route || "");
     if (!Route.startsWith("multiplayer.html")) return;
     MultiplayerShellActive = true;
-    EnsureMultiplayerReady().then(() => {
+    EnsureMultiplayerReady().then(async () => {
+        // The gameplay iframe can replace this persistent lobby socket when a
+        // match starts. Rejoin the remembered room when the lobby becomes active.
+        if (MultiplayerState?.code && typeof RejoinMultiplayerRoom === "function") {
+            await RejoinMultiplayerRoom(MultiplayerSocket);
+        }
         HideLobbyStatus();
         StoryAudio?.PlayMusic?.("lobby");
     }).catch(Error => {
