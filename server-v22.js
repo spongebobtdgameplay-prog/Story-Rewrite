@@ -168,9 +168,13 @@ async function VerifyRegistrationTurnstileToken(Token) {
 
         const Result = await VerificationResponse.json();
         return Result?.success === true
-            && ["storyrewritegame.com", "www.storyrewritegame.com"].includes(
-                String(Result.hostname || "").toLowerCase()
-            );
+            && Result.action === "register"
+            && [
+                "storyrewritegame.com",
+                "www.storyrewritegame.com",
+                "story-rewrite-iota.vercel.app",
+                "spongebobtdgameplay-prog.github.io"
+            ].includes(String(Result.hostname || "").toLowerCase());
     } catch (Error) {
         console.warn("Turnstile verification unavailable:", String(Error?.message || Error).slice(0, 160));
         return false;
@@ -205,12 +209,7 @@ async function VerifyRegistrationTurnstileToken(Token) {
                 }, Origin);
             }
 
-            const RegistrationChallengeThreshold = Math.max(1, RegistrationCreationMax - 1);
-            const RegistrationChallengeRequired = RecentRegistrationCreations.length >= RegistrationChallengeThreshold;
-            if (
-                RegistrationChallengeRequired
-                && !await VerifyRegistrationTurnstileToken(Body.turnstileToken)
-            ) {
+            if (!await VerifyRegistrationTurnstileToken(Body.turnstileToken)) {
                 return SendJson(Response, 428, {
                     error: "Please complete the quick verification to continue.",
                     challengeRequired: true
