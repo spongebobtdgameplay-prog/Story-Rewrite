@@ -6,6 +6,10 @@ window.StoryRewriteTabClosing = Boolean(window.StoryRewriteTabClosing);
 window.addEventListener("pagehide", Event => {
     if (Event.persisted) return;
     window.StoryRewriteTabClosing = true;
+    if (MultiplayerReconnectTimer) {
+        clearTimeout(MultiplayerReconnectTimer);
+        MultiplayerReconnectTimer = null;
+    }
     try {
         if (MultiplayerSocket?.connected) {
             MultiplayerSocket.emit("session:end", { reason: "tab_closed" });
