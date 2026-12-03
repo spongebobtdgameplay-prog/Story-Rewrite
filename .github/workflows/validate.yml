@@ -20,6 +20,19 @@ jobs:
       - run: node --check server-v11.js
       - run: node --check server-v12.js
       - run: node --check server-v13.js
+      - name: Inspect legacy session wrapper anchor
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+          const zlib = require("zlib");
+          let payload = "";
+          for (let i = 0; i < 4; i += 1) payload += fs.readFileSync("server-v13-payload." + i + ".b64", "utf8").trim();
+          const generated = zlib.gunzipSync(Buffer.from(payload, "base64")).toString("utf8");
+          for (const marker of ["AuthLookupAnchor", "AuthLookupReplacement"]) {
+            const at = generated.indexOf(marker);
+            console.log("\n--- " + marker + " ---\n" + (at >= 0 ? generated.slice(at, at + 2200) : "not found"));
+          }
+          NODE
       - name: Validate generated backend session patch anchors
         run: PORT=0 node -e "require('./server.js'); process.exit(0)"
       - run: node --check server-config.js
