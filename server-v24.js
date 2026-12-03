@@ -15,7 +15,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(VersionAnchor).length !== 2) {
             throw new Error("server-v24 JWT patch failed: expected backend version 65 exactly once.");
         }
-        Source = Source.replace(VersionAnchor, "const BackendVersion = 66;");
+        Source = Source.replace(VersionAnchor, "const BackendVersion = 67;");
 
         const TokenFunctionsAnchor = [
             "function CreateToken(Username) {",
@@ -46,8 +46,20 @@ Module.prototype._compile = function(Content, Filename) {
             "}"
         ].join("\n");
 
+        const RegistrationTokenCall = "token: CreateToken(Username)";
+        if (Source.split(RegistrationTokenCall).length !== 2) {
+            throw new Error("server-v24 JWT patch failed: registration token call site.");
+        }
+        Source = Source.replace(RegistrationTokenCall, "token: CreateToken(Username, Account.accountId)");
+
+        const LoginTokenCall = "CreateToken(Account.username)";
+        if (Source.split(LoginTokenCall).length !== 2) {
+            throw new Error("server-v24 JWT patch failed: login token call site.");
+        }
+        Source = Source.replace(LoginTokenCall, "CreateToken(Account.username, Account.accountId)");
+
         const TokenFunctionsReplacement = [
-            "function CreateToken(Username) {",
+            "function CreateToken(Username, AccountId) {",
             "    const Normalized = NormalizeUsername(Username);",
             "    if (!Normalized) throw new Error(\"Cannot create a session token without a username.\");",
             "",
@@ -58,7 +70,8 @@ Module.prototype._compile = function(Content, Filename) {
             "    const Nonce = crypto.randomBytes(12).toString(\"hex\");",
             "    const TokenId = crypto.randomBytes(24).toString(\"base64url\");",
             "    const UserKey = UsernameKey(Normalized);",
-            "    const UserId = \"srw_user_\" + crypto.createHash(\"sha256\").update(UserKey).digest(\"hex\").slice(0, 24);",
+            "    const UserId = String(AccountId || \"\").trim();",
+            "    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(UserId)) throw new Error(\"A permanent account ID is required to issue a session token.\");",
             "",
             "    const Header = { alg: \"HS256\", typ: \"JWT\", kid: \"srw-session-v1\" };",
             "    const Claims = {",
@@ -142,7 +155,7 @@ Module.prototype._compile = function(Content, Filename) {
             "        if (!Username || !Claims.jti || !Claims.nonce || !Claims.session_id) return null;",
             "        if (Claims.iss !== \"https://storyrewritegame.com\") return null;",
             "        if (!Audience.includes(\"https://storyrewritegame.com/api\")) return null;",
-            "        if (Claims.sub !== \"srw_user_\" + crypto.createHash(\"sha256\").update(UsernameKey(Username)).digest(\"hex\").slice(0, 24)) return null;",
+            "        if (!/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|srw_user_[a-f0-9]{24})$/i.test(String(Claims.sub || \"\"))) return null;",
             "        if (!Number.isFinite(Number(Claims.exp)) || Number(Claims.exp) <= Now) return null;",
             "        if (!Number.isFinite(ExpiresAtMs) || ExpiresAtMs <= Date.now()) return null;",
             "        if (!Number.isFinite(Number(Claims.nbf)) || Number(Claims.nbf) > Now + 10) return null;",
@@ -198,7 +211,7 @@ Module.prototype._compile = function(Content, Filename) {
             "        if (StoryRequestCookieToken.split(\".\").length === 3) {",
             "            SetStorySessionCookie(Response, StoryRequestCookieToken);",
             "        } else {",
-            "            const StoryMigratedToken = CreateToken(Account.username);",
+            "            const StoryMigratedToken = CreateToken(Account.username, Account.accountId);",
             "            await StoreStoryAuthSession(Account.username, StoryMigratedToken);",
             "            SetStorySessionCookie(Response, StoryMigratedToken);",
             "        }",
