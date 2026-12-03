@@ -77,10 +77,14 @@ inside `server-config.js`.
 Set these environment variables on the backend:
 
 ```text
-SESSION_SECRET=<long random value>
+SESSION_SECRET=<persistent random value of at least 32 bytes>
 ALLOWED_ORIGINS=https://spongebobtdgameplay-prog.github.io
 DATA_DIR=<persistent server directory>
 ```
+
+Keep the production `SESSION_SECRET` unchanged across deploys. The Render blueprint generates it once; do not regenerate it on every startup or deploy. Rotating it invalidates existing signed sessions. In local development, the server may use a temporary secret when `SESSION_SECRET` is omitted, and local sessions will not survive a restart.
+
+Account records also receive a permanent random UUID. Existing rows are backfilled once, and the UUID is used as the JWT subject instead of deriving an ID from the username.
 
 Use persistent storage for `DATA_DIR` if the hosting provider has an ephemeral filesystem.
 
