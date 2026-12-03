@@ -806,7 +806,9 @@ const Io = new SocketServer(HttpServer, {
 Io.use(async (Socket, Next) => {
     try {
         if (!Database) return Next(new Error("DATABASE_UNAVAILABLE"));
-        const Account = await GetAccountByToken(Socket.handshake.auth?.token);
+        const Username = VerifyToken(Socket.handshake.auth?.token);
+        if (!Username) return Next(new Error("AUTH_REQUIRED"));
+        const Account = await GetAccountByUsername(Username);
         if (!Account) return Next(new Error("AUTH_REQUIRED"));
         Socket.data.username = Account.username;
         Socket.data.chatTimes = [];
