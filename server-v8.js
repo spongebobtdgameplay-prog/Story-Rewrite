@@ -8,7 +8,16 @@ const { Server: SocketServer } = require("socket.io");
 const Root = __dirname;
 const Port = Number(process.env.PORT || 57410);
 const DatabaseUrl = String(process.env.DATABASE_URL || "").trim();
-const SessionSecret = String(process.env.SESSION_SECRET || crypto.randomBytes(48).toString("hex"));
+const SessionSecret = (() => {
+    const Secret = String(process.env.SESSION_SECRET || "").trim();
+    if (!Secret) {
+        throw new Error("SESSION_SECRET is required. Configure a persistent random secret in the backend environment.");
+    }
+    if (Buffer.byteLength(Secret, "utf8") < 32) {
+        throw new Error("SESSION_SECRET must contain at least 32 random bytes.");
+    }
+    return Secret;
+})();
 const StagesData = JSON.parse(fs.readFileSync(path.join(Root, "stages.json"), "utf8"));
 
 const Rooms = new Map();
@@ -31,6 +40,24 @@ const Database = DatabaseUrl
     : null;
 
 let ChatReportSchemaPromise = null;
+let AccountIdentitySchemaPromise = null;
+
+async function EnsureAccountIdentitySchema() {
+    if (!Database) throw new Error("The account database is unavailable.");
+    if (!AccountIdentitySchemaPromise) {
+        AccountIdentitySchemaPromise = (async () => {
+            await Database.query("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS account_id UUID");
+            await Database.query("UPDATE accounts SET account_id = gen_random_uuid() WHERE account_id IS NULL");
+            await Database.query("ALTER TABLE accounts ALTER COLUMN account_id SET DEFAULT gen_random_uuid()");
+            await Database.query("ALTER TABLE accounts ALTER COLUMN account_id SET NOT NULL");
+            await Database.query("CREATE UNIQUE INDEX IF NOT EXISTS accounts_account_id_uidx ON accounts (account_id)");
+        })().catch(Error => {
+            AccountIdentitySchemaPromise = null;
+            throw Error;
+        });
+    }
+    return AccountIdentitySchemaPromise;
+}
 
 async function EnsureChatReportSchema() {
     if (!Database) throw new Error("The report database is unavailable.");
@@ -188,8 +215,9 @@ function GetBearerToken(Request) {
 
 async function GetAccountByUsername(Username) {
     if (!Database) return null;
+    await EnsureAccountIdentitySchema();
     const Result = await Database.query(
-        `SELECT username_key, username, password_hash, save_data, created_at
+        `SELECT account_id, username_key, username, password_hash, save_data, created_at
          FROM accounts
          WHERE username_key = $1
          LIMIT 1`,
@@ -198,6 +226,7 @@ async function GetAccountByUsername(Username) {
     if (Result.rowCount === 0) return null;
     const Row = Result.rows[0];
     return {
+        accountId: String(Row.account_id),
         usernameKey: Row.username_key,
         username: Row.username,
         passwordHash: Row.password_hash,
@@ -206,20 +235,48 @@ async function GetAccountByUsername(Username) {
     };
 }
 
+function GetTokenAccountId(Token) {
+    try {
+        const Parts = String(Token || "").split(".");
+        if (Parts.length !== 3) return "";
+        const Claims = JSON.parse(Buffer.from(Parts[1], "base64url").toString("utf8"));
+        return String(Claims.sub || "");
+    } catch {
+        return "";
+    }
+}
+
 async function GetAccountByToken(Token) {
     const Username = VerifyToken(Token);
-    return Username ? GetAccountByUsername(Username) : null;
+    if (!Username) return null;
+
+    const Account = await GetAccountByUsername(Username);
+    if (!Account) return null;
+
+    const TokenAccountId = GetTokenAccountId(Token);
+    if (!TokenAccountId) return Account;
+
+    if (TokenAccountId === Account.accountId) return Account;
+
+    // Accept already-issued username-derived JWT IDs during the transition.
+    const LegacyAccountId = "srw_user_" + crypto.createHash("sha256")
+        .update(UsernameKey(Username))
+        .digest("hex")
+        .slice(0, 24);
+    return TokenAccountId === LegacyAccountId ? Account : null;
 }
 
 async function CreateAccount(Username, Password) {
+    await EnsureAccountIdentitySchema();
     const Save = DefaultSave();
     const Result = await Database.query(
         `INSERT INTO accounts (username_key, username, password_hash, save_data)
          VALUES ($1, $2, $3, $4::jsonb)
-         RETURNING created_at`,
+         RETURNING account_id, created_at`,
         [UsernameKey(Username), Username, CreatePasswordHash(Password), JSON.stringify(Save)]
     );
     return {
+        accountId: String(Result.rows[0].account_id),
         usernameKey: UsernameKey(Username),
         username: Username,
         passwordHash: "",
@@ -267,6 +324,7 @@ async function SaveAccounts(Accounts) {
 function PublicProfile(Account) {
     const Save = NormalizeSave(Account.save);
     return {
+        id: Account.accountId,
         username: Account.username,
         createdAt: Account.createdAt,
         save: {
@@ -770,9 +828,7 @@ const Io = new SocketServer(HttpServer, {
 Io.use(async (Socket, Next) => {
     try {
         if (!Database) return Next(new Error("DATABASE_UNAVAILABLE"));
-        const Username = VerifyToken(Socket.handshake.auth?.token);
-        if (!Username) return Next(new Error("AUTH_REQUIRED"));
-        const Account = await GetAccountByUsername(Username);
+        const Account = await GetAccountByToken(Socket.handshake.auth?.token);
         if (!Account) return Next(new Error("AUTH_REQUIRED"));
         Socket.data.username = Account.username;
         Socket.data.chatTimes = [];
