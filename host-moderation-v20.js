@@ -38,13 +38,36 @@ function EnsureModerationV20Styles() {
     const Style = document.createElement("style");
     Style.id = "ModerationV20Styles";
     Style.textContent = `
-.ModerationV20Button{border:1px solid rgba(176,139,87,.52);background:rgba(61,45,31,.75);color:#f4dfbc;border-radius:8px;padding:7px 10px;font:700 0.75rem Georgia,serif;cursor:pointer}.ModerationV20Button:hover{background:rgba(97,67,38,.9)}
-.ModerationV20Backdrop{position:fixed;inset:0;z-index:100000;background:rgba(8,6,4,.76);display:grid;place-items:center;padding:18px;backdrop-filter:blur(6px)}.ModerationV20Backdrop.Hidden{display:none}
-.ModerationV20Card{width:min(620px,100%);max-height:min(760px,92vh);overflow:auto;background: var(--story-gradient-token-165);border:1px solid rgba(201,164,108,.55);box-shadow:0 24px 80px rgba(0,0,0,.55);border-radius:16px;padding:22px;color:#f4e7cf}
-.ModerationV20Top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.ModerationV20Top h2{margin:3px 0 0;font-size:1.625rem}.ModerationV20Close{border:0;background:transparent;color:#d9c4a3;font-size:1.75rem;cursor:pointer}
-.ModerationV20Section{border-top:1px solid rgba(201,164,108,.18);padding-top:16px;margin-top:16px}.ModerationV20Section h3{margin:0 0 6px}.ModerationV20State{font-size:0.8125rem;color:#cbb99d;margin-bottom:12px;line-height:1.45}.ModerationV20Grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ModerationV20Field{display:grid;gap:6px;margin:10px 0}.ModerationV20Field select,.ModerationV20Field input{width:100%;box-sizing:border-box;background:#120e0b;color:#f4e7cf;border:1px solid rgba(201,164,108,.35);border-radius:9px;padding:10px}.ModerationV20Actions{display:flex;flex-wrap:wrap;gap:8px}.ModerationV20Primary,.ModerationV20Danger,.ModerationV20Secondary{border-radius:9px;padding:9px 12px;font-weight:800;cursor:pointer}.ModerationV20Primary{background:#8a6038;color:#fff3df;border:1px solid #bb8753}.ModerationV20Secondary{background:#2b241e;color:#ead7bb;border:1px solid #65523e}.ModerationV20Danger{background:#6b2825;color:#ffe8e4;border:1px solid #a54a43}
-.ModerationV20Notice{position:fixed;right:18px;bottom:18px;z-index:100001;width:min(440px,calc(100vw - 36px));background:#241a14;color:#f5e5cd;border:1px solid rgba(199,153,91,.55);border-radius:12px;padding:14px 16px;box-shadow:0 16px 50px rgba(0,0,0,.45);animation:ModerationV20In .18s ease-out}.ModerationV20Notice strong{display:block;margin-bottom:4px}.ModerationV20Notice.Error{border-color:#9b4740}.ModerationV20KickDetails{margin:12px 0 0;padding-left:20px;color:#d8c6aa}@keyframes ModerationV20In{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@media(max-width:600px){.ModerationV20Grid{grid-template-columns:1fr}.ModerationV20Card{padding:17px}}
+.ModerationV20Button { min-height:36px; padding:8px 12px; border:1px solid #715033; border-radius:9px; color:#f7e7cb; background:var(--story-gradient-token-094); font:800 .6875rem/1.1 system-ui,sans-serif; cursor:pointer; }
+.ModerationV20Button:hover { border-color:#a87547; }
+.ModerationV20Backdrop { position:fixed; inset:0; z-index:100000; display:grid; place-items:center; padding:18px; background:rgba(11,6,4,.76); backdrop-filter:blur(7px); }
+.ModerationV20Backdrop.Hidden { display:none; }
+.ModerationV20Card { box-sizing:border-box; width:min(560px,calc(100vw - 36px)); max-height:min(80vh,640px); overflow:auto; padding:20px; border:1px solid rgba(226,177,107,.34); border-radius:18px; color:#f4e7cf; background:var(--story-gradient-token-096); box-shadow:0 30px 90px rgba(0,0,0,.58),inset 0 1px rgba(255,236,202,.07); font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.ModerationV20Top { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:4px; padding-bottom:14px; border-bottom:1px solid rgba(211,160,93,.18); }
+.ModerationV20Top h2 { margin:3px 0 0; color:#f7e3c2; font:700 1.5rem/1.12 Georgia,"Times New Roman",serif; }
+.ModerationV20Close { flex:0 0 36px; width:36px; height:36px; border:1px solid rgba(211,160,93,.26); border-radius:9px; color:#d9c4a3; background:rgba(20,11,7,.55); font:400 1.5rem/1 system-ui,sans-serif; cursor:pointer; }
+.ModerationV20Close:hover { border-color:#a87547; color:#fff0d2; }
+#ModerationV20Body { display:grid; gap:0; }
+.ModerationV20Section { margin-top:12px; padding-top:14px; border-top:1px solid rgba(201,164,108,.18); }
+.ModerationV20Section:first-child { margin-top:0; padding-top:14px; border-top:0; }
+.ModerationV20Section h3 { margin:0 0 7px; color:#f0d7b0; font:700 1rem/1.2 Georgia,"Times New Roman",serif; }
+.ModerationV20State { margin-bottom:10px; color:#cbb99d; font:600 .8125rem/1.5 system-ui,sans-serif; }
+.ModerationV20Grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.ModerationV20Field { min-width:0; display:grid; gap:6px; margin:8px 0 10px; color:#d5be9c; font:800 .6875rem/1.2 system-ui,sans-serif; letter-spacing:.04em; }
+.ModerationV20Field select,.ModerationV20Field input { box-sizing:border-box; width:100%; min-height:42px; padding:9px 11px; border:1px solid rgba(201,164,108,.35); border-radius:9px; outline:none; color:#f4e7cf; background:#120e0b; font:600 .875rem/1.2 system-ui,sans-serif; letter-spacing:normal; }
+.ModerationV20Field select:focus,.ModerationV20Field input:focus { border-color:#d7a35a; box-shadow:0 0 0 3px rgba(215,163,90,.14); }
+.ModerationV20Actions { display:flex; flex-wrap:wrap; gap:8px; }
+.ModerationV20Primary,.ModerationV20Danger,.ModerationV20Secondary { min-height:40px; padding:9px 13px; border-radius:9px; font:800 .75rem/1.1 system-ui,sans-serif; cursor:pointer; }
+.ModerationV20Primary { border:1px solid #715033; color:#f7e7cb; background:var(--story-gradient-token-094); }
+.ModerationV20Secondary { border:1px solid #65523e; color:#ead7bb; background:#2b241e; }
+.ModerationV20Danger { border:1px solid rgba(190,83,66,.55); color:#ffd8cf; background:var(--story-gradient-token-095); }
+.ModerationV20Primary:hover,.ModerationV20Secondary:hover,.ModerationV20Danger:hover { border-color:#c08a4d; }
+.ModerationV20Notice { position:fixed; right:18px; bottom:18px; z-index:100001; box-sizing:border-box; width:min(440px,calc(100vw - 36px)); padding:14px 16px; border:1px solid rgba(199,153,91,.55); border-radius:12px; color:#f5e5cd; background:#241a14; box-shadow:0 16px 50px rgba(0,0,0,.45); animation:ModerationV20In .18s ease-out; font:600 .8125rem/1.45 system-ui,sans-serif; }
+.ModerationV20Notice strong { display:block; margin-bottom:4px; color:#f7e3c2; }
+.ModerationV20Notice.Error { border-color:#9b4740; }
+.ModerationV20KickDetails { margin:12px 0 0; padding-left:20px; color:#d8c6aa; }
+@keyframes ModerationV20In { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+@media(max-width:600px) { .ModerationV20Grid { grid-template-columns:1fr; } .ModerationV20Card { padding:16px; } .ModerationV20Backdrop { padding:10px; } }
 `;
     document.head.appendChild(Style);
 }
@@ -82,7 +105,7 @@ function OpenModerationV20(Username) {
     document.getElementById("ModerationV20Title").textContent = Username;
     const Body = document.getElementById("ModerationV20Body");
     Body.innerHTML = `
-        <div class="ModerationV20Section" style="border-top:0;padding-top:0;margin-top:0">
+        <div class="ModerationV20Section">
             <h3>Chat timeout</h3>
             <div class="ModerationV20State">${Moderation.chatTimedOut ? `<strong>Active:</strong> ${ModerationV20Escape(ModerationV20DurationLabel(Moderation.chatTimeoutUntil))}<br><strong>Issued by:</strong> ${ModerationV20Escape(Moderation.chatTimeoutIssuedBy || "host")}<br><strong>Reason:</strong> ${ModerationV20Escape(Moderation.chatTimeoutReason || "Chat timeout")}` : "This player can currently use chat."}</div>
             <div class="ModerationV20Grid"><label class="ModerationV20Field"><span>Time</span><select id="ModerationV20ChatDuration">${ModerationDurations.map(([Label, Value]) => `<option value="${Value}"${Value === 600000 ? " selected" : ""}>${Label}</option>`).join("")}</select></label><label class="ModerationV20Field"><span>Reason</span><input id="ModerationV20ChatReason" maxlength="180" value="Repeated abusive behavior" autocomplete="off"></label></div>
@@ -94,7 +117,7 @@ function OpenModerationV20(Username) {
             <div class="ModerationV20Grid"><label class="ModerationV20Field"><span>Time</span><select id="ModerationV20GameDuration">${ModerationDurations.map(([Label, Value]) => `<option value="${Value}"${Value === 3600000 ? " selected" : ""}>${Label}</option>`).join("")}</select></label><label class="ModerationV20Field"><span>Reason</span><input id="ModerationV20GameReason" maxlength="180" value="Repeated disruptive behavior" autocomplete="off"></label></div>
             <div class="ModerationV20Actions"><button class="ModerationV20Primary" id="ModerationV20GameTimeout" type="button">Timeout From My Games</button>${Moderation.gameTimedOut ? '<button class="ModerationV20Secondary" id="ModerationV20GameUntimeout" type="button">Remove Game Timeout</button>' : ""}${Moderation.gameBanned ? '<button class="ModerationV20Secondary" id="ModerationV20GameUnban" type="button">Unban</button>' : '<button class="ModerationV20Danger" id="ModerationV20GameBan" type="button">Ban From My Games</button>'}</div>
         </div>
-        <div class="ModerationV20Section"><h3>Current room</h3><div class="ModerationV20Actions"><button class="ModerationV20Danger" id="ModerationV20Kick" type="button">Kick With Reason</button></div></div>`;
+`;
     Backdrop.classList.remove("Hidden");
     document.getElementById("ModerationV20ChatTimeout")?.addEventListener("click", () => ApplyModerationV20("host:chatTimeout", Number(document.getElementById("ModerationV20ChatDuration")?.value), document.getElementById("ModerationV20ChatReason")?.value));
     document.getElementById("ModerationV20ChatUntimeout")?.addEventListener("click", () => ApplyModerationV20("host:chatUntimeout"));
@@ -102,7 +125,6 @@ function OpenModerationV20(Username) {
     document.getElementById("ModerationV20GameUntimeout")?.addEventListener("click", () => ApplyModerationV20("host:gameUntimeout"));
     document.getElementById("ModerationV20GameBan")?.addEventListener("click", () => ApplyModerationV20("host:gameBan", 0, document.getElementById("ModerationV20GameReason")?.value));
     document.getElementById("ModerationV20GameUnban")?.addEventListener("click", () => ApplyModerationV20("host:gameUnban"));
-    document.getElementById("ModerationV20Kick")?.addEventListener("click", KickModerationV20);
 }
 
 function CloseModerationV20() {
@@ -121,18 +143,6 @@ async function ApplyModerationV20(EventName, DurationMs = 0, Reason = "") {
     setTimeout(() => {
         if (ModerationV20SelectedUser) OpenModerationV20(ModerationV20SelectedUser);
     }, 120);
-}
-
-async function KickModerationV20() {
-    const Username = ModerationV20SelectedUser;
-    if (!Username) return;
-    const Reason = String(document.getElementById("ModerationV20GameReason")?.value || "Repeated disruptive behavior").trim() || "Repeated disruptive behavior";
-    const Result = await HostEmit("host:kick", { username: Username, reason });
-    if (!Result?.ok) ShowModerationV20Notice("Could not kick player", Result?.error || "The server rejected that action.", true);
-    else {
-        ShowModerationV20Notice("Player removed", `${Username} was removed and shown the reason.`);
-        CloseModerationV20();
-    }
 }
 
 function DecorateModerationV20Rows() {

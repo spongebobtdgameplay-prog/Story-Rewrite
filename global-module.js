@@ -844,7 +844,7 @@
         image: "var(--story-theme-image-account)"
     });
     RegisterTheme("multiplayer", {
-        image: "var(--story-theme-image-account)"
+        image: "var(--story-theme-image-multiplayer)"
     });
     RegisterTheme("levels", {
         image: "var(--story-theme-image-levels)"

@@ -252,7 +252,7 @@ function RenderHostPlayers(ListId) {
                 <button class="HostKickButton" type="button" data-host-kick="${HostEscape(SelectedPlayer.username)}">Kick From Room</button>
                 <button class="ModerationV20Button HostModeratePlayerButton" type="button" data-host-moderate="${HostEscape(SelectedPlayer.username)}">Moderate</button>
             </div>
-            <div class="HostSelectedPlayerHint">Moderate opens timeout, game restriction, ban, and reason controls.</div>
+            <div class="HostSelectedPlayerHint">Manage chat timeouts and restrictions for games you host.</div>
         </div>
     `;
 
@@ -266,7 +266,8 @@ function RenderHostPlayers(ListId) {
     });
 
     List.querySelector("[data-host-kick]")?.addEventListener("click", ButtonEvent => {
-        KickHostPlayer(ButtonEvent.currentTarget.dataset.hostKick);
+        const Button = ButtonEvent.currentTarget;
+        KickHostPlayer(Button.dataset.hostKick, Button);
     });
 
     List.querySelector("[data-host-moderate]")?.addEventListener("click", ButtonEvent => {
@@ -318,8 +319,8 @@ async function ToggleHostMute(Username, Banned) {
     await HostEmit("host:chatBan", { username: Username, banned: Banned });
 }
 
-async function KickHostPlayer(Username) {
-    if (!Username) return;
+async function KickHostPlayer(Username, Button = null) {
+    if (!Username || Button?.disabled) return;
 
     let Confirmed = true;
     if (typeof window.StoryConfirm === "function") {
@@ -333,7 +334,34 @@ async function KickHostPlayer(Username) {
     }
 
     if (!Confirmed) return;
-    await HostEmit("host:kick", { username: Username });
+
+    const OriginalLabel = Button?.textContent || "Kick From Room";
+    if (Button) {
+        Button.disabled = true;
+        Button.textContent = "Kicking...";
+    }
+
+    try {
+        const Result = await HostEmit("host:kick", { username: Username });
+        if (!Result?.ok) {
+            const Message = Result?.error || "The server could not remove that player.";
+            if (typeof ShowModerationV20Notice === "function") ShowModerationV20Notice("Could not kick player", Message, true);
+            else ShowLobbyStatus(Message, false);
+            return;
+        }
+
+        if (typeof ShowModerationV20Notice === "function") ShowModerationV20Notice("Player removed", `${Username} was removed from this room.`);
+        else ShowLobbyStatus(`${Username} was removed from this room.`, true);
+    } catch (Error) {
+        const Message = String(Error?.message || "The server could not remove that player.");
+        if (typeof ShowModerationV20Notice === "function") ShowModerationV20Notice("Could not kick player", Message, true);
+        else ShowLobbyStatus(Message, false);
+    } finally {
+        if (Button?.isConnected) {
+            Button.disabled = false;
+            Button.textContent = OriginalLabel;
+        }
+    }
 }
 
 function ApplyLocalChatBan(State) {
