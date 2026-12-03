@@ -46,17 +46,23 @@ Module.prototype._compile = function(Content, Filename) {
             "}"
         ].join("\n");
 
-        const RegistrationTokenCall = "token: CreateToken(Username)";
+        const RegistrationTokenCall = "const StoryIssuedToken = CreateToken(Username);";
         if (Source.split(RegistrationTokenCall).length !== 2) {
             throw new Error("server-v24 JWT patch failed: registration token call site.");
         }
-        Source = Source.replace(RegistrationTokenCall, "token: CreateToken(Username, Account.accountId)");
+        Source = Source.replace(RegistrationTokenCall, "const StoryIssuedToken = CreateToken(Username, Account.accountId);");
 
         const LoginTokenCall = "CreateToken(Account.username)";
         if (Source.split(LoginTokenCall).length !== 2) {
             throw new Error("server-v24 JWT patch failed: login token call site.");
         }
         Source = Source.replace(LoginTokenCall, "CreateToken(Account.username, Account.accountId)");
+
+        const LegacyMigrationTokenCall = "CreateToken(LegacyAccount.username)";
+        if (Source.split(LegacyMigrationTokenCall).length !== 2) {
+            throw new Error("server-v24 JWT patch failed: legacy migration token call site.");
+        }
+        Source = Source.replace(LegacyMigrationTokenCall, "CreateToken(LegacyAccount.username, LegacyAccount.accountId)");
 
         const TokenFunctionsReplacement = [
             "function CreateToken(Username, AccountId) {",
