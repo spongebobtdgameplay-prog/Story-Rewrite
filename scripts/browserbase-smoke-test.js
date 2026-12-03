@@ -28,7 +28,7 @@ async function InspectDocumentGradient(Page) {
         const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
             && PseudoCanvas.display === "none";
         return {
-            moduleLoaded: Boolean(Module && Module.version === "1.0.0"),
+            moduleLoaded: Boolean(Module?.gradients && typeof Module.gradients.getTheme === "function"),
             theme: Theme,
             htmlBackgroundImage: Html.backgroundImage,
             htmlBackgroundColor: Html.backgroundColor,
@@ -79,6 +79,15 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 : Route === "multiplayer.html" ? "multiplayer"
                 : Route === "think.html" || Route === "hackers.html" ? "think"
                 : "parchment";
+
+            let chatMessageFontSizePx = null;
+            if (Route === "multiplayer.html") {
+                const ChatSample = document.createElement("div");
+                ChatSample.className = "ChatMessage";
+                document.body.appendChild(ChatSample);
+                chatMessageFontSizePx = Number.parseFloat(getComputedStyle(ChatSample).fontSize);
+                ChatSample.remove();
+            }
             const RootCanvasOk = Html.backgroundAttachment === "scroll"
                 && (ExpectedTheme === "account-settings"
                     ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
@@ -86,7 +95,7 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
             const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
                 && PseudoCanvas.display === "none";
             return {
-                moduleLoaded: Boolean(Module && Module.version === "1.0.0"),
+                moduleLoaded: Boolean(Module?.gradients && typeof Module.gradients.getTheme === "function"),
                 theme: Theme,
                 expectedTheme: ExpectedTheme,
                 htmlBackgroundImage: Html.backgroundImage,
@@ -94,11 +103,13 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 htmlAttachment: Html.backgroundAttachment,
                 pseudoCanvasDisplay: PseudoCanvas.display,
                 bodyBackgroundImage: Body.backgroundImage,
+                chatMessageFontSizePx,
                 rootCanvasOk: RootCanvasOk,
                 noCompetingGradient: NoCompetingGradient,
                 ok: Boolean(Module && Theme === ExpectedTheme
                     && Module.gradients.getTheme() === Theme
-                    && RootCanvasOk && NoCompetingGradient)
+                    && RootCanvasOk && NoCompetingGradient
+                    && (Route !== "multiplayer.html" || chatMessageFontSizePx >= 15))
             };
         });
 
