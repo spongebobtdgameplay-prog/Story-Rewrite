@@ -244,3 +244,17 @@ body.MultiplayerPage .HostRoomControlsButton[aria-expanded="true"] {
 body.MultiplayerPage .StoryBotCloseButton:hover {
     background: var(--story-gradient-token-003) !important;
 }
+
+
+/* GlobalModule owns the page canvas. Do not transition the canvas between themes. */
+html:has(body.MultiplayerPage) {
+    transition: none !important;
+}
+
+/* Multiplayer host controls keep their gradient tokens fixed while controls animate locally. */
+body.MultiplayerPage .HostPlayerSelectButton,
+body.MultiplayerPage .HostMiniActions button,
+body.MultiplayerPage .HostSelectedPlayerActions button,
+body.MultiplayerPage .ModerationV20Card button {
+    transition-property: transform, border-color, box-shadow, filter, color !important;
+}
