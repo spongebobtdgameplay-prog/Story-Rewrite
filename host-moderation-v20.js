@@ -47,9 +47,9 @@ function EnsureModerationV20Styles() {
 .ModerationV20Top h2 { margin:3px 0 0; color:#f7e3c2; font:700 1.5rem/1.12 Georgia,"Times New Roman",serif; }
 .ModerationV20Close { flex:0 0 36px; width:36px; height:36px; border:1px solid rgba(211,160,93,.26); border-radius:9px; color:#d9c4a3; background:rgba(20,11,7,.55); font:400 1.5rem/1 system-ui,sans-serif; cursor:pointer; }
 .ModerationV20Close:hover { border-color:#a87547; color:#fff0d2; }
-#ModerationV20Body { display:grid; gap:12px; }
+#ModerationV20Body { display:grid; gap:0; }
 .ModerationV20Section { margin-top:12px; padding-top:14px; border-top:1px solid rgba(201,164,108,.18); }
-.ModerationV20Section:first-child { margin-top:0; padding-top:14px; }
+.ModerationV20Section:first-child { margin-top:0; padding-top:14px; border-top:0; }
 .ModerationV20Section h3 { margin:0 0 7px; color:#f0d7b0; font:700 1rem/1.2 Georgia,"Times New Roman",serif; }
 .ModerationV20State { margin-bottom:10px; color:#cbb99d; font:600 .8125rem/1.5 system-ui,sans-serif; }
 .ModerationV20Grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
