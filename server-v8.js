@@ -11,7 +11,11 @@ const DatabaseUrl = String(process.env.DATABASE_URL || "").trim();
 const SessionSecret = (() => {
     const Secret = String(process.env.SESSION_SECRET || "").trim();
     if (!Secret) {
-        throw new Error("SESSION_SECRET is required. Configure a persistent random secret in the backend environment.");
+        if (String(process.env.NODE_ENV || "").toLowerCase() === "production") {
+            throw new Error("SESSION_SECRET is required. Configure a persistent random secret in the backend environment.");
+        }
+        console.warn("SESSION_SECRET is unset; using a temporary development-only secret. Sessions will not survive a restart.");
+        return crypto.randomBytes(48).toString("hex");
     }
     if (Buffer.byteLength(Secret, "utf8") < 32) {
         throw new Error("SESSION_SECRET must contain at least 32 random bytes.");
