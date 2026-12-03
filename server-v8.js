@@ -239,35 +239,9 @@ async function GetAccountByUsername(Username) {
     };
 }
 
-function GetTokenAccountId(Token) {
-    try {
-        const Parts = String(Token || "").split(".");
-        if (Parts.length !== 3) return "";
-        const Claims = JSON.parse(Buffer.from(Parts[1], "base64url").toString("utf8"));
-        return String(Claims.sub || "");
-    } catch {
-        return "";
-    }
-}
-
 async function GetAccountByToken(Token) {
     const Username = VerifyToken(Token);
-    if (!Username) return null;
-
-    const Account = await GetAccountByUsername(Username);
-    if (!Account) return null;
-
-    const TokenAccountId = GetTokenAccountId(Token);
-    if (!TokenAccountId) return Account;
-
-    if (TokenAccountId === Account.accountId) return Account;
-
-    // Accept already-issued username-derived JWT IDs during the transition.
-    const LegacyAccountId = "srw_user_" + crypto.createHash("sha256")
-        .update(UsernameKey(Username))
-        .digest("hex")
-        .slice(0, 24);
-    return TokenAccountId === LegacyAccountId ? Account : null;
+    return Username ? GetAccountByUsername(Username) : null;
 }
 
 async function CreateAccount(Username, Password) {
