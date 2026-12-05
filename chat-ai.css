@@ -200,7 +200,7 @@
     width: 100%;
     box-sizing: border-box;
     margin: 0 !important;
-    padding: 4px 5px !important;
+    padding: 3px 4px !important;
     border: 1px solid rgba(171, 126, 77, .5) !important;
     border-radius: 9px;
     background: var(--story-gradient-token-102) !important;
@@ -835,4 +835,42 @@ html[data-storybot-theme="paper"] {
         padding: 5px 7px;
         font-size: .66rem;
     }
+}
+
+/* Compact chat density and keep voice controls grouped instead of squeezing the input. */
+.ChatMessages {
+    gap: 5px;
+    padding: 7px;
+}
+.ChatMessage {
+    padding: 5px 7px;
+    line-height: 1.38;
+}
+.StoryBotMessageBody {
+    gap: 4px;
+}
+.StoryBotVoiceControls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+}
+.StoryBotComposer .StoryBotVoiceModeButton,
+.StoryBotComposer .StoryBotMicButton {
+    min-height: 30px;
+    padding: 4px 7px;
+}
+.StoryBotInputSlot > .StoryBotComposer {
+    gap: 5px;
+}
+@media (max-width: 520px) {
+    .StoryBotVoiceControls { gap: 3px; }
+    .StoryBotComposer .StoryBotVoiceModeButton,
+    .StoryBotComposer .StoryBotMicButton {
+        min-height: 28px;
+        padding: 4px 6px;
+        font-size: .64rem;
+    }
+    .ChatMessages { padding: 6px; gap: 4px; }
+    .ChatMessage { padding: 5px 6px; }
 }
