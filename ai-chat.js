@@ -600,53 +600,12 @@ function AddStoryBotListenButton(Element, Text) {
     Listen.textContent = "Listen";
     Listen.setAttribute("aria-label", "Listen to the StoryBot reply");
     Listen.setAttribute("aria-pressed", "false");
-    Listen.addEventListener("click", async () => {
-        if (StoryBotSpeakingButton === Listen) {
+    Listen.addEventListener("click", () => {
+        if (StoryBotSpeakingButton === Listen && (StoryBotSpeakingAudio || StoryBotSpeechRequestController)) {
             StopStoryBotSpeech();
             return;
         }
-
-        StopStoryBotSpeech();
-        const SpeechText = GetStoryBotSpeechText(Text);
-        if (!SpeechText) return;
-
-        const Controller = new AbortController();
-        StoryBotSpeechRequestController = Controller;
-        StoryBotSpeakingButton = Listen;
-        Listen.title = "";
-        Listen.textContent = "Creating voice…";
-        Listen.setAttribute("aria-label", "Creating synthesized speech for the StoryBot reply");
-        Listen.setAttribute("aria-pressed", "true");
-
-        try {
-            const AudioBlob = await RequestStoryBotSpeech(SpeechText, Controller.signal, Listen);
-            if (Controller.signal.aborted || StoryBotSpeakingButton !== Listen) return;
-
-            const ObjectUrl = URL.createObjectURL(AudioBlob);
-            const Player = new Audio(ObjectUrl);
-            StoryBotSpeechObjectUrl = ObjectUrl;
-            StoryBotSpeakingAudio = Player;
-            StoryBotSpeechRequestController = null;
-
-            Listen.textContent = "Stop listening";
-            Listen.setAttribute("aria-label", "Stop listening to the StoryBot reply");
-            Player.addEventListener("ended", () => {
-                if (StoryBotSpeakingAudio === Player) StopStoryBotSpeech();
-            }, { once: true });
-            Player.addEventListener("error", () => {
-                if (StoryBotSpeakingAudio === Player) {
-                    StopStoryBotSpeech();
-                    Listen.title = "Audio playback failed. Try listening again.";
-                }
-            }, { once: true });
-
-            await Player.play();
-        } catch (Error) {
-            if (Controller.signal.aborted) return;
-            console.error("StoryBot neural TTS request failed:", Error);
-            StopStoryBotSpeech();
-            Listen.title = String(Error?.message || "Could not create StoryBot audio.").slice(0, 200);
-        }
+        void PlayStoryBotVoice(Element, Text, Listen);
     });
     Controls.appendChild(Listen);
     Element.appendChild(Controls);
