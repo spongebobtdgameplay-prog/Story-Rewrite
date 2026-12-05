@@ -21,14 +21,16 @@ async function InspectDocumentGradient(Page) {
         const PseudoCanvas = getComputedStyle(Root, "::before");
         const Module = window.GlobalModule;
         const Theme = String(Root.dataset.storyGradient || "");
-        const RootCanvasOk = Html.backgroundAttachment === "scroll"
-            && (Theme === "account-settings"
-                ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
-                : Html.backgroundImage.includes("gradient"));
+        const RequiredAttachment = Theme === "account" || Theme === "terms" ? "fixed" : "scroll";
+        const AttachmentLayers = String(Html.backgroundAttachment || "").split(",").map(Value => Value.trim());
+        const AttachmentOk = AttachmentLayers.length > 0 && AttachmentLayers.every(Value => Value === RequiredAttachment);
+        const RootCanvasOk = AttachmentOk && (Theme === "account-settings"
+            ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
+            : Html.backgroundImage.includes("gradient"));
         const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
             && PseudoCanvas.display === "none";
         return {
-            moduleLoaded: Boolean(Module && Module.version === "1.0.0"),
+            moduleLoaded: Boolean(Module && Module.version === "1.2.4"),
             theme: Theme,
             htmlBackgroundImage: Html.backgroundImage,
             htmlBackgroundColor: Html.backgroundColor,
@@ -78,15 +80,18 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 : Route === "levels.html" ? "levels"
                 : Route === "multiplayer.html" ? "multiplayer"
                 : Route === "think.html" || Route === "hackers.html" ? "think"
+                : Route === "terms.html" ? "terms"
                 : "parchment";
-            const RootCanvasOk = Html.backgroundAttachment === "scroll"
-                && (ExpectedTheme === "account-settings"
-                    ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
-                    : Html.backgroundImage.includes("gradient"));
+            const RequiredAttachment = ExpectedTheme === "terms" ? "fixed" : "scroll";
+            const AttachmentLayers = String(Html.backgroundAttachment || "").split(",").map(Value => Value.trim());
+            const AttachmentOk = AttachmentLayers.length > 0 && AttachmentLayers.every(Value => Value === RequiredAttachment);
+            const RootCanvasOk = AttachmentOk && (ExpectedTheme === "account-settings"
+                ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
+                : Html.backgroundImage.includes("gradient"));
             const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
                 && PseudoCanvas.display === "none";
             return {
-                moduleLoaded: Boolean(Module && Module.version === "1.0.0"),
+                moduleLoaded: Boolean(Module && Module.version === "1.2.4"),
                 theme: Theme,
                 expectedTheme: ExpectedTheme,
                 htmlBackgroundImage: Html.backgroundImage,
@@ -212,7 +217,33 @@ async function VisitAndSummarize(Page, Name, Url) {
             ).length;
         }
 
-        if (Name === "auth") Summary.gradientCanvas = await InspectDocumentGradient(Page);
+        if (Name === "auth") {
+            Summary.gradientCanvas = await InspectDocumentGradient(Page);
+            const ReadCanvas = () => Page.evaluate(() => {
+                const Style = getComputedStyle(document.documentElement);
+                return [
+                    Style.backgroundColor,
+                    Style.backgroundImage,
+                    Style.backgroundSize,
+                    Style.backgroundPosition,
+                    Style.backgroundAttachment
+                ];
+            });
+            const NextPaint = () => Page.evaluate(() => new Promise(resolve =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve))
+            ));
+            const RegisterCanvas = await ReadCanvas();
+            await Page.locator("#LoginTab").click();
+            await NextPaint();
+            const LoginCanvas = await ReadCanvas();
+            await Page.locator("#RegisterTab").click();
+            await NextPaint();
+            const ReturnedRegisterCanvas = await ReadCanvas();
+            Summary.authGradientStableAcrossModes =
+                JSON.stringify(RegisterCanvas) === JSON.stringify(LoginCanvas)
+                && JSON.stringify(LoginCanvas) === JSON.stringify(ReturnedRegisterCanvas);
+            Summary.authGradientAttachment = RegisterCanvas[4];
+        }
 
         if (Name === "social") {
             Summary.searchInputPresent = await Page.locator("#SocialSearchInput").count().then(Count => Count > 0).catch(() => false);
@@ -511,6 +542,7 @@ async function runBrowserbaseSmokeTest() {
         const Result = {
             ok: Example.status === 200
                 && Auth.gradientCanvas?.ok === true
+                && Auth.authGradientStableAcrossModes === true
                 && GradientRoutes?.ok === true
                 && AccountFlowPassed,
             sessionId: SessionId,
