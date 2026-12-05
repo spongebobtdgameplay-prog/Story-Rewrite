@@ -346,28 +346,6 @@ let StoryBotSpeakingAudio = null;
 let StoryBotSpeakingButton = null;
 let StoryBotSpeechObjectUrl = "";
 let StoryBotSpeechRequestController = null;
-let StoryBotCaptionState = null;
-let StoryBotVoiceModeEnabled = false;
-let StoryBotRealtimeConnecting = false;
-let StoryBotRealtimeVoiceSession = null;
-
-function UpdateStoryBotVoiceControls(Composer) {
-    if (!Composer) return;
-    const Toggle = Composer.querySelector(".StoryBotVoiceModeButton");
-    if (Toggle) {
-        Toggle.textContent = StoryBotRealtimeConnecting
-            ? "Connecting…"
-            : StoryBotVoiceModeEnabled ? "End Voice" : "Start Voice";
-        Toggle.disabled = StoryBotRealtimeConnecting;
-        Toggle.setAttribute("aria-pressed", StoryBotVoiceModeEnabled ? "true" : "false");
-    }
-}
-
-function SetStoryBotVoiceMode(Enabled) {
-    StoryBotVoiceModeEnabled = Boolean(Enabled);
-    document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
-}
-
 const StoryBotSpeechCache = new WeakMap();
 
 function GetStoryBotSpeechText(Value) {
@@ -385,10 +363,6 @@ function GetStoryBotSpeechText(Value) {
 }
 
 function StopStoryBotSpeech() {
-    if (StoryBotCaptionState?.body) {
-        StoryBotCaptionState.body.innerHTML = StoryBotCaptionState.originalHtml;
-    }
-    StoryBotCaptionState = null;
     if (StoryBotSpeechRequestController) {
         try { StoryBotSpeechRequestController.abort(); } catch {}
     }
@@ -465,308 +439,6 @@ async function RequestStoryBotSpeech(Text, Signal, Button) {
     return AudioBlob;
 }
 
-async function PlayStoryBotVoice(Element, Text, Button = null) {
-    StopStoryBotSpeech();
-    const SpeechText = GetStoryBotSpeechText(Text);
-    if (!SpeechText) return;
-    const Controller = new AbortController();
-    StoryBotSpeechRequestController = Controller;
-    if (Button) {
-        StoryBotSpeakingButton = Button;
-        Button.textContent = "Creating voice…";
-        Button.setAttribute("aria-pressed", "true");
-    }
-    try {
-        const AudioBlob = await RequestStoryBotSpeech(SpeechText, Controller.signal, Button || Element);
-        if (Controller.signal.aborted) return;
-        const ObjectUrl = URL.createObjectURL(AudioBlob);
-        const Player = new Audio(ObjectUrl);
-        StoryBotSpeechObjectUrl = ObjectUrl;
-        StoryBotSpeakingAudio = Player;
-        StoryBotSpeechRequestController = null;
-
-        const Body = Element?.querySelector(".StoryBotMessageBody");
-        if (Body) {
-            const OriginalHtml = Body.innerHTML;
-            const Caption = document.createElement("span");
-            Caption.className = "StoryBotLiveCaption";
-            Caption.setAttribute("aria-live", "off");
-            Caption.textContent = "";
-            Body.replaceChildren(Caption);
-            const Words = SpeechText.split(/\s+/).filter(Boolean);
-            StoryBotCaptionState = { body: Body, originalHtml: OriginalHtml, caption: Caption, words, player: Player };
-            const UpdateCaption = () => {
-                if (!Player.duration || !Number.isFinite(Player.duration)) return;
-                const Count = Math.min(Words.length, Math.max(1, Math.ceil((Player.currentTime / Player.duration) * Words.length)));
-                Caption.textContent = Words.slice(0, Count).join(" ");
-            };
-            Player.addEventListener("timeupdate", UpdateCaption);
-            Player.addEventListener("loadedmetadata", UpdateCaption, { once: true });
-        }
-
-        if (Button) {
-            Button.textContent = "Stop listening";
-            Button.setAttribute("aria-label", "Stop listening to the StoryBot reply");
-        }
-        Player.addEventListener("ended", () => {
-            if (StoryBotSpeakingAudio === Player) StopStoryBotSpeech();
-        }, { once: true });
-        Player.addEventListener("error", () => {
-            if (StoryBotSpeakingAudio === Player) StopStoryBotSpeech();
-        }, { once: true });
-        await Player.play();
-    } catch (Error) {
-        if (Controller.signal.aborted) return;
-        console.error("StoryBot voice playback failed:", Error);
-        StopStoryBotSpeech();
-        if (Button) Button.title = String(Error?.message || "Could not create StoryBot audio.").slice(0, 200);
-    }
-}
-
-function GetStoryBotRealtimeRoomCode() {
-    if (typeof RoomCode !== "undefined" && RoomCode) return String(RoomCode).trim().toUpperCase();
-    if (typeof MultiplayerState !== "undefined" && MultiplayerState?.code) {
-        return String(MultiplayerState.code).trim().toUpperCase();
-    }
-    return "";
-}
-
-function AddStoryBotRealtimeTranscript(Username, Text, IsBot, ExistingElement = null) {
-    const Container = GetStoryBotChatContainer();
-    const Value = String(Text || "");
-    if (!Container || !Value.trim()) return ExistingElement;
-    let Element = ExistingElement;
-    if (!Element) {
-        RemoveQuietChatState(Container);
-        Element = document.createElement("div");
-        Element.className = "ChatMessage" + (IsBot ? " StoryBotMessage" : "");
-        const Name = document.createElement("strong");
-        Name.textContent = String(Username || (IsBot ? STORY_BOT_NAME : "Player")) + ": ";
-        const Body = document.createElement("div");
-        Body.className = IsBot ? "StoryBotMessageBody StoryBotLiveCaption" : "StoryBotTextElement";
-        Element.append(Name, Body);
-        Container.appendChild(Element);
-    }
-    const Body = Element.querySelector(".StoryBotMessageBody, .StoryBotTextElement");
-    if (Body) Body.textContent = Value;
-    Container.scrollTop = Container.scrollHeight;
-    return Element;
-}
-
-function StopStoryBotRealtimeVoice(Composer = null, Status = "Voice mode ended.") {
-    const Session = StoryBotRealtimeVoiceSession;
-    StoryBotRealtimeVoiceSession = null;
-    StoryBotRealtimeConnecting = false;
-    SetStoryBotVoiceMode(false);
-    if (Session) {
-        Session.closed = true;
-        try { Session.dc?.close(); } catch {}
-        try { Session.stream?.getTracks().forEach(Track => Track.stop()); } catch {}
-        try { Session.pc?.close(); } catch {}
-        try {
-            if (Session.audio) {
-                Session.audio.pause();
-                Session.audio.srcObject = null;
-                Session.audio.remove();
-            }
-        } catch {}
-    }
-    document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
-    if (Composer) SetStoryBotComposerStatus(Composer, Status);
-}
-
-async function StartStoryBotRealtimeVoice(Composer) {
-    if (StoryBotRealtimeVoiceSession || StoryBotRealtimeConnecting) return;
-    const Server = typeof GetServerUrl === "function"
-        ? String(GetServerUrl() || "").trim().replace(/\/+$/, "")
-        : "";
-    const AuthToken = typeof GetAuthToken === "function" ? String(GetAuthToken() || "").trim() : "";
-    const RoomCode = GetStoryBotRealtimeRoomCode();
-    if (!Server || !AuthToken) {
-        SetStoryBotComposerStatus(Composer, "Sign in again before starting voice.", "error");
-        return;
-    }
-    if (!RoomCode) {
-        SetStoryBotComposerStatus(Composer, "Join a multiplayer room before starting voice.", "error");
-        return;
-    }
-
-    StoryBotRealtimeConnecting = true;
-    document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
-    SetStoryBotComposerStatus(Composer, "Requesting a secure voice session…");
-    let Session = null;
-    let UnattachedStream = null;
-    try {
-        const TokenResponse = await fetch(Server + "/api/realtime/session", {
-            method: "POST",
-            credentials: "include",
-            cache: "no-store",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + AuthToken
-            },
-            body: JSON.stringify({ roomCode: RoomCode })
-        });
-        const TokenData = await TokenResponse.json().catch(() => ({}));
-        if (!TokenResponse.ok || !TokenData.value) {
-            throw new Error(TokenData.error || ("Voice session request failed (HTTP " + TokenResponse.status + ")."));
-        }
-
-        SetStoryBotComposerStatus(Composer, "Requesting microphone access…");
-        const Stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            video: false
-        });
-        UnattachedStream = Stream;
-        const Peer = new RTCPeerConnection({
-            iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
-        });
-        const Audio = document.createElement("audio");
-        Audio.autoplay = true;
-        Audio.playsInline = true;
-        Audio.hidden = true;
-        Audio.setAttribute("aria-hidden", "true");
-        document.body.appendChild(Audio);
-
-        Session = {
-            pc: Peer,
-            stream: Stream,
-            audio: Audio,
-            dc: null,
-            composer: Composer,
-            assistantElement: null,
-            assistantText: "",
-            assistantTranscriptType: "",
-            closed: false
-        };
-        StoryBotRealtimeVoiceSession = Session;
-        UnattachedStream = null;
-
-        Peer.addEventListener("track", Event => {
-            Audio.srcObject = Event.streams?.[0] || new MediaStream([Event.track]);
-            Audio.play().catch(() => SetStoryBotComposerStatus(Composer, "Voice is connected. Tap the page once if audio is blocked."));
-        });
-        Peer.addEventListener("connectionstatechange", () => {
-            if (Session.closed || StoryBotRealtimeVoiceSession !== Session) return;
-            if (Peer.connectionState === "failed") {
-                StopStoryBotRealtimeVoice(Composer, "Voice connection failed. Try Start Voice again.");
-            } else if (Peer.connectionState === "connected") {
-                SetStoryBotComposerStatus(Composer, "Connected. Speak naturally; click End Voice to stop.");
-            }
-        });
-        for (const Track of Stream.getAudioTracks()) Peer.addTrack(Track, Stream);
-
-        const Channel = Peer.createDataChannel("oai-events", { ordered: true });
-        Session.dc = Channel;
-        Channel.addEventListener("open", () => {
-            if (Session.closed || StoryBotRealtimeVoiceSession !== Session) return;
-            StoryBotRealtimeConnecting = false;
-            SetStoryBotVoiceMode(true);
-            SetStoryBotComposerStatus(Composer, "Connected. Speak naturally; click End Voice to stop.");
-        });
-        Channel.addEventListener("message", Event => {
-            if (Session.closed || StoryBotRealtimeVoiceSession !== Session) return;
-            let Data;
-            try { Data = JSON.parse(Event.data); } catch { return; }
-            if (Data.type === "conversation.item.input_audio_transcription.completed") {
-                const Transcript = String(Data.transcript || "").trim();
-                if (Transcript) AddStoryBotRealtimeTranscript(GetStoryBotCurrentUsername() || "You", Transcript, false);
-                return;
-            }
-            if (Data.type === "response.output_audio_transcript.delta" || Data.type === "response.output_text.delta") {
-                const Kind = Data.type === "response.output_audio_transcript.delta" ? "audio" : "text";
-                if (Session.assistantTranscriptType && Session.assistantTranscriptType !== Kind) return;
-                Session.assistantTranscriptType = Kind;
-                Session.assistantText += String(Data.delta || "");
-                Session.assistantElement = AddStoryBotRealtimeTranscript(
-                    STORY_BOT_NAME,
-                    Session.assistantText,
-                    true,
-                    Session.assistantElement
-                );
-                return;
-            }
-            if (Data.type === "response.output_audio_transcript.done") {
-                const FinalText = String(Data.transcript || "").trim();
-                if (FinalText) {
-                    Session.assistantText = FinalText;
-                    Session.assistantElement = AddStoryBotRealtimeTranscript(
-                        STORY_BOT_NAME,
-                        FinalText,
-                        true,
-                        Session.assistantElement
-                    );
-                }
-                return;
-            }
-            if (Data.type === "response.done") {
-                Session.assistantElement = null;
-                Session.assistantText = "";
-                Session.assistantTranscriptType = "";
-                return;
-            }
-            if (Data.type === "input_audio_buffer.speech_started") {
-                SetStoryBotComposerStatus(Composer, "Listening…");
-            } else if (Data.type === "input_audio_buffer.speech_stopped") {
-                SetStoryBotComposerStatus(Composer, "Thinking…");
-            } else if (Data.type === "error") {
-                SetStoryBotComposerStatus(Composer, "Voice error: " + String(Data.error?.message || "the voice service returned an error").slice(0, 180), "error");
-            }
-        });
-        Channel.addEventListener("close", () => {
-            if (!Session.closed && StoryBotRealtimeVoiceSession === Session) {
-                StopStoryBotRealtimeVoice(Composer, "Voice connection closed.");
-            }
-        });
-
-        SetStoryBotComposerStatus(Composer, "Connecting microphone to StoryBot…");
-        const Offer = await Peer.createOffer();
-        await Peer.setLocalDescription(Offer);
-        await new Promise(Resolve => {
-            if (Peer.iceGatheringState === "complete") return Resolve();
-            let Finished = false;
-            const Done = () => {
-                if (Finished) return;
-                Finished = true;
-                Peer.removeEventListener("icegatheringstatechange", OnChange);
-                window.clearTimeout(Timeout);
-                Resolve();
-            };
-            const OnChange = () => {
-                if (Peer.iceGatheringState === "complete") Done();
-            };
-            const Timeout = window.setTimeout(Done, 8000);
-            Peer.addEventListener("icegatheringstatechange", OnChange);
-        });
-
-        const SdpResponse = await fetch("https://api.openai.com/v1/realtime/calls", {
-            method: "POST",
-            headers: {
-                "Authorization": "Bearer " + TokenData.value,
-                "Content-Type": "application/sdp"
-            },
-            body: Peer.localDescription.sdp
-        });
-        const AnswerSdp = await SdpResponse.text();
-        if (!SdpResponse.ok || !AnswerSdp.trim().startsWith("v=0")) {
-            throw new Error("Realtime WebRTC connection failed (HTTP " + SdpResponse.status + ").");
-        }
-        await Peer.setRemoteDescription({ type: "answer", sdp: AnswerSdp });
-        StoryBotRealtimeConnecting = false;
-        SetStoryBotVoiceMode(true);
-        SetStoryBotComposerStatus(Composer, "Connected. Speak naturally; click End Voice to stop.");
-    } catch (Error) {
-        console.error("StoryBot Realtime voice failed:", Error);
-        StopStoryBotRealtimeVoice(Composer, String(Error?.message || "Could not start StoryBot voice.").slice(0, 220));
-        try { UnattachedStream?.getTracks().forEach(Track => Track.stop()); } catch {}
-        ShowStoryBotError(String(Error?.message || "Could not start StoryBot voice.").slice(0, 220));
-        if (!Session) {
-            StoryBotRealtimeConnecting = false;
-            document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
-        }
-    }
-}
-
 function AddStoryBotListenButton(Element, Text) {
     if (!Element || !String(Text || "").trim()) return;
     const Controls = document.createElement("div");
@@ -777,16 +449,56 @@ function AddStoryBotListenButton(Element, Text) {
     Listen.textContent = "Listen";
     Listen.setAttribute("aria-label", "Listen to the StoryBot reply");
     Listen.setAttribute("aria-pressed", "false");
-    Listen.addEventListener("click", () => {
-        if (StoryBotSpeakingButton === Listen && (StoryBotSpeakingAudio || StoryBotSpeechRequestController)) {
+    Listen.addEventListener("click", async () => {
+        if (StoryBotSpeakingButton === Listen) {
             StopStoryBotSpeech();
             return;
         }
-        void PlayStoryBotVoice(Element, Text, Listen);
+
+        StopStoryBotSpeech();
+        const SpeechText = GetStoryBotSpeechText(Text);
+        if (!SpeechText) return;
+
+        const Controller = new AbortController();
+        StoryBotSpeechRequestController = Controller;
+        StoryBotSpeakingButton = Listen;
+        Listen.title = "";
+        Listen.textContent = "Creating voice…";
+        Listen.setAttribute("aria-label", "Creating synthesized speech for the StoryBot reply");
+        Listen.setAttribute("aria-pressed", "true");
+
+        try {
+            const AudioBlob = await RequestStoryBotSpeech(SpeechText, Controller.signal, Listen);
+            if (Controller.signal.aborted || StoryBotSpeakingButton !== Listen) return;
+
+            const ObjectUrl = URL.createObjectURL(AudioBlob);
+            const Player = new Audio(ObjectUrl);
+            StoryBotSpeechObjectUrl = ObjectUrl;
+            StoryBotSpeakingAudio = Player;
+            StoryBotSpeechRequestController = null;
+
+            Listen.textContent = "Stop listening";
+            Listen.setAttribute("aria-label", "Stop listening to the StoryBot reply");
+            Player.addEventListener("ended", () => {
+                if (StoryBotSpeakingAudio === Player) StopStoryBotSpeech();
+            }, { once: true });
+            Player.addEventListener("error", () => {
+                if (StoryBotSpeakingAudio === Player) {
+                    StopStoryBotSpeech();
+                    Listen.title = "Audio playback failed. Try listening again.";
+                }
+            }, { once: true });
+
+            await Player.play();
+        } catch (Error) {
+            if (Controller.signal.aborted) return;
+            console.error("StoryBot neural TTS request failed:", Error);
+            StopStoryBotSpeech();
+            Listen.title = String(Error?.message || "Could not create StoryBot audio.").slice(0, 200);
+        }
     });
     Controls.appendChild(Listen);
     Element.appendChild(Controls);
-    return Listen;
 }
 
 function RenderStoryBotStructuredMessage(Element, Message) {
@@ -1105,9 +817,6 @@ function CreateStoryBotComposer(Input) {
         <textarea class="StoryBotQuestionInput" maxlength="1200" rows="1"
             placeholder="Ask StoryBot..." autocomplete="off" spellcheck="true"
             aria-label="Ask StoryBot a question"></textarea>
-        <div class="StoryBotVoiceControls" role="group" aria-label="StoryBot voice controls">
-            <button class="StoryBotVoiceModeButton" type="button" aria-pressed="false">Start Voice</button>
-        </div>
         <button class="StoryBotSendButton" type="button">Send</button>
         <button class="StoryBotCloseButton" type="button" aria-label="Close StoryBot question"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"></path></svg></button>
     `;
@@ -1117,9 +826,8 @@ function CreateStoryBotComposer(Input) {
     const QuestionInput = Composer.querySelector(".StoryBotQuestionInput");
     const Send = Composer.querySelector(".StoryBotSendButton");
     const Close = Composer.querySelector(".StoryBotCloseButton");
-    const VoiceMode = Composer.querySelector(".StoryBotVoiceModeButton");
 
-    if (!QuestionInput || !Send || !Close || !VoiceMode) {
+    if (!QuestionInput || !Send || !Close) {
         Composer.remove();
         return null;
     }
@@ -1151,15 +859,6 @@ function CreateStoryBotComposer(Input) {
             Input.focus({ preventScroll: true });
         }
     });
-
-    VoiceMode.addEventListener("click", () => {
-        if (StoryBotRealtimeVoiceSession) {
-            StopStoryBotRealtimeVoice(Composer);
-        } else {
-            void StartStoryBotRealtimeVoice(Composer);
-        }
-    });
-    UpdateStoryBotVoiceControls(Composer);
 
     Send.addEventListener("click", () => {
         void SubmitStoryBotDedicated(Composer);
@@ -1343,10 +1042,7 @@ async function SubmitStoryBotDedicated(Composer) {
     }
 
     // The temporary composer stays dismissed. The normal chat input can open a fresh one later.
-    if (Result.message?.bot) {
-        RenderStoryBotReplyMessage(Result.message, ContainerId);
-        // Realtime voice runs in its own WebRTC session; manual Listen remains available.
-    }
+    if (Result.message?.bot) RenderStoryBotReplyMessage(Result.message, ContainerId);
 }
 
 async function SubmitStoryBotFromChat(Form) {
@@ -1365,15 +1061,7 @@ async function SubmitStoryBotFromChat(Form) {
     );
 
     Input.value = "";
-    if (!FocusStoryBotDedicatedComposer(Input, Question)) {
-        Input.value = "@StoryBot " + Question;
-        return false;
-    }
-
-    // Enter on the normal chat field should submit the @StoryBot request,
-    // not merely open a second composer and require another Enter press.
-    const Composer = GetStoryBotComposerForInput(Input);
-    if (Composer) await SubmitStoryBotDedicated(Composer);
+    FocusStoryBotDedicatedComposer(Input, Question);
     return true;
 }
 
