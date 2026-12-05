@@ -346,6 +346,34 @@ let StoryBotSpeakingAudio = null;
 let StoryBotSpeakingButton = null;
 let StoryBotSpeechObjectUrl = "";
 let StoryBotSpeechRequestController = null;
+let StoryBotCaptionState = null;
+let StoryBotVoiceModeEnabled = false;
+let StoryBotRecognition = null;
+
+try {
+    StoryBotVoiceModeEnabled = localStorage.getItem("storybot-voice-mode") === "on";
+} catch {}
+
+function UpdateStoryBotVoiceControls(Composer) {
+    if (!Composer) return;
+    const Toggle = Composer.querySelector(".StoryBotVoiceModeButton");
+    const Mic = Composer.querySelector(".StoryBotMicButton");
+    if (Toggle) {
+        Toggle.textContent = StoryBotVoiceModeEnabled ? "Voice: On" : "Voice: Off";
+        Toggle.setAttribute("aria-pressed", StoryBotVoiceModeEnabled ? "true" : "false");
+    }
+    if (Mic) {
+        Mic.hidden = !StoryBotVoiceModeEnabled;
+        Mic.disabled = Boolean(IsStoryBotBusy());
+    }
+}
+
+function SetStoryBotVoiceMode(Enabled) {
+    StoryBotVoiceModeEnabled = Boolean(Enabled);
+    try { localStorage.setItem("storybot-voice-mode", StoryBotVoiceModeEnabled ? "on" : "off"); } catch {}
+    document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
+}
+
 const StoryBotSpeechCache = new WeakMap();
 
 function GetStoryBotSpeechText(Value) {
@@ -363,6 +391,10 @@ function GetStoryBotSpeechText(Value) {
 }
 
 function StopStoryBotSpeech() {
+    if (StoryBotCaptionState?.body) {
+        StoryBotCaptionState.body.innerHTML = StoryBotCaptionState.originalHtml;
+    }
+    StoryBotCaptionState = null;
     if (StoryBotSpeechRequestController) {
         try { StoryBotSpeechRequestController.abort(); } catch {}
     }
@@ -439,6 +471,125 @@ async function RequestStoryBotSpeech(Text, Signal, Button) {
     return AudioBlob;
 }
 
+async function PlayStoryBotVoice(Element, Text, Button = null) {
+    StopStoryBotSpeech();
+    const SpeechText = GetStoryBotSpeechText(Text);
+    if (!SpeechText) return;
+    const Controller = new AbortController();
+    StoryBotSpeechRequestController = Controller;
+    if (Button) {
+        StoryBotSpeakingButton = Button;
+        Button.textContent = "Creating voice…";
+        Button.setAttribute("aria-pressed", "true");
+    }
+    try {
+        const AudioBlob = await RequestStoryBotSpeech(SpeechText, Controller.signal, Button || Element);
+        if (Controller.signal.aborted) return;
+        const ObjectUrl = URL.createObjectURL(AudioBlob);
+        const Player = new Audio(ObjectUrl);
+        StoryBotSpeechObjectUrl = ObjectUrl;
+        StoryBotSpeakingAudio = Player;
+        StoryBotSpeechRequestController = null;
+
+        const Body = Element?.querySelector(".StoryBotMessageBody");
+        if (Body) {
+            const OriginalHtml = Body.innerHTML;
+            const Caption = document.createElement("span");
+            Caption.className = "StoryBotLiveCaption";
+            Caption.setAttribute("aria-live", "off");
+            Caption.textContent = "";
+            Body.replaceChildren(Caption);
+            const Words = SpeechText.split(/\s+/).filter(Boolean);
+            StoryBotCaptionState = { body: Body, originalHtml: OriginalHtml, caption: Caption, words, player: Player };
+            const UpdateCaption = () => {
+                if (!Player.duration || !Number.isFinite(Player.duration)) return;
+                const Count = Math.min(Words.length, Math.max(1, Math.ceil((Player.currentTime / Player.duration) * Words.length)));
+                Caption.textContent = Words.slice(0, Count).join(" ");
+            };
+            Player.addEventListener("timeupdate", UpdateCaption);
+            Player.addEventListener("loadedmetadata", UpdateCaption, { once: true });
+        }
+
+        if (Button) {
+            Button.textContent = "Stop listening";
+            Button.setAttribute("aria-label", "Stop listening to the StoryBot reply");
+        }
+        Player.addEventListener("ended", () => {
+            if (StoryBotSpeakingAudio === Player) StopStoryBotSpeech();
+        }, { once: true });
+        Player.addEventListener("error", () => {
+            if (StoryBotSpeakingAudio === Player) StopStoryBotSpeech();
+        }, { once: true });
+        await Player.play();
+    } catch (Error) {
+        if (Controller.signal.aborted) return;
+        console.error("StoryBot voice playback failed:", Error);
+        StopStoryBotSpeech();
+        if (Button) Button.title = String(Error?.message || "Could not create StoryBot audio.").slice(0, 200);
+    }
+}
+
+function StartStoryBotVoiceInput(Composer) {
+    const RecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const Mic = Composer?.querySelector(".StoryBotMicButton");
+    const Input = Composer?.querySelector(".StoryBotQuestionInput");
+    if (!RecognitionApi || !Mic || !Input) {
+        SetStoryBotComposerStatus(Composer, "Voice input is not supported by this browser.", "error");
+        return;
+    }
+    if (StoryBotRecognition) {
+        try { StoryBotRecognition.stop(); } catch {}
+        StoryBotRecognition = null;
+        Mic.textContent = "Mic";
+        Mic.setAttribute("aria-pressed", "false");
+        return;
+    }
+    const Recognition = new RecognitionApi();
+    StoryBotRecognition = Recognition;
+    let FinalTranscript = "";
+    Recognition.lang = document.documentElement.lang || "en-US";
+    Recognition.interimResults = true;
+    Recognition.continuous = false;
+    Mic.textContent = "Listening…";
+    Mic.setAttribute("aria-pressed", "true");
+    SetStoryBotComposerStatus(Composer, "Listening. Speak your question.");
+    Recognition.onresult = Event => {
+        let Interim = "";
+        for (let Index = Event.resultIndex; Index < Event.results.length; Index += 1) {
+            const Transcript = String(Event.results[Index][0]?.transcript || "");
+            if (Event.results[Index].isFinal) FinalTranscript += Transcript;
+            else Interim += Transcript;
+        }
+        Input.value = NormalizeStoryBotQuestionText((FinalTranscript + " " + Interim).trim());
+        UpdateStoryBotDedicatedComposer(Composer);
+    };
+    Recognition.onerror = Event => {
+        SetStoryBotComposerStatus(Composer, Event.error === "not-allowed"
+            ? "Allow microphone access in your browser to use voice input."
+            : "Voice input stopped. You can try again.", "error");
+    };
+    Recognition.onend = () => {
+        if (StoryBotRecognition !== Recognition) return;
+        StoryBotRecognition = null;
+        Mic.textContent = "Mic";
+        Mic.setAttribute("aria-pressed", "false");
+        if (FinalTranscript.trim()) {
+            Input.value = NormalizeStoryBotQuestionText(FinalTranscript.trim());
+            UpdateStoryBotDedicatedComposer(Composer);
+            void SubmitStoryBotDedicated(Composer);
+        } else {
+            SetStoryBotComposerStatus(Composer, "No speech was detected. Try again.");
+        }
+    };
+    try { Recognition.start(); }
+    catch {
+        StoryBotRecognition = null;
+        Mic.textContent = "Mic";
+        Mic.setAttribute("aria-pressed", "false");
+        SetStoryBotComposerStatus(Composer, "The microphone could not start. Try again.", "error");
+    }
+}
+
 function AddStoryBotListenButton(Element, Text) {
     if (!Element || !String(Text || "").trim()) return;
     const Controls = document.createElement("div");
@@ -499,6 +650,7 @@ function AddStoryBotListenButton(Element, Text) {
     });
     Controls.appendChild(Listen);
     Element.appendChild(Controls);
+    return Listen;
 }
 
 function RenderStoryBotStructuredMessage(Element, Message) {
@@ -517,7 +669,10 @@ function RenderStoryBotStructuredMessage(Element, Message) {
     RenderStoryBotMarkdown(Body, RawText);
     Element.replaceChildren(Name, Body);
     Element.classList.add("StoryBotMessage");
-    AddStoryBotListenButton(Element, RawText);
+    const ListenButton = AddStoryBotListenButton(Element, RawText);
+    if (StoryBotVoiceModeEnabled) {
+        window.setTimeout(() => void PlayStoryBotVoice(Element, RawText, ListenButton), 0);
+    }
 }
 function RenderStoryBotQuestionImmediately(Message, ContainerId) {
     if (!Message?.id || !ContainerId) return;
@@ -817,6 +972,8 @@ function CreateStoryBotComposer(Input) {
         <textarea class="StoryBotQuestionInput" maxlength="1200" rows="1"
             placeholder="Ask StoryBot..." autocomplete="off" spellcheck="true"
             aria-label="Ask StoryBot a question"></textarea>
+        <button class="StoryBotVoiceModeButton" type="button" aria-pressed="false">Voice: Off</button>
+        <button class="StoryBotMicButton" type="button" aria-label="Start voice input" aria-pressed="false" hidden>Mic</button>
         <button class="StoryBotSendButton" type="button">Send</button>
         <button class="StoryBotCloseButton" type="button" aria-label="Close StoryBot question"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"></path></svg></button>
     `;
@@ -826,8 +983,10 @@ function CreateStoryBotComposer(Input) {
     const QuestionInput = Composer.querySelector(".StoryBotQuestionInput");
     const Send = Composer.querySelector(".StoryBotSendButton");
     const Close = Composer.querySelector(".StoryBotCloseButton");
+    const VoiceMode = Composer.querySelector(".StoryBotVoiceModeButton");
+    const Mic = Composer.querySelector(".StoryBotMicButton");
 
-    if (!QuestionInput || !Send || !Close) {
+    if (!QuestionInput || !Send || !Close || !VoiceMode || !Mic) {
         Composer.remove();
         return null;
     }
@@ -859,6 +1018,24 @@ function CreateStoryBotComposer(Input) {
             Input.focus({ preventScroll: true });
         }
     });
+
+    VoiceMode.addEventListener("click", () => {
+        SetStoryBotVoiceMode(!StoryBotVoiceModeEnabled);
+        SetStoryBotComposerStatus(Composer, StoryBotVoiceModeEnabled
+            ? "Voice mode is on. Replies will be spoken and captioned."
+            : "Voice mode is off. Replies will stay in text.");
+    });
+    Mic.addEventListener("click", () => StartStoryBotVoiceInput(Composer));
+    UpdateStoryBotVoiceControls(Composer);
+
+    VoiceMode.addEventListener("click", () => {
+        SetStoryBotVoiceMode(!StoryBotVoiceModeEnabled);
+        SetStoryBotComposerStatus(Composer, StoryBotVoiceModeEnabled
+            ? "Voice mode is on. Replies will be spoken and captioned."
+            : "Voice mode is off. Replies will stay in text.");
+    });
+    Mic.addEventListener("click", () => StartStoryBotVoiceInput(Composer));
+    UpdateStoryBotVoiceControls(Composer);
 
     Send.addEventListener("click", () => {
         void SubmitStoryBotDedicated(Composer);
