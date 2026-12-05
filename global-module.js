@@ -874,13 +874,25 @@
         const Key = String(Name || "").trim().toLowerCase();
         const Definition = Registry.get(Key);
         if (!Definition) return false;
+
+        const Properties = [
+            ["--story-gradient-base", Definition.color],
+            ["--story-global-gradient-image", Definition.image],
+            ["--story-global-gradient-repeat", Definition.repeat],
+            ["--story-global-gradient-size", Definition.size],
+            ["--story-global-gradient-position", Definition.position],
+            ["--story-global-gradient-attachment", Definition.attachment]
+        ];
+        const ThemeIsUnchanged = Root.dataset.storyGradient === Key &&
+            Properties.every(([Property, Value]) => Root.style.getPropertyValue(Property) === Value);
+        if (ThemeIsUnchanged) return true;
+
         Root.dataset.storyGradient = Key;
-        Root.style.setProperty("--story-gradient-base", Definition.color);
-        Root.style.setProperty("--story-global-gradient-image", Definition.image);
-        Root.style.setProperty("--story-global-gradient-repeat", Definition.repeat);
-        Root.style.setProperty("--story-global-gradient-size", Definition.size);
-        Root.style.setProperty("--story-global-gradient-position", Definition.position);
-        Root.style.setProperty("--story-global-gradient-attachment", Definition.attachment);
+        for (const [Property, Value] of Properties) {
+            if (Root.style.getPropertyValue(Property) !== Value) {
+                Root.style.setProperty(Property, Value);
+            }
+        }
         return true;
     }
 
@@ -889,7 +901,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.2.2",
+        version: "1.2.3",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,

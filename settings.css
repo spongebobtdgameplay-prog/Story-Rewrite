@@ -262,3 +262,19 @@ html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb,.StorySettingsPage .
 .StoryYouTubeActions button:disabled{opacity:.6;cursor:wait}
 .StoryYouTubeBody>small{display:block;color:#9f8060;font-size:.72rem;line-height:1.5}
 @media(max-width:700px){.StoryYouTubeSettings{padding:18px 20px}.StoryYouTubeIntro{align-items:flex-start;flex-direction:column}.StoryYouTubeActions button{width:100%}}
+
+
+/* Keep the Settings page canvas static while controls update their own state. */
+html:has(body.StorySettingsPage) {
+    background-color: #8d6849 !important;
+    background-image: none !important;
+    background-repeat: no-repeat !important;
+    background-position: center center !important;
+    background-size: auto !important;
+    background-attachment: fixed !important;
+    transition: none !important;
+}
+body.StorySettingsPage {
+    background: transparent !important;
+    transition: none !important;
+}
