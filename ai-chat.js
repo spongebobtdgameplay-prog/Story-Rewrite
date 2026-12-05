@@ -531,6 +531,16 @@ function GetStoryBotRealtimeRoomCode() {
     return "";
 }
 
+function GetStoryBotCurrentUsername() {
+    try {
+        if (typeof CurrentProfile !== "undefined" && CurrentProfile?.username) return String(CurrentProfile.username);
+    } catch {}
+    try {
+        if (typeof Profile !== "undefined" && Profile?.username) return String(Profile.username);
+    } catch {}
+    return "You";
+}
+
 function AddStoryBotRealtimeTranscript(Username, Text, IsBot, ExistingElement = null) {
     const Container = GetStoryBotChatContainer();
     const Value = String(Text || "");
@@ -595,6 +605,7 @@ async function StartStoryBotRealtimeVoice(Composer) {
     document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
     SetStoryBotComposerStatus(Composer, "Requesting a secure voice session…");
     let Session = null;
+    let UnattachedStream = null;
     try {
         const TokenResponse = await fetch(Server + "/api/realtime/session", {
             method: "POST",
@@ -616,6 +627,7 @@ async function StartStoryBotRealtimeVoice(Composer) {
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             video: false
         });
+        UnattachedStream = Stream;
         const Peer = new RTCPeerConnection({
             iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
         });
@@ -638,6 +650,7 @@ async function StartStoryBotRealtimeVoice(Composer) {
             closed: false
         };
         StoryBotRealtimeVoiceSession = Session;
+        UnattachedStream = null;
 
         Peer.addEventListener("track", Event => {
             Audio.srcObject = Event.streams?.[0] || new MediaStream([Event.track]);
@@ -755,6 +768,8 @@ async function StartStoryBotRealtimeVoice(Composer) {
     } catch (Error) {
         console.error("StoryBot Realtime voice failed:", Error);
         StopStoryBotRealtimeVoice(Composer, String(Error?.message || "Could not start StoryBot voice.").slice(0, 220));
+        try { UnattachedStream?.getTracks().forEach(Track => Track.stop()); } catch {}
+        ShowStoryBotError(String(Error?.message || "Could not start StoryBot voice.").slice(0, 220));
         if (!Session) {
             StoryBotRealtimeConnecting = false;
             document.querySelectorAll(".StoryBotComposer").forEach(UpdateStoryBotVoiceControls);
