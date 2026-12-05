@@ -276,7 +276,7 @@ Module.prototype._compile = function(Content, Filename) {
             "    }",
             "",
             RealtimeRouteAnchor
-        ].join("\\n");
+        ].join("\n");
         if (Source.split(RealtimeRouteAnchor).length !== 2) {
             throw new Error("server-v24 Realtime route anchor not found exactly once.");
         }
