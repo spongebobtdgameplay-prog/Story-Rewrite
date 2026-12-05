@@ -531,16 +531,6 @@ function GetStoryBotRealtimeRoomCode() {
     return "";
 }
 
-function GetStoryBotCurrentUsername() {
-    try {
-        if (typeof CurrentProfile !== "undefined" && CurrentProfile?.username) return String(CurrentProfile.username);
-    } catch {}
-    try {
-        if (typeof Profile !== "undefined" && Profile?.username) return String(Profile.username);
-    } catch {}
-    return "You";
-}
-
 function AddStoryBotRealtimeTranscript(Username, Text, IsBot, ExistingElement = null) {
     const Container = GetStoryBotChatContainer();
     const Value = String(Text || "");
