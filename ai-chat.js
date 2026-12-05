@@ -928,8 +928,10 @@ function CreateStoryBotComposer(Input) {
         <textarea class="StoryBotQuestionInput" maxlength="1200" rows="1"
             placeholder="Ask StoryBot..." autocomplete="off" spellcheck="true"
             aria-label="Ask StoryBot a question"></textarea>
-        <button class="StoryBotVoiceModeButton" type="button" aria-pressed="false">Voice: Off</button>
-        <button class="StoryBotMicButton" type="button" aria-label="Start voice input" aria-pressed="false" hidden>Mic</button>
+        <div class="StoryBotVoiceControls" role="group" aria-label="StoryBot voice controls">
+            <button class="StoryBotVoiceModeButton" type="button" aria-pressed="false">Voice: Off</button>
+            <button class="StoryBotMicButton" type="button" aria-label="Start voice input" aria-pressed="false" hidden>Mic</button>
+        </div>
         <button class="StoryBotSendButton" type="button">Send</button>
         <button class="StoryBotCloseButton" type="button" aria-label="Close StoryBot question"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"></path></svg></button>
     `;
@@ -974,15 +976,6 @@ function CreateStoryBotComposer(Input) {
             Input.focus({ preventScroll: true });
         }
     });
-
-    VoiceMode.addEventListener("click", () => {
-        SetStoryBotVoiceMode(!StoryBotVoiceModeEnabled);
-        SetStoryBotComposerStatus(Composer, StoryBotVoiceModeEnabled
-            ? "Voice mode is on. Replies will be spoken and captioned."
-            : "Voice mode is off. Replies will stay in text.");
-    });
-    Mic.addEventListener("click", () => StartStoryBotVoiceInput(Composer));
-    UpdateStoryBotVoiceControls(Composer);
 
     VoiceMode.addEventListener("click", () => {
         SetStoryBotVoiceMode(!StoryBotVoiceModeEnabled);
@@ -1202,7 +1195,15 @@ async function SubmitStoryBotFromChat(Form) {
     );
 
     Input.value = "";
-    FocusStoryBotDedicatedComposer(Input, Question);
+    if (!FocusStoryBotDedicatedComposer(Input, Question)) {
+        Input.value = "@StoryBot " + Question;
+        return false;
+    }
+
+    // Enter on the normal chat field should submit the @StoryBot request,
+    // not merely open a second composer and require another Enter press.
+    const Composer = GetStoryBotComposerForInput(Input);
+    if (Composer) await SubmitStoryBotDedicated(Composer);
     return true;
 }
 
