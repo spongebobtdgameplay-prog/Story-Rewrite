@@ -794,3 +794,45 @@ html[data-storybot-theme="paper"] {
         font-size: .9375rem;
     }
 }
+
+
+/* StoryBot voice mode and word-by-word read-aloud captions. */
+.StoryBotVoiceModeButton,
+.StoryBotMicButton {
+    min-height: 34px;
+    padding: 6px 9px;
+    border: 1px solid rgba(210, 164, 99, .72);
+    border-radius: 9px;
+    color: #ffe8c2;
+    background: rgba(32, 19, 12, .92);
+    font: 800 .72rem/1 system-ui, sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.StoryBotVoiceModeButton[aria-pressed="true"] {
+    border-color: #e0b56f;
+    background: rgba(119, 75, 34, .9);
+    box-shadow: 0 0 0 2px rgba(224, 181, 111, .14);
+}
+.StoryBotMicButton[aria-pressed="true"] {
+    color: #fff;
+    border-color: #e0a05e;
+    background: #8b3c25;
+}
+.StoryBotMicButton[hidden] { display: none !important; }
+.StoryBotLiveCaption {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.StoryBotComposer .StoryBotVoiceModeButton,
+.StoryBotComposer .StoryBotMicButton {
+    flex: 0 0 auto;
+}
+@media (max-width: 520px) {
+    .StoryBotVoiceModeButton,
+    .StoryBotMicButton {
+        min-height: 32px;
+        padding: 5px 7px;
+        font-size: .66rem;
+    }
+}
