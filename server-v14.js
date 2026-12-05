@@ -13,7 +13,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (GeneratedSource.split(VersionAnchor).length !== 2) {
             throw new Error("server-v14 deleted-account guard failed: expected backend version 53 exactly once.");
         }
-        GeneratedSource = GeneratedSource.replace(VersionAnchor, "const BackendVersion = 54;");
+        GeneratedSource = GeneratedSource.replace(VersionAnchor, "const BackendVersion = 55;");
 
         const AuthQuery = "WHERE Account.username_key = $1 AND story_session.token_hash = $2 AND story_session.expires_at > NOW() LIMIT 1";
         const AuthQueryMatches = GeneratedSource.split(AuthQuery).length - 1;

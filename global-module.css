@@ -50,6 +50,13 @@
     --story-global-gradient-position: center center, center center;
 }
 
+/* Auth form height changes must not resize or repaint the shared account canvas. */
+:root:has(body.AccountPage) {
+    --story-global-gradient-size: 100vw 100vh, 100vw 100vh;
+    --story-global-gradient-position: center center, center center;
+    --story-global-gradient-attachment: fixed, fixed;
+}
+
 :root:has(body.LevelSelectPage) {
     --story-gradient-base: #4d301f;
     --story-global-gradient-image: var(--story-theme-image-levels);

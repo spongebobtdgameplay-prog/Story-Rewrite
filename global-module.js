@@ -841,7 +841,10 @@
         color: "#8d6849"
     });
     RegisterTheme("account", {
-        image: "var(--story-theme-image-account)"
+        image: "var(--story-theme-image-account)",
+        size: "100vw 100vh, 100vw 100vh",
+        position: "center center, center center",
+        attachment: "fixed, fixed"
     });
     RegisterTheme("multiplayer", {
         image: "var(--story-theme-image-account)"
@@ -901,7 +904,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.2.3",
+        version: "1.2.4",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
