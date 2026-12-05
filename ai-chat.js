@@ -578,7 +578,7 @@ function StopStoryBotRealtimeVoice(Composer = null, Status = "Voice mode ended."
 async function StartStoryBotRealtimeVoice(Composer) {
     if (StoryBotRealtimeVoiceSession || StoryBotRealtimeConnecting) return;
     const Server = typeof GetServerUrl === "function"
-        ? String(GetServerUrl() || "").trim().replace(/\\/+$/, "")
+        ? String(GetServerUrl() || "").trim().replace(/\/+$/, "")
         : "";
     const AuthToken = typeof GetAuthToken === "function" ? String(GetAuthToken() || "").trim() : "";
     const RoomCode = GetStoryBotRealtimeRoomCode();
