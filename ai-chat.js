@@ -628,10 +628,7 @@ function RenderStoryBotStructuredMessage(Element, Message) {
     RenderStoryBotMarkdown(Body, RawText);
     Element.replaceChildren(Name, Body);
     Element.classList.add("StoryBotMessage");
-    const ListenButton = AddStoryBotListenButton(Element, RawText);
-    if (StoryBotVoiceModeEnabled) {
-        window.setTimeout(() => void PlayStoryBotVoice(Element, RawText, ListenButton), 0);
-    }
+    AddStoryBotListenButton(Element, RawText);
 }
 function RenderStoryBotQuestionImmediately(Message, ContainerId) {
     if (!Message?.id || !ContainerId) return;
@@ -1178,7 +1175,15 @@ async function SubmitStoryBotDedicated(Composer) {
     }
 
     // The temporary composer stays dismissed. The normal chat input can open a fresh one later.
-    if (Result.message?.bot) RenderStoryBotReplyMessage(Result.message, ContainerId);
+    if (Result.message?.bot) {
+        RenderStoryBotReplyMessage(Result.message, ContainerId);
+        if (StoryBotVoiceModeEnabled) {
+            const ReplyContainer = document.getElementById(ContainerId);
+            const ReplyElement = FindStoryBotRenderedElement(ReplyContainer, Result.message.id);
+            const ListenButton = ReplyElement?.querySelector(".StoryBotListenButton");
+            if (ReplyElement) void PlayStoryBotVoice(ReplyElement, Result.message.text, ListenButton);
+        }
+    }
 }
 
 async function SubmitStoryBotFromChat(Form) {
