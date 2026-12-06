@@ -185,7 +185,7 @@ Module.prototype._compile = function(Content, Filename) {
             "    const Claims = JSON.parse(Buffer.from(Parts[0], \"base64url\").toString(\"utf8\"));",
             "    const ExpiresAt = Number(Claims?.expiresAt || 0);"
         ].join("\n");
-        const SessionStoreReplacement = [
+        const StorySlidingStoreReplacement = [
             "    const Parts = String(Token || \"\").split(\".\");",
             "    const PayloadPart = Parts.length === 2 ? Parts[0] : Parts.length === 3 ? Parts[1] : \"\";",
             "    if (!PayloadPart) throw new Error(\"The issued session token is invalid.\");",
@@ -195,7 +195,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(SessionStoreAnchor).length !== 2) {
             throw new Error("server-v24 JWT patch failed: session-store token parser anchor.");
         }
-        Source = Source.replace(SessionStoreAnchor, SessionStoreReplacement);
+        Source = Source.replace(SessionStoreAnchor, StorySlidingStoreReplacement);
 
         const CookieExpiryParserAnchor = '    try { ExpiresAt = Number(JSON.parse(Buffer.from(Parts[0] || "", "base64url").toString("utf8"))?.expiresAt || 0); } catch {}';
         const CookieExpiryParserReplacement = [
@@ -240,7 +240,7 @@ Module.prototype._compile = function(Content, Filename) {
             "const StoryAuthSessionCookieMaxAge = StoryAuthSessionAbsoluteDays * 24 * 60 * 60;"
         ].join("\n"));
 
-        function ReplaceSessionFunction(SourceValue, FunctionAnchor, Replacement, Label) {
+        function ReplaceStorySessionFunction(SourceValue, FunctionAnchor, Replacement, Label) {
             const Start = SourceValue.indexOf(FunctionAnchor);
             if (Start < 0 || SourceValue.indexOf(FunctionAnchor, Start + FunctionAnchor.length) >= 0) {
                 throw new Error("server-v24 session lifetime patch failed: " + Label + " function anchor.");
@@ -252,7 +252,7 @@ Module.prototype._compile = function(Content, Filename) {
             return SourceValue.slice(0, Start) + Replacement + SourceValue.slice(End + 2);
         }
 
-        const SessionSchemaReplacement = [
+        const StorySlidingSchemaReplacement = [
             "async function EnsureStoryAuthSessionSchema() {",
             "    if (!Database) throw new Error(\"The account database is not configured.\");",
             "    if (!StoryAuthSessionSchemaPromise) {",
@@ -272,14 +272,14 @@ Module.prototype._compile = function(Content, Filename) {
             "    return StoryAuthSessionSchemaPromise;",
             "}"
         ].join("\n");
-        Source = ReplaceSessionFunction(
+        Source = ReplaceStorySessionFunction(
             Source,
             "async function EnsureStoryAuthSessionSchema() {",
-            SessionSchemaReplacement,
+            StorySlidingSchemaReplacement,
             "session schema"
         );
 
-        const SessionStoreReplacement = [
+        const StorySlidingStoreReplacement = [
             "async function StoreStoryAuthSession(Username, Token) {",
             "    await EnsureStoryAuthSessionSchema();",
             "",
@@ -307,14 +307,14 @@ Module.prototype._compile = function(Content, Filename) {
             "    } catch {}",
             "}"
         ].join("\n");
-        Source = ReplaceSessionFunction(
+        Source = ReplaceStorySessionFunction(
             Source,
             "async function StoreStoryAuthSession(Username, Token) {",
-            SessionStoreReplacement,
+            StorySlidingStoreReplacement,
             "session store"
         );
 
-        const SessionLookupReplacement = [
+        const StorySlidingLookupReplacement = [
             "async function GetAccountByToken(Token) {",
             "    const SessionToken = typeof Token === \"string\" ? Token : \"\";",
             "    if (!SessionToken || SessionToken.length > 2048 || !Database) return null;",
@@ -348,14 +348,14 @@ Module.prototype._compile = function(Content, Filename) {
             "    };",
             "}"
         ].join("\n");
-        Source = ReplaceSessionFunction(
+        Source = ReplaceStorySessionFunction(
             Source,
             "async function GetAccountByToken(Token) {",
-            SessionLookupReplacement,
+            StorySlidingLookupReplacement,
             "database-backed session validation"
         );
 
-        const SessionCookieReplacement = [
+        const StorySlidingCookieReplacement = [
             "function SetStorySessionCookie(Response, Token) {",
             "    const SessionToken = typeof Token === \"string\" ? Token : \"\";",
             "    if (!SessionToken) return ClearStorySessionCookie(Response);",
@@ -366,20 +366,20 @@ Module.prototype._compile = function(Content, Filename) {
             "    ]);",
             "}"
         ].join("\n");
-        Source = ReplaceSessionFunction(
+        Source = ReplaceStorySessionFunction(
             Source,
             "function SetStorySessionCookie(Response, Token) {",
-            SessionCookieReplacement,
+            StorySlidingCookieReplacement,
             "session cookie"
         );
 
-        const SocketGuardQueryAnchor = [
+        const StorySlidingSocketGuardQueryAnchor = [
             '                        "SELECT 1 FROM accounts AS account " +',
             '                        "INNER JOIN story_rewrite_sessions AS session ON session.username_key = account.username_key " +',
             '                        "WHERE account.username_key = $1 AND account.deleted_at IS NULL " +',
             '                        "AND session.token_hash = $2 AND session.expires_at > NOW() LIMIT 1",'
         ].join("\n");
-        const SocketGuardQueryReplacement = [
+        const StorySlidingSocketGuardQueryReplacement = [
             '                        "WITH valid_session AS (" +',
             '                        " SELECT session.username_key FROM accounts AS account " +',
             '                        " INNER JOIN story_rewrite_sessions AS session ON session.username_key = account.username_key " +',
@@ -392,10 +392,10 @@ Module.prototype._compile = function(Content, Filename) {
             '                        " AND session.last_seen_at < NOW() - INTERVAL \'5 minutes\' RETURNING session.username_key" +',
             '                        ") SELECT username_key FROM valid_session LIMIT 1",'
         ].join("\n");
-        if (Source.split(SocketGuardQueryAnchor).length !== 2) {
+        if (Source.split(StorySlidingSocketGuardQueryAnchor).length !== 2) {
             throw new Error("server-v24 session lifetime patch failed: multiplayer session validation anchor.");
         }
-        Source = Source.replace(SocketGuardQueryAnchor, SocketGuardQueryReplacement);
+        Source = Source.replace(StorySlidingSocketGuardQueryAnchor, StorySlidingSocketGuardQueryReplacement);
 
 
         JwtSessionPatchApplied = true;
