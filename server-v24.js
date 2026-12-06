@@ -70,7 +70,7 @@ Module.prototype._compile = function(Content, Filename) {
             "    if (!Normalized) throw new Error(\"Cannot create a session token without a username.\");",
             "",
             "    const IssuedAt = Math.floor(Date.now() / 1000);",
-            "    const ExpiresAt = IssuedAt + 60 * 60 * 24 * 30;",
+            "    const ExpiresAt = IssuedAt + 60 * 60 * 24 * 90;",
             "    const ExpiresAtMs = ExpiresAt * 1000;",
             "    const SessionId = crypto.randomBytes(16).toString(\"hex\");",
             "    const Nonce = crypto.randomBytes(12).toString(\"hex\");",
@@ -227,6 +227,176 @@ Module.prototype._compile = function(Content, Filename) {
             throw new Error("server-v24 JWT patch failed: legacy cookie migration anchor.");
         }
         Source = Source.replace(CookieMigrationAnchor, CookieMigrationReplacement);
+
+        
+        const SessionLifetimeVersionAnchor = "const BackendVersion = 67;";
+        if (Source.split(SessionLifetimeVersionAnchor).length !== 2) {
+            throw new Error("server-v24 session lifetime patch failed: backend version anchor.");
+        }
+        Source = Source.replace(SessionLifetimeVersionAnchor, [
+            "const BackendVersion = 68;",
+            "const StoryAuthSessionIdleDays = 30;",
+            "const StoryAuthSessionAbsoluteDays = 90;",
+            "const StoryAuthSessionCookieMaxAge = StoryAuthSessionAbsoluteDays * 24 * 60 * 60;"
+        ].join("\n"));
+
+        function ReplaceSessionFunction(SourceValue, FunctionAnchor, Replacement, Label) {
+            const Start = SourceValue.indexOf(FunctionAnchor);
+            if (Start < 0 || SourceValue.indexOf(FunctionAnchor, Start + FunctionAnchor.length) >= 0) {
+                throw new Error("server-v24 session lifetime patch failed: " + Label + " function anchor.");
+            }
+            const End = SourceValue.indexOf("\n}", Start);
+            if (End < 0) {
+                throw new Error("server-v24 session lifetime patch failed: " + Label + " function boundary.");
+            }
+            return SourceValue.slice(0, Start) + Replacement + SourceValue.slice(End + 2);
+        }
+
+        const SessionSchemaReplacement = [
+            "async function EnsureStoryAuthSessionSchema() {",
+            "    if (!Database) throw new Error(\"The account database is not configured.\");",
+            "    if (!StoryAuthSessionSchemaPromise) {",
+            "        StoryAuthSessionSchemaPromise = (async () => {",
+            "            await Database.query(\"CREATE TABLE IF NOT EXISTS story_rewrite_sessions (username_key TEXT PRIMARY KEY, token_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, absolute_expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW())\");",
+            "            await Database.query(\"ALTER TABLE story_rewrite_sessions ADD COLUMN IF NOT EXISTS absolute_expires_at TIMESTAMPTZ\");",
+            "            await Database.query(\"UPDATE story_rewrite_sessions SET absolute_expires_at = created_at + INTERVAL '90 days' WHERE absolute_expires_at IS NULL\");",
+            "            await Database.query(\"ALTER TABLE story_rewrite_sessions ALTER COLUMN absolute_expires_at SET NOT NULL\");",
+            "            await Database.query(\"CREATE INDEX IF NOT EXISTS story_rewrite_sessions_expiry_idx ON story_rewrite_sessions (expires_at)\");",
+            "            await Database.query(\"CREATE INDEX IF NOT EXISTS story_rewrite_sessions_absolute_expiry_idx ON story_rewrite_sessions (absolute_expires_at)\");",
+            "            await Database.query(\"DELETE FROM story_rewrite_sessions WHERE expires_at <= NOW() OR absolute_expires_at <= NOW()\");",
+            "        })().catch(Error => {",
+            "            StoryAuthSessionSchemaPromise = null;",
+            "            throw Error;",
+            "        });",
+            "    }",
+            "    return StoryAuthSessionSchemaPromise;",
+            "}"
+        ].join("\n");
+        Source = ReplaceSessionFunction(
+            Source,
+            "async function EnsureStoryAuthSessionSchema() {",
+            SessionSchemaReplacement,
+            "session schema"
+        );
+
+        const SessionStoreReplacement = [
+            "async function StoreStoryAuthSession(Username, Token) {",
+            "    await EnsureStoryAuthSessionSchema();",
+            "",
+            "    const SessionToken = typeof Token === \"string\" ? Token : \"\";",
+            "    if (!SessionToken || SessionToken.length > 2048) throw new Error(\"The issued session token is invalid.\");",
+            "",
+            "    const UserKey = UsernameKey(Username);",
+            "    const TokenHash = HashStoryAuthToken(SessionToken);",
+            "    const Now = Date.now();",
+            "    const IdleExpiresAt = new Date(Now + StoryAuthSessionIdleDays * 24 * 60 * 60 * 1000);",
+            "    const AbsoluteExpiresAt = new Date(Now + StoryAuthSessionAbsoluteDays * 24 * 60 * 60 * 1000);",
+            "",
+            "    await Database.query(",
+            "        \"INSERT INTO story_rewrite_sessions (username_key, token_hash, expires_at, absolute_expires_at, created_at, last_seen_at) VALUES ($1, $2, $3, $4, NOW(), NOW()) ON CONFLICT (username_key) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, absolute_expires_at = EXCLUDED.absolute_expires_at, created_at = NOW(), last_seen_at = NOW()\",",
+            "        [UserKey, TokenHash, IdleExpiresAt, AbsoluteExpiresAt]",
+            "    );",
+            "",
+            "    try {",
+            "        for (const ConnectedSocket of Io.sockets.sockets.values()) {",
+            "            if (UsernameKey(ConnectedSocket.data?.username || \"\") !== UserKey) continue;",
+            "            if (ConnectedSocket.data?.sessionTokenHash === TokenHash) continue;",
+            "            ConnectedSocket.emit(\"session:conflict\", { username: String(Username || \"\") });",
+            "            ConnectedSocket.disconnect(true);",
+            "        }",
+            "    } catch {}",
+            "}"
+        ].join("\n");
+        Source = ReplaceSessionFunction(
+            Source,
+            "async function StoreStoryAuthSession(Username, Token) {",
+            SessionStoreReplacement,
+            "session store"
+        );
+
+        const SessionLookupReplacement = [
+            "async function GetAccountByToken(Token) {",
+            "    const SessionToken = typeof Token === \"string\" ? Token : \"\";",
+            "    if (!SessionToken || SessionToken.length > 2048 || !Database) return null;",
+            "",
+            "    await EnsureStoryAuthSessionSchema();",
+            "",
+            "    const Result = await Database.query(",
+            "        \"WITH valid_session AS (\" +",
+            "        \" UPDATE story_rewrite_sessions \" +",
+            "        \" SET last_seen_at = NOW(), expires_at = LEAST(NOW() + ($2::integer * INTERVAL '1 day'), absolute_expires_at) \" +",
+            "        \" WHERE token_hash = $1 AND expires_at > NOW() AND absolute_expires_at > NOW() \" +",
+            "        \" RETURNING username_key\" +",
+            "        \") \" +",
+            "        \"SELECT Account.account_id, Account.username_key, Account.username, Account.password_hash, Account.save_data, Account.created_at \" +",
+            "        \"FROM accounts AS Account \" +",
+            "        \"INNER JOIN valid_session AS story_session ON story_session.username_key = Account.username_key \" +",
+            "        \"WHERE Account.deleted_at IS NULL LIMIT 1\",",
+            "        [HashStoryAuthToken(SessionToken), StoryAuthSessionIdleDays]",
+            "    );",
+            "",
+            "    if (!Result.rowCount) return null;",
+            "",
+            "    const Row = Result.rows[0];",
+            "    return {",
+            "        accountId: String(Row.account_id),",
+            "        usernameKey: Row.username_key,",
+            "        username: Row.username,",
+            "        passwordHash: Row.password_hash,",
+            "        save: NormalizeSave(Row.save_data),",
+            "        createdAt: Row.created_at instanceof Date ? Row.created_at.toISOString() : Row.created_at",
+            "    };",
+            "}"
+        ].join("\n");
+        Source = ReplaceSessionFunction(
+            Source,
+            "async function GetAccountByToken(Token) {",
+            SessionLookupReplacement,
+            "database-backed session validation"
+        );
+
+        const SessionCookieReplacement = [
+            "function SetStorySessionCookie(Response, Token) {",
+            "    const SessionToken = typeof Token === \"string\" ? Token : \"\";",
+            "    if (!SessionToken) return ClearStorySessionCookie(Response);",
+            "",
+            "    Response.setHeader(\"Set-Cookie\", [",
+            "        StorySessionCookieName + \"=\" + encodeURIComponent(SessionToken) + \"; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=\" + StoryAuthSessionCookieMaxAge,",
+            "        StoryLegacySessionCookieName + \"=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\"",
+            "    ]);",
+            "}"
+        ].join("\n");
+        Source = ReplaceSessionFunction(
+            Source,
+            "function SetStorySessionCookie(Response, Token) {",
+            SessionCookieReplacement,
+            "session cookie"
+        );
+
+        const SocketGuardQueryAnchor = [
+            '                        "SELECT 1 FROM accounts AS account " +',
+            '                        "INNER JOIN story_rewrite_sessions AS session ON session.username_key = account.username_key " +',
+            '                        "WHERE account.username_key = $1 AND account.deleted_at IS NULL " +',
+            '                        "AND session.token_hash = $2 AND session.expires_at > NOW() LIMIT 1",'
+        ].join("\n");
+        const SocketGuardQueryReplacement = [
+            '                        "WITH valid_session AS (" +',
+            '                        " SELECT session.username_key FROM accounts AS account " +',
+            '                        " INNER JOIN story_rewrite_sessions AS session ON session.username_key = account.username_key " +',
+            '                        " WHERE account.username_key = $1 AND account.deleted_at IS NULL " +',
+            '                        " AND session.token_hash = $2 AND session.expires_at > NOW() AND session.absolute_expires_at > NOW()" +',
+            '                        "), touch_session AS (" +',
+            '                        " UPDATE story_rewrite_sessions AS session " +',
+            '                        " SET last_seen_at = NOW(), expires_at = LEAST(NOW() + (30 * INTERVAL \'1 day\'), session.absolute_expires_at) " +',
+            '                        " FROM valid_session WHERE session.username_key = valid_session.username_key " +',
+            '                        " AND session.last_seen_at < NOW() - INTERVAL \'5 minutes\' RETURNING session.username_key" +',
+            '                        ") SELECT username_key FROM valid_session LIMIT 1",'
+        ].join("\n");
+        if (Source.split(SocketGuardQueryAnchor).length !== 2) {
+            throw new Error("server-v24 session lifetime patch failed: multiplayer session validation anchor.");
+        }
+        Source = Source.replace(SocketGuardQueryAnchor, SocketGuardQueryReplacement);
+
 
         JwtSessionPatchApplied = true;
         return OriginalCompile.call(this, Source, Filename);
