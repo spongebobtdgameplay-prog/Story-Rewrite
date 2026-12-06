@@ -185,7 +185,7 @@ Module.prototype._compile = function(Content, Filename) {
             "    const Claims = JSON.parse(Buffer.from(Parts[0], \"base64url\").toString(\"utf8\"));",
             "    const ExpiresAt = Number(Claims?.expiresAt || 0);"
         ].join("\n");
-        const StorySlidingStoreReplacement = [
+        const SessionStoreReplacement = [
             "    const Parts = String(Token || \"\").split(\".\");",
             "    const PayloadPart = Parts.length === 2 ? Parts[0] : Parts.length === 3 ? Parts[1] : \"\";",
             "    if (!PayloadPart) throw new Error(\"The issued session token is invalid.\");",
@@ -195,7 +195,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(SessionStoreAnchor).length !== 2) {
             throw new Error("server-v24 JWT patch failed: session-store token parser anchor.");
         }
-        Source = Source.replace(SessionStoreAnchor, StorySlidingStoreReplacement);
+        Source = Source.replace(SessionStoreAnchor, SessionStoreReplacement);
 
         const CookieExpiryParserAnchor = '    try { ExpiresAt = Number(JSON.parse(Buffer.from(Parts[0] || "", "base64url").toString("utf8"))?.expiresAt || 0); } catch {}';
         const CookieExpiryParserReplacement = [
@@ -279,7 +279,7 @@ Module.prototype._compile = function(Content, Filename) {
             "session schema"
         );
 
-        const StorySlidingStoreReplacement = [
+        const StorySlidingIdleStoreReplacement = [
             "async function StoreStoryAuthSession(Username, Token) {",
             "    await EnsureStoryAuthSessionSchema();",
             "",
@@ -310,7 +310,7 @@ Module.prototype._compile = function(Content, Filename) {
         Source = ReplaceStorySessionFunction(
             Source,
             "async function StoreStoryAuthSession(Username, Token) {",
-            StorySlidingStoreReplacement,
+            StorySlidingIdleStoreReplacement,
             "session store"
         );
 
