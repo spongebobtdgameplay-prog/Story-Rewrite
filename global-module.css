@@ -89,6 +89,17 @@
     --story-global-gradient-position: center center, center center;
 }
 
+/* The home page keeps the shared parchment texture while pinning the large
+   gradient layers to the viewport, preventing document-scroll repaint flicker. */
+:root:has(body[data-story-gradient-theme="home"]) {
+    --story-gradient-base: #4d301f;
+    --story-global-gradient-image: var(--story-theme-image-parchment);
+    --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+    --story-global-gradient-size: 120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh;
+    --story-global-gradient-position: 0 0, 0 0, center center, center center, center center;
+    --story-global-gradient-attachment: fixed, fixed, fixed, fixed, fixed;
+}
+
 /* Legal pages are long-scrolling documents: keep the large parchment layers at
    viewport dimensions so document-height changes do not resize the backdrop. */
 :root:has(body.TermsPage) {
