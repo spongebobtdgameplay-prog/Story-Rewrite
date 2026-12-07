@@ -21,7 +21,7 @@ async function InspectDocumentGradient(Page) {
         const PseudoCanvas = getComputedStyle(Root, "::before");
         const Module = window.GlobalModule;
         const Theme = String(Root.dataset.storyGradient || "");
-        const RequiredAttachment = Theme === "account" || Theme === "terms" ? "fixed" : "scroll";
+        const RequiredAttachment = Theme === "account" || Theme === "terms" || Theme === "home" ? "fixed" : "scroll";
         const AttachmentLayers = String(Html.backgroundAttachment || "").split(",").map(Value => Value.trim());
         const AttachmentOk = AttachmentLayers.length > 0 && AttachmentLayers.every(Value => Value === RequiredAttachment);
         const RootCanvasOk = AttachmentOk && (Theme === "account-settings"
@@ -30,7 +30,7 @@ async function InspectDocumentGradient(Page) {
         const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
             && PseudoCanvas.display === "none";
         return {
-            moduleLoaded: Boolean(Module && Module.version === "1.2.4"),
+            moduleLoaded: Boolean(Module && Module.version === "1.2.5"),
             theme: Theme,
             htmlBackgroundImage: Html.backgroundImage,
             htmlBackgroundColor: Html.backgroundColor,
@@ -81,8 +81,9 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 : Route === "multiplayer.html" ? "multiplayer"
                 : Route === "think.html" || Route === "hackers.html" ? "think"
                 : Route === "terms.html" ? "terms"
+                : Route === "main.html" ? "home"
                 : "parchment";
-            const RequiredAttachment = ExpectedTheme === "terms" ? "fixed" : "scroll";
+            const RequiredAttachment = ExpectedTheme === "terms" || ExpectedTheme === "home" ? "fixed" : "scroll";
             const AttachmentLayers = String(Html.backgroundAttachment || "").split(",").map(Value => Value.trim());
             const AttachmentOk = AttachmentLayers.length > 0 && AttachmentLayers.every(Value => Value === RequiredAttachment);
             const RootCanvasOk = AttachmentOk && (ExpectedTheme === "account-settings"
@@ -91,7 +92,7 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
             const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
                 && PseudoCanvas.display === "none";
             return {
-                moduleLoaded: Boolean(Module && Module.version === "1.2.4"),
+                moduleLoaded: Boolean(Module && Module.version === "1.2.5"),
                 theme: Theme,
                 expectedTheme: ExpectedTheme,
                 htmlBackgroundImage: Html.backgroundImage,
