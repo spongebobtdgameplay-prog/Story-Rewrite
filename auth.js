@@ -262,13 +262,13 @@ async function SubmitAccount(Event) {
             document.getElementById("RegistrationDetails")?.classList.remove("Hidden");
             document.getElementById("PasswordInput").required = true;
             const Hint = document.getElementById("RegistrationStepHint");
-            if (Hint) Hint.textContent = "Step 2 of 2: set and confirm your password. The server has checked this username and issued a one-use registration ticket.";
+            if (Hint) Hint.classList.add("Hidden");
 
             if (RegistrationTurnstileWidgetId !== null && window.turnstile) {
                 try { window.turnstile.reset(RegistrationTurnstileWidgetId); } catch {}
             }
             ShowRegistrationChallenge();
-            document.getElementById("PasswordInput").focus();
+            document.getElementById("PasswordInput").focus({ preventScroll: true });
             ShowStatus("Username verified. Set a password to finish creating your account.", true);
         } catch (Error) {
             if (Error?.status === 428 && Error?.data?.challengeRequired) ShowRegistrationChallenge(true);
