@@ -142,6 +142,26 @@ Module.prototype._compile = function(Content, Filename) {
         }
         Source = Source.replace(TurnstileVerificationBlock, "");
 
+        const CreationLimitBlock = [
+            "            const CreationLimit = TakeRegistrationRateLimitSlot(",
+            "                RegistrationCreationTimes,",
+            "                RegistrationIpKey,",
+            "                RegistrationCreationMax,",
+            "                RegistrationCreationWindowMs,",
+            "                RegistrationNow",
+            "            );",
+            "            if (!CreationLimit.allowed) {",
+            "                return SendJson(Response, 429, {",
+            '                    error: "This network has reached its account creation limit. Please try again later.",',
+            "                    retryAfter: CreationLimit.retryAfterSeconds",
+            "                }, Origin);",
+            "            }"
+        ].join("\n");
+        if (Source.split(CreationLimitBlock).length !== 2) {
+            throw new Error("server-v25 staged registration patch failed: creation rate-limit anchor.");
+        }
+        Source = Source.replace(CreationLimitBlock, "");
+
         const DuplicateUsernameLine =
             '            if (await GetAccountByUsername(Username)) return SendJson(Response, 409, { error: "That username already exists." }, Origin);';
         if (Source.split(DuplicateUsernameLine).length !== 2) {
@@ -154,6 +174,20 @@ Module.prototype._compile = function(Content, Filename) {
                 "                return SendJson(Response, 428, {",
                 '                    error: "Please verify again before creating your account.",',
                 "                    challengeRequired: true",
+                "                }, Origin);",
+                "            }",
+                "",
+                "            const CreationLimit = TakeRegistrationRateLimitSlot(",
+                "                RegistrationCreationTimes,",
+                "                RegistrationIpKey,",
+                "                RegistrationCreationMax,",
+                "                RegistrationCreationWindowMs,",
+                "                RegistrationNow",
+                "            );",
+                "            if (!CreationLimit.allowed) {",
+                "                return SendJson(Response, 429, {",
+                '                    error: "This network has reached its account creation limit. Please try again later.",',
+                "                    retryAfter: CreationLimit.retryAfterSeconds",
                 "                }, Origin);",
                 "            }"
             ].join("\n")
