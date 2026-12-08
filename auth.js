@@ -3,10 +3,13 @@ let AccountStatusTimer = 0;
 let RegistrationChallengeRequired = true;
 let RegistrationTurnstileWidgetId = null;
 let RegistrationTurnstileToken = "";
+let RegistrationStep = "username";
+let RegistrationTicket = "";
+let RegistrationCheckedUsername = "";
 
 function RenderRegistrationTurnstile() {
     const Widget = document.getElementById("TurnstileWidget");
-    if (!RegistrationChallengeRequired || !Widget || !window.turnstile || RegistrationTurnstileWidgetId !== null) return;
+    if (!RegistrationChallengeRequired || AccountMode !== "register" || RegistrationStep !== "username" || !Widget || !window.turnstile || RegistrationTurnstileWidgetId !== null) return;
 
     try {
         RegistrationTurnstileWidgetId = window.turnstile.render(Widget, {
@@ -34,7 +37,7 @@ function RenderRegistrationTurnstile() {
 function ShowRegistrationChallenge(Reset = false) {
     RegistrationChallengeRequired = true;
     const Container = document.getElementById("TurnstileContainer");
-    if (Container) Container.classList.toggle("Hidden", AccountMode !== "register");
+    if (Container) Container.classList.toggle("Hidden", AccountMode !== "register" || RegistrationStep !== "username");
 
     if (Reset && RegistrationTurnstileWidgetId !== null && window.turnstile) {
         RegistrationTurnstileToken = "";
@@ -62,6 +65,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("LoginTab").addEventListener("click", () => SetMode("login"));
     document.getElementById("AccountForm").addEventListener("submit", SubmitAccount);
     document.getElementById("PasswordInput").addEventListener("input", HandlePasswordInput);
+    document.getElementById("UsernameInput").addEventListener("input", HandleRegistrationUsernameInput);
     document.getElementById("SaveServerButton").addEventListener("click", SaveServerUrl);
     RenderSavedAccounts();
     if (Session?.unavailable) ShowStatus("The server could not be reached. Check your connection and try again.", false);
@@ -70,13 +74,39 @@ window.addEventListener("DOMContentLoaded", async () => {
 function SetMode(Mode) {
     AccountMode = Mode;
     const Register = Mode === "register";
+    const Details = document.getElementById("RegistrationDetails");
+    const Hint = document.getElementById("RegistrationStepHint");
+    const PasswordInput = document.getElementById("PasswordInput");
+
     document.getElementById("RegisterTab").classList.toggle("Active", Register);
     document.getElementById("LoginTab").classList.toggle("Active", !Register);
     document.getElementById("ConfirmLabel").classList.toggle("Hidden", !Register);
+
+    RegistrationStep = "username";
+    RegistrationTicket = "";
+    RegistrationCheckedUsername = "";
+    RegistrationTurnstileToken = "";
+
+    if (Register) {
+        Details?.classList.add("Hidden");
+        PasswordInput.required = false;
+        PasswordInput.value = "";
+        document.getElementById("ConfirmInput").value = "";
+        if (Hint) {
+            Hint.classList.remove("Hidden");
+            Hint.textContent = "Step 1 of 2: choose a username and complete verification. The server checks the username before you set a password.";
+        }
+    } else {
+        Details?.classList.remove("Hidden");
+        PasswordInput.required = true;
+        if (Hint) Hint.classList.add("Hidden");
+    }
+
     document.getElementById("TurnstileContainer")?.classList.toggle("Hidden", !Register || !RegistrationChallengeRequired);
     document.getElementById("AccountTitle").textContent = Register ? "Create your account" : "Welcome back";
-    document.getElementById("AccountSubmit").textContent = Register ? "Create Account" : "Sign In";
-    document.getElementById("PasswordInput").autocomplete = Register ? "new-password" : "current-password";
+    document.getElementById("AccountSubmit").textContent = Register ? "Verify & Continue" : "Sign In";
+    PasswordInput.autocomplete = Register ? "new-password" : "current-password";
+    ShowRegistrationChallenge(Register);
     HideStatus();
 }
 
@@ -164,12 +194,91 @@ function SaveServerUrl() {
     ShowStatus(GetServerUrl() ? "Server address saved for this tab." : "Enter the server address first.", Boolean(GetServerUrl()));
 }
 
+function ResetRegistrationToUsernameStep(ResetChallenge = true) {
+    RegistrationStep = "username";
+    RegistrationTicket = "";
+    RegistrationCheckedUsername = "";
+    RegistrationTurnstileToken = "";
+
+    document.getElementById("RegistrationDetails")?.classList.add("Hidden");
+    const PasswordInput = document.getElementById("PasswordInput");
+    PasswordInput.required = false;
+    PasswordInput.value = "";
+    document.getElementById("ConfirmInput").value = "";
+
+    const Hint = document.getElementById("RegistrationStepHint");
+    if (Hint) {
+        Hint.classList.remove("Hidden");
+        Hint.textContent = "Step 1 of 2: choose a username and complete verification. The server checks the username before you set a password.";
+    }
+    const Button = document.getElementById("AccountSubmit");
+    if (Button) Button.textContent = "Verify & Continue";
+    ShowRegistrationChallenge(ResetChallenge);
+}
+
+function HandleRegistrationUsernameInput() {
+    if (AccountMode !== "register" || RegistrationStep !== "password") return;
+    const CurrentUsername = document.getElementById("UsernameInput").value.trim().toLowerCase();
+    if (CurrentUsername === RegistrationCheckedUsername.toLowerCase()) return;
+
+    ResetRegistrationToUsernameStep(true);
+    ShowStatus("The username changed. Please verify it again.", false);
+}
+
 async function SubmitAccount(Event) {
     Event.preventDefault();
     const Username = document.getElementById("UsernameInput").value.trim();
     const Password = document.getElementById("PasswordInput").value;
     const Confirm = document.getElementById("ConfirmInput").value;
     const Button = document.getElementById("AccountSubmit");
+
+    if (AccountMode === "register" && RegistrationStep === "username") {
+        const TurnstileToken = window.turnstile && RegistrationTurnstileWidgetId !== null
+            ? String(window.turnstile.getResponse(RegistrationTurnstileWidgetId) || RegistrationTurnstileToken || "")
+            : "";
+        if (!TurnstileToken) {
+            ShowStatus("Complete the verification check to continue.", false);
+            return;
+        }
+
+        Button.disabled = true;
+        Button.textContent = "Checking username...";
+        try {
+            const Challenge = await CreateRegistrationChallenge(Username, TurnstileToken);
+            if (document.getElementById("UsernameInput").value.trim() !== Username) {
+                ResetRegistrationToUsernameStep(true);
+                ShowStatus("The username changed. Please verify it again.", false);
+                return;
+            }
+
+            RegistrationTicket = String(Challenge?.registrationTicket || "").trim();
+            if (!Challenge?.ok || !RegistrationTicket) {
+                throw new Error("The server could not verify this username. Please try again.");
+            }
+            RegistrationCheckedUsername = Username;
+            RegistrationTurnstileToken = "";
+            RegistrationStep = "password";
+
+            document.getElementById("RegistrationDetails")?.classList.remove("Hidden");
+            document.getElementById("PasswordInput").required = true;
+            const Hint = document.getElementById("RegistrationStepHint");
+            if (Hint) Hint.textContent = "Step 2 of 2: set and confirm your password. The server has checked this username and issued a one-use registration ticket.";
+
+            if (RegistrationTurnstileWidgetId !== null && window.turnstile) {
+                try { window.turnstile.reset(RegistrationTurnstileWidgetId); } catch {}
+            }
+            ShowRegistrationChallenge();
+            document.getElementById("PasswordInput").focus();
+            ShowStatus("Username verified. Set a password to finish creating your account.", true);
+        } catch (Error) {
+            if (Error?.status === 428 && Error?.data?.challengeRequired) ShowRegistrationChallenge(true);
+            ShowStatus(Error.message || "Could not verify the username. Please try again.", false);
+        } finally {
+            Button.disabled = false;
+            Button.textContent = RegistrationStep === "password" ? "Create Account" : "Verify & Continue";
+        }
+        return;
+    }
 
     if (AccountMode === "register" && (Password.length < 8 || Password.length > 128)) {
         ShowStatus("Password must be 8 to 128 characters.", false);
@@ -181,15 +290,10 @@ async function SubmitAccount(Event) {
         return;
     }
 
-    if (AccountMode === "register" && RegistrationChallengeRequired) {
-        const Token = window.turnstile && RegistrationTurnstileWidgetId !== null
-            ? String(window.turnstile.getResponse(RegistrationTurnstileWidgetId) || RegistrationTurnstileToken || "")
-            : "";
-        if (!Token) {
-            ShowStatus("Complete the verification check to continue.", false);
-            return;
-        }
-        RegistrationTurnstileToken = Token;
+    if (AccountMode === "register" && (!RegistrationTicket || Username.toLowerCase() !== RegistrationCheckedUsername.toLowerCase())) {
+        ResetRegistrationToUsernameStep(true);
+        ShowStatus("Please verify your username again before creating the account.", false);
+        return;
     }
 
     Button.disabled = true;
@@ -198,7 +302,7 @@ async function SubmitAccount(Event) {
     try {
         const IsNewRegistration = AccountMode === "register";
         if (IsNewRegistration) {
-            await RegisterAccount(Username, Password, RegistrationChallengeRequired ? RegistrationTurnstileToken : "");
+            await RegisterAccount(Username, Password, RegistrationTicket);
             // A new account should not inherit the previous account's last open page.
             try { localStorage.removeItem("StoryRewriteLastShellStateV1"); } catch {}
         } else {
@@ -210,16 +314,22 @@ async function SubmitAccount(Event) {
         window.location.replace(Destination.href);
     } catch (Error) {
         if (AccountMode === "register" && Error?.status === 428 && Error?.data?.challengeRequired) {
-            ShowRegistrationChallenge(true);
-            ShowStatus("We need one quick verification before continuing.", false);
+            ResetRegistrationToUsernameStep(true);
+            ShowStatus("Your registration check expired or was already used. Please verify again.", false);
+        } else if (AccountMode === "register" && Error?.status === 409) {
+            ResetRegistrationToUsernameStep(true);
+            ShowStatus(Error.message || "That username is already taken. Choose another one.", false);
         } else {
             ShowStatus(Error.message || "The request could not be completed. Please try again.", false);
         }
     } finally {
         Button.disabled = false;
-        Button.textContent = AccountMode === "register" ? "Create Account" : "Sign In";
+        Button.textContent = AccountMode === "register"
+            ? (RegistrationStep === "password" ? "Create Account" : "Verify & Continue")
+            : "Sign In";
     }
 }
+
 function ShowStatus(Text, Good) {
     const Status = document.getElementById("AccountStatus");
     if (AccountStatusTimer) clearTimeout(AccountStatusTimer);
