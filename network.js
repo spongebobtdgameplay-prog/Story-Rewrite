@@ -849,21 +849,15 @@ async function CompleteCookieAccountSignIn(Result, Username) {
     return VerifiedResult;
 }
 
-async function RegisterAccount(Username, Password, TurnstileToken) {
-    ClearLastKnownStoryState();
-
-    // Complete the server-verified challenge before sending credentials for account creation.
-    const Challenge = await ApiRequest("/api/register/challenge", {
+async function CreateRegistrationChallenge(Username, TurnstileToken) {
+    return ApiRequest("/api/register/challenge", {
         method: "POST",
-        body: JSON.stringify({ turnstileToken: TurnstileToken })
+        body: JSON.stringify({ username: Username, turnstileToken: TurnstileToken })
     });
-    const RegistrationTicket = String(Challenge?.registrationTicket || "").trim();
-    if (!Challenge?.ok || !RegistrationTicket) {
-        throw new Error("The server could not verify this registration. Please complete verification again.");
-    }
+}
 
-    // The server consumes this short-lived ticket exactly once and binds it to the
-    // same client that completed the Turnstile challenge.
+async function RegisterAccount(Username, Password, RegistrationTicket) {
+    ClearLastKnownStoryState();
     const Result = await ApiRequest("/api/register", {
         method: "POST",
         body: JSON.stringify({
