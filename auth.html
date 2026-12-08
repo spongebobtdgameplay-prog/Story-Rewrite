@@ -4,9 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style id="StoryCriticalAccountBackdrop">
-html,body{min-height:100%;background-color:#4d301f}
-html{background-image:radial-gradient(circle at 18% 8%,rgba(213,165,95,.16),transparent 30%),linear-gradient(145deg,#432718 0%,#21130d 48%,#100906 100%);background-repeat:no-repeat;background-position:center center;background-size:cover}
-body{background:transparent}
+/* Lock the account canvas before first paint. This selector intentionally outranks
+   GlobalModule's later generic html background rule, including its !important flags. */
+html:has(body.AccountPage) {
+    min-height: 100%;
+    background-color: #4d301f !important;
+    background-image:
+        radial-gradient(circle at 18% 8%, rgba(213, 165, 95, .16), transparent 30%),
+        linear-gradient(145deg, #432718 0%, #21130d 48%, #100906 100%) !important;
+    background-repeat: no-repeat, no-repeat !important;
+    background-position: center center, center center !important;
+    background-size: 100vw 100vh, 100vw 100vh !important;
+    background-attachment: fixed, fixed !important;
+}
+body.AccountPage {
+    min-height: 100%;
+    background: transparent !important;
+    background-image: none !important;
+    background-color: transparent !important;
+}
 </style>
 <title>Story Rewrite — Account</title>
 <link rel="icon" type="image/x-icon" href="favicon_io/favicon.ico?v=1000001">
