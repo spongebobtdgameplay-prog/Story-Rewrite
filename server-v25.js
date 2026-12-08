@@ -137,10 +137,15 @@ Module.prototype._compile = function(Content, Filename) {
             "                }, Origin);",
             "            }"
         ].join("\n");
-        if (Source.split(TurnstileVerificationBlock).length !== 2) {
+        const FirstTurnstileVerificationIndex = Source.indexOf(TurnstileVerificationBlock);
+        const FinalTurnstileVerificationIndex = Source.lastIndexOf(TurnstileVerificationBlock);
+        if (FirstTurnstileVerificationIndex < 0 || FinalTurnstileVerificationIndex <= FirstTurnstileVerificationIndex) {
             throw new Error("server-v25 staged registration patch failed: final Turnstile validation anchor.");
         }
-        Source = Source.replace(TurnstileVerificationBlock, "");
+        // Preserve the new /api/register/challenge verifier and remove only the old
+        // embedded verifier from the final account-creation endpoint.
+        Source = Source.slice(0, FinalTurnstileVerificationIndex)
+            + Source.slice(FinalTurnstileVerificationIndex + TurnstileVerificationBlock.length);
 
         const CreationLimitBlock = [
             "            const CreationLimit = TakeRegistrationRateLimitSlot(",
