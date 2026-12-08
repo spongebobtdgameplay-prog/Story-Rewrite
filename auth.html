@@ -58,24 +58,27 @@
 
         <form id="AccountForm" class="AccountForm">
             <label>Username<input id="UsernameInput" autocomplete="username" maxlength="20" required></label>
-            <label>
-                Password
-                <span class="PasswordInputWrap">
-                    <input id="PasswordInput" type="password" autocomplete="new-password" maxlength="128" required>
-                    <button class="PasswordToggle" type="button" data-password-toggle="PasswordInput" aria-label="Show password"></button>
-                </span>
-            </label>
-            <label id="ConfirmLabel">
-                Confirm Password
-                <span class="PasswordInputWrap">
-                    <input id="ConfirmInput" type="password" autocomplete="new-password" maxlength="128">
-                    <button class="PasswordToggle" type="button" data-password-toggle="ConfirmInput" aria-label="Show password"></button>
-                </span>
-            </label>
+            <p id="RegistrationStepHint" style="margin:0 0 12px;color:rgba(255,255,255,.72);font:600 13px/1.5 system-ui,sans-serif">Step 1 of 2: choose a username and complete verification. The server checks the username before you set a password.</p>
+            <div id="RegistrationDetails" class="Hidden">
+                <label>
+                    Password
+                    <span class="PasswordInputWrap">
+                        <input id="PasswordInput" type="password" autocomplete="new-password" maxlength="128">
+                        <button class="PasswordToggle" type="button" data-password-toggle="PasswordInput" aria-label="Show password"></button>
+                    </span>
+                </label>
+                <label id="ConfirmLabel">
+                    Confirm Password
+                    <span class="PasswordInputWrap">
+                        <input id="ConfirmInput" type="password" autocomplete="new-password" maxlength="128">
+                        <button class="PasswordToggle" type="button" data-password-toggle="ConfirmInput" aria-label="Show password"></button>
+                    </span>
+                </label>
+            </div>
             <div id="TurnstileContainer" class="Hidden" style="margin:14px 0;min-height:65px">
                 <div id="TurnstileWidget"></div>
             </div>
-            <button class="PrimaryButton AccountSubmit" id="AccountSubmit" type="submit">Create Account</button>
+            <button class="PrimaryButton AccountSubmit" id="AccountSubmit" type="submit">Verify &amp; Continue</button>
         </form>
 
         <div class="ServerSetup Hidden" id="ServerSetup">
@@ -92,11 +95,11 @@
 </nav>
 <script src="server-config.js?v=20261106-sameorigin1"></script>
 <script src="auth-bootstrap.js?v=20261125-marker-renamed1"></script>
-<script src="network.js?v=20261207-staged-registration1"></script>
+<script src="network.js?v=20261207-registration-wizard1"></script>
 <script src="app.js"></script>
 <script src="audio.js?v=20261030-engine6"></script>
 <script src="shell-ui.js?v=20261031-githubfix1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=StoryTurnstileReady&render=explicit" defer></script>
-<script src="auth.js?v=20261207-staged-registration1"></script>
+<script src="auth.js?v=20261207-registration-wizard1"></script>
 </body>
 </html>
