@@ -400,14 +400,3 @@ svg {
     background: var(--story-gradient-token-013);
     transition: width .3s ease;
 }
-
-/* Keep the home-page GlobalModule sub-gradients on stable compositor layers.
-   The gradient definitions remain CSS-native tokens from global-module.css. */
-body[data-story-gradient-theme="home"] .HomeHero,
-body[data-story-gradient-theme="home"] .HomeHero::after,
-body[data-story-gradient-theme="home"] .HomeHero .StatCard {
-    -webkit-transform: translate3d(0, 0, 0);
-    transform: translate3d(0, 0, 0);
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-}
