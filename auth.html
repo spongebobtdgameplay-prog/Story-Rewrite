@@ -23,6 +23,21 @@ body.AccountPage {
     background-image: none !important;
     background-color: transparent !important;
 }
+
+/* On phones, let the root canvas follow the full document instead of being
+   pinned to the first viewport; this prevents the shell backdrop showing
+   through below the taller registration form. */
+@media screen and (max-width: 760px) {
+    html:root {
+        background-size: cover !important;
+        background-position: center top !important;
+        background-attachment: scroll !important;
+    }
+    body.AccountPage {
+        min-height: 100vh;
+        min-height: 100svh;
+    }
+}
 </style>
 <title>Story Rewrite — Account</title>
 <link rel="icon" type="image/x-icon" href="favicon_io/favicon.ico?v=1000001">
