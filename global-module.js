@@ -921,8 +921,128 @@
         return SetTheme(DetectTheme());
     }
 
+    // Automatically tag every element and pseudo-element whose computed
+    // background uses a registered token or a custom CSS gradient. This keeps
+    // the module discoverable without maintaining a selector list per page.
+    const GradientTagRegistry = new Map();
+    const GradientTagAttributes = [
+        ["background", "data-story-gradient"],
+        ["before", "data-story-gradient-before"],
+        ["after", "data-story-gradient-after"]
+    ];
+
+    function GradientTagName(Property) {
+        if (Property.startsWith("--story-gradient-token-")) return Property.slice("--story-gradient-".length);
+        if (Property.startsWith("--story-theme-image-")) return "theme-" + Property.slice("--story-theme-image-".length);
+        if (Property.startsWith("--story-gradient-")) return Property.slice("--story-gradient-".length);
+        return Property;
+    }
+
+    function BuildGradientTagRegistry() {
+        GradientTagRegistry.clear();
+        const Style = window.getComputedStyle(Root);
+        const Properties = [];
+        for (let Index = 1; Index <= 999; Index += 1) {
+            Properties.push("--story-gradient-token-" + String(Index).padStart(3, "0"));
+        }
+        Properties.push(
+            "--story-theme-image-parchment", "--story-theme-image-paper",
+            "--story-theme-image-social", "--story-theme-image-account",
+            "--story-theme-image-levels", "--story-theme-image-think",
+            "--story-gradient-volume-track", "--story-gradient-volume-track-hover",
+            "--story-gradient-dev-open-button", "--story-gradient-dev-open-button-hover",
+            "--story-gradient-dev-header", "--story-gradient-dev-mark",
+            "--story-gradient-dev-room-selected", "--story-gradient-auth-backdrop-highlight",
+            "--story-gradient-auth-backdrop-base"
+        );
+
+        for (const Property of Properties) {
+            const Value = String(Style.getPropertyValue(Property) || "").trim();
+            if (!IsCssGradientImage(Value)) continue;
+            const Names = GradientTagRegistry.get(Value) || [];
+            Names.push(GradientTagName(Property));
+            GradientTagRegistry.set(Value, Names);
+        }
+    }
+
+    function GetGradientTag(Value) {
+        const Image = String(Value || "").trim();
+        if (!IsCssGradientImage(Image)) return "";
+        const Exact = GradientTagRegistry.get(Image);
+        if (Exact?.length) return Array.from(new Set(Exact)).join(" ");
+
+        const Matches = [];
+        for (const [Gradient, Names] of GradientTagRegistry) {
+            if (Gradient && Image.includes(Gradient)) Matches.push(...Names);
+        }
+        return Matches.length ? Array.from(new Set(Matches)).join(" ") : "custom";
+    }
+
+    function SetGradientTag(Element, Attribute, Value) {
+        const Current = Element.getAttribute(Attribute) || "";
+        if (Value) {
+            if (Current !== Value) Element.setAttribute(Attribute, Value);
+        } else if (Current) {
+            Element.removeAttribute(Attribute);
+        }
+    }
+
+    function TagGradientElement(Element) {
+        if (!Element || Element.nodeType !== 1) return;
+        const Style = window.getComputedStyle(Element);
+        const OwnTag = GetGradientTag(Style.backgroundImage);
+        const BeforeStyle = window.getComputedStyle(Element, "::before");
+        const BeforeTag = BeforeStyle.content !== "none" && BeforeStyle.display !== "none"
+            ? GetGradientTag(BeforeStyle.backgroundImage) : "";
+        const AfterStyle = window.getComputedStyle(Element, "::after");
+        const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
+            ? GetGradientTag(AfterStyle.backgroundImage) : "";
+
+        SetGradientTag(Element, "data-story-gradient", OwnTag);
+        SetGradientTag(Element, "data-story-gradient-before", BeforeTag);
+        SetGradientTag(Element, "data-story-gradient-after", AfterTag);
+        const Managed = Boolean(OwnTag || BeforeTag || AfterTag);
+        SetGradientTag(Element, "data-story-gradient-managed", Managed ? "global-module" : "");
+    }
+
+    function TagGradientTree(Element = Root) {
+        if (!Element || Element.nodeType !== 1) return 0;
+        let Count = 0;
+        TagGradientElement(Element);
+        if (Element.hasAttribute("data-story-gradient-managed")) Count += 1;
+        Element.querySelectorAll("*").forEach(Child => {
+            TagGradientElement(Child);
+            if (Child.hasAttribute("data-story-gradient-managed")) Count += 1;
+        });
+        return Count;
+    }
+
+    function RefreshGradientTagsFromMutation(Records) {
+        for (const Record of Records) {
+            if (Record.type === "childList") {
+                for (const Added of Record.addedNodes) {
+                    if (Added.nodeType === 1) TagGradientTree(Added);
+                }
+            } else if (Record.type === "attributes") {
+                if (Record.target === document.body) TagGradientTree(Root);
+                else TagGradientElement(Record.target);
+            }
+        }
+    }
+
+    function RefreshGradientTagsFromEvent(Event) {
+        let Element = Event.target && Event.target.nodeType === 1
+            ? Event.target : Event.target?.parentElement;
+        while (Element) {
+            TagGradientElement(Element);
+            if (Element === document.body) break;
+            Element = Element.parentElement;
+        }
+        TagGradientElement(Root);
+    }
+
     window.GlobalModule = Object.freeze({
-        version: "1.2.6",
+        version: "1.3.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -932,7 +1052,9 @@
             themes: () => Array.from(Registry.keys()),
             registerSurface: RegisterSurface,
             applySurfaces: ApplySurfaces,
-            surfaceThemes: () => Array.from(SurfaceRegistry.keys())
+            surfaceThemes: () => Array.from(SurfaceRegistry.keys()),
+            tag: TagGradientTree,
+            taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length
         })
     });
 
@@ -950,6 +1072,23 @@
 
     ApplyTheme();
     ApplySurfaces();
+    BuildGradientTagRegistry();
+    TagGradientTree(Root);
+
+    if (typeof MutationObserver === "function" && document.body) {
+        const GradientTagObserver = new MutationObserver(RefreshGradientTagsFromMutation);
+        GradientTagObserver.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["class", "style"]
+        });
+        document.body.addEventListener("pointerover", RefreshGradientTagsFromEvent, true);
+        document.body.addEventListener("pointerout", RefreshGradientTagsFromEvent, true);
+        document.body.addEventListener("focusin", RefreshGradientTagsFromEvent, true);
+        document.body.addEventListener("focusout", RefreshGradientTagsFromEvent, true);
+    }
+    Root.dataset.storyGradientTagger = "1";
 
     if (IsCssGradientCachePage() && typeof ResizeObserver === "function") {
         CssGradientResizeObserver = new ResizeObserver(Entries => {
