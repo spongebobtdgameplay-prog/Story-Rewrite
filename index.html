@@ -272,12 +272,57 @@ body {
 }
 
 
+
+
+/* Re-check orientation in script as well as CSS. Some mobile browsers do not
+   refresh the orientation media query reliably after rotating back to portrait. */
+.StoryPortraitViewport #StoryLandscapeGuard {
+    display: flex !important;
+}
+.StoryPortraitViewport #StoryShellRoot > iframe.StoryShellFrame {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+.StoryPortraitViewport #StoryShellPauseButton {
+    display: none !important;
+}
+
 </style>
 <script src="server-config.js?v=20261106-sameorigin1"></script>
 <script src="auth-bootstrap.js?v=20261125-marker-renamed1"></script>
     <link rel="stylesheet" href="global-module.css?v=20261205-auth-gradient-viewport1">
     <script src="global-module.js?v=20261205-auth-gradient-viewport1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
+
+<script>
+(() => {
+    const Root = document.documentElement;
+
+    function IsSmallPortraitViewport() {
+        const ScreenOrientation = String(window.screen?.orientation?.type || "").toLowerCase();
+        const IsPortrait = ScreenOrientation
+            ? ScreenOrientation.startsWith("portrait")
+            : window.innerHeight > window.innerWidth;
+        return window.innerWidth <= 900 && IsPortrait;
+    }
+
+    function SyncStoryOrientation() {
+        Root.classList.toggle("StoryPortraitViewport", IsSmallPortraitViewport());
+    }
+
+    function SyncAfterViewportChange() {
+        SyncStoryOrientation();
+        window.requestAnimationFrame(SyncStoryOrientation);
+    }
+
+    SyncStoryOrientation();
+    window.addEventListener("resize", SyncAfterViewportChange, { passive: true });
+    window.addEventListener("orientationchange", SyncAfterViewportChange, { passive: true });
+    window.screen?.orientation?.addEventListener?.("change", SyncAfterViewportChange);
+    window.visualViewport?.addEventListener("resize", SyncAfterViewportChange, { passive: true });
+    window.addEventListener("pageshow", SyncAfterViewportChange);
+})();
+</script>
 </head>
 <body data-story-gradient-theme="parchment">
 <div id="StoryShellRoot">
