@@ -356,4 +356,17 @@ body {
     --story-gradient-token-163: linear-gradient(180deg, #654027, #3b2518);
     --story-gradient-token-164: linear-gradient(180deg,#241d17,#17130f);
     --story-gradient-token-165: linear-gradient(180deg,#271d16,#17110d);
+
+    /* Named gradients outside the numbered UI-token set. Keep every literal
+       gradient definition in this file so GlobalModule is the single registry. */
+    --story-gradient-dev-open-button: linear-gradient(180deg,#4a3020,#2a1b12);
+    --story-gradient-dev-open-button-hover: linear-gradient(180deg,#5b3b26,#352217);
+    --story-gradient-dev-header: linear-gradient(110deg,#302016,#211710 70%);
+    --story-gradient-dev-mark: linear-gradient(145deg,#4b301f,#291b12);
+    --story-gradient-dev-room-selected: linear-gradient(125deg,#3e2a1b,#2a1c13);
+    --story-gradient-auth-backdrop-highlight: radial-gradient(circle at 18% 8%, rgba(213, 165, 95, .16), transparent 30%);
+    --story-gradient-auth-backdrop-base: linear-gradient(145deg, #432718 0%, #21130d 48%, #100906 100%);
 }
+
+/* Gradient tags are metadata, not a second styling system. GlobalModule adds
+   data-story-gradient / -before / -after to the exact nodes using these tokens. */
