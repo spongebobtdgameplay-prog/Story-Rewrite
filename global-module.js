@@ -994,7 +994,7 @@
         const Style = window.getComputedStyle(Element);
         const CachedGradientState = CssGradientStates.get(Element);
         const CachedGradientImage = CachedGradientState?.applied && CachedGradientState.signature
-            ? CachedGradientState.signature.split("\\u001f", 1)[0] : "";
+            ? CachedGradientState.signature.split("\u001f", 1)[0] : "";
         const SurfaceName = Element.dataset.storyGradientSurfaceReady === "true"
             ? String(Element.dataset.storyGradientSurface || "").trim().toLowerCase() : "";
         const OwnTag = GetGradientTag(Style.backgroundImage)
