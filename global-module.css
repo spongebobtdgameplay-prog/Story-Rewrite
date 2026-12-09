@@ -373,7 +373,7 @@ body {
 
 /* Stabilize every tagged sub-gradient on the home page through the shared
    module, including pseudo-element highlights and future tagged surfaces. */
-body[data-story-gradient-theme="home"] [data-story-gradient-managed="global-module"],
+body[data-story-gradient-theme="home"] [data-story-gradient],
 body[data-story-gradient-theme="home"] [data-story-gradient-before]::before,
 body[data-story-gradient-theme="home"] [data-story-gradient-after]::after {
     -webkit-transform: translate3d(0, 0, 0);
