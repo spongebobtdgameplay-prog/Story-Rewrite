@@ -893,6 +893,17 @@
             ["--story-global-gradient-position", Definition.position],
             ["--story-global-gradient-attachment", Definition.attachment]
         ];
+        // The home page preselects its GlobalModule theme in global-module.css
+        // before first paint. Avoid writing the same multi-layer gradient tokens
+        // inline after load, which can invalidate the root background while scrolling.
+        if (Key === "home" && document.body?.dataset.storyGradientTheme === "home") {
+            for (const [Property] of Properties) {
+                if (Root.style.getPropertyValue(Property)) Root.style.removeProperty(Property);
+            }
+            Root.dataset.storyGradient = Key;
+            return true;
+        }
+
         const ThemeIsUnchanged = Root.dataset.storyGradient === Key &&
             Properties.every(([Property, Value]) => Root.style.getPropertyValue(Property) === Value);
         if (ThemeIsUnchanged) return true;
@@ -911,7 +922,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.2.5",
+        version: "1.2.6",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
