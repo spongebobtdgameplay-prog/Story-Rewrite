@@ -953,7 +953,8 @@
             "--story-gradient-dev-open-button", "--story-gradient-dev-open-button-hover",
             "--story-gradient-dev-header", "--story-gradient-dev-mark",
             "--story-gradient-dev-room-selected", "--story-gradient-auth-backdrop-highlight",
-            "--story-gradient-auth-backdrop-base"
+            "--story-gradient-auth-backdrop-base", "--story-gradient-mobile-dock-button",
+            "--story-gradient-mobile-dock-active"
         );
 
         for (const Property of Properties) {
