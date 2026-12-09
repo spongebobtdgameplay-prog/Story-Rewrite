@@ -174,6 +174,7 @@
 
         Element.dataset.storyGradientSurfaceReady = "true";
         Element.dataset.storyGradientSurfaceSize = CacheKey;
+        TagGradientElement(Element);
         if (SurfaceResizeObserver && !ObservedSurfaces.has(Element)) {
             SurfaceResizeObserver.observe(Element);
             ObservedSurfaces.add(Element);
@@ -991,7 +992,14 @@
     function TagGradientElement(Element) {
         if (!Element || Element.nodeType !== 1) return;
         const Style = window.getComputedStyle(Element);
-        const OwnTag = GetGradientTag(Style.backgroundImage);
+        const CachedGradientState = CssGradientStates.get(Element);
+        const CachedGradientImage = CachedGradientState?.applied && CachedGradientState.signature
+            ? CachedGradientState.signature.split("\\u001f", 1)[0] : "";
+        const SurfaceName = Element.dataset.storyGradientSurfaceReady === "true"
+            ? String(Element.dataset.storyGradientSurface || "").trim().toLowerCase() : "";
+        const OwnTag = GetGradientTag(Style.backgroundImage)
+            || GetGradientTag(CachedGradientImage)
+            || (SurfaceName ? "surface-" + SurfaceName : "");
         const BeforeStyle = window.getComputedStyle(Element, "::before");
         const BeforeTag = BeforeStyle.content !== "none" && BeforeStyle.display !== "none"
             ? GetGradientTag(BeforeStyle.backgroundImage) : "";
