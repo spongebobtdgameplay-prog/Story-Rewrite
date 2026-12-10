@@ -281,6 +281,11 @@ function SocialRenderInbox(Items, SafetyNotifications = []) {
                 Item.readAt = new Date().toISOString();
                 Article.classList.remove("Unread");
                 State.textContent = "READ";
+                if (typeof StorySetSafetyBotUnreadCount === "function") {
+                    StorySetSafetyBotUnreadCount(Notices.filter(Notice =>
+                        !Notice?.readAt && String(Notice?.id || "") !== String(Item.id || "")
+                    ).length);
+                }
             } catch (Error) {
                 console.error("Safety Bot notice could not be marked read", Error);
             } finally {

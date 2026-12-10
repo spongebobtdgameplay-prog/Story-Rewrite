@@ -163,6 +163,24 @@ function StoryGetSocialUnreadCountForUser(Username) {
     return Math.max(0, Number(Entry?.unreadCount || 0));
 }
 
+function StorySetSafetyBotUnreadCount(Count, Username = StorySocialNotificationAccountName()) {
+    const AccountName = String(Username || "").trim();
+    if (!AccountName) return;
+    const State = StoryReadSocialNotificationState(AccountName);
+    const Entry = State.safetybot || {
+        username: "Safety Bot",
+        lastSeenAt: 0,
+        lastNotifiedAt: 0,
+        unreadCount: 0
+    };
+    Entry.username = "Safety Bot";
+    Entry.system = true;
+    Entry.unreadCount = Math.max(0, Math.min(20, Math.floor(Number(Count) || 0)));
+    State.safetybot = Entry;
+    StoryWriteSocialNotificationState(State, AccountName);
+    StoryRenderSocialNotificationState(State, AccountName);
+}
+
 function StoryGetSocialUnreadEntries(State = StoryReadSocialNotificationState()) {
     return Object.entries(State).map(([Key, Entry]) => ({
         key: Key,
@@ -275,6 +293,7 @@ async function StoryRefreshSocialNotifications() {
         const NotificationScanStartedAt = Date.now();
         const Result = await ApiRequest("/api/social/inbox?limit=20");
         const Items = Array.isArray(Result?.messages) ? Result.messages : [];
+        const SafetyNotifications = Array.isArray(Result?.safetyNotifications) ? Result.safetyNotifications : [];
         const State = StoryReadSocialNotificationState(AccountName);
         const BaselineKey = STORY_SOCIAL_NOTIFICATION_BASELINE_PREFIX + AccountName.toLowerCase();
         let NeedsInitialBaseline = false;
@@ -322,6 +341,12 @@ async function StoryRefreshSocialNotifications() {
                 State[Target] = Entry;
             }
         }
+
+        const SafetyEntry = State.safetybot || { username: "Safety Bot", lastSeenAt: 0, lastNotifiedAt: 0, unreadCount: 0 };
+        SafetyEntry.username = "Safety Bot";
+        SafetyEntry.system = true;
+        SafetyEntry.unreadCount = Math.max(0, Math.min(20, SafetyNotifications.filter(Item => !Item?.readAt).length));
+        State.safetybot = SafetyEntry;
 
         StoryWriteSocialNotificationState(State, AccountName);
         StoryRenderSocialNotificationState(State, AccountName);
