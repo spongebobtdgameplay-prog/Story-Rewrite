@@ -2217,3 +2217,83 @@ body.StorySocialPage {
     background-repeat: no-repeat !important;
     background-size: 100% 100% !important;
 }
+
+
+/* Static, read-only Safety Bot notices in the Social Inbox. */
+.StorySocialSafetyNotice {
+    overflow: hidden;
+    border: 1px solid rgba(125, 82, 39, .28);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(255, 247, 225, .96), rgba(238, 220, 188, .94));
+    box-shadow: 0 3px 9px rgba(63, 39, 20, .07);
+}
+.StorySocialSafetyNotice.Unread {
+    border-color: rgba(151, 91, 34, .72);
+    box-shadow: inset 3px 0 0 #aa7139, 0 3px 9px rgba(63, 39, 20, .08);
+}
+.StorySocialSafetyNoticeButton {
+    width: 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 9px;
+    align-items: center;
+    padding: 10px 11px;
+    border: 0;
+    border-radius: 0;
+    color: #3c2718;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+.StorySocialSafetyNoticeButton:hover {
+    background: rgba(255, 255, 255, .24);
+}
+.StorySocialSafetyAvatar {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(109, 69, 34, .36);
+    border-radius: 50%;
+    color: #fff1d0;
+    background: linear-gradient(145deg, #8b5b31, #4f2f1c);
+    font: 900 .65rem/1 system-ui, sans-serif;
+}
+.StorySocialSafetyCopy {
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+}
+.StorySocialSafetyCopy strong {
+    color: #56351f;
+    font: 900 .7rem/1.2 system-ui, sans-serif;
+}
+.StorySocialSafetyCopy span {
+    overflow: hidden;
+    color: #73583d;
+    font: 650 .66rem/1.35 system-ui, sans-serif;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.StorySocialSafetyState {
+    color: #865b30;
+    font: 900 .53rem/1 system-ui, sans-serif;
+    letter-spacing: .08em;
+}
+.StorySocialSafetyDetails {
+    padding: 0 12px 11px 52px;
+    color: #60452e;
+}
+.StorySocialSafetyDetails p {
+    margin: 0 0 7px;
+    font: 600 .7rem/1.5 system-ui, sans-serif;
+}
+.StorySocialSafetyDetails span {
+    color: #927657;
+    font: 800 .5rem/1.2 system-ui, sans-serif;
+    letter-spacing: .08em;
+}
+.StorySocialSafetyDetails[hidden] {
+    display: none !important;
+}

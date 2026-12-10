@@ -284,6 +284,91 @@ const StoryAudio = (() => {
         }
     }
 
+    const MessageNotificationQueueLimit = 12;
+    let MessageNotificationQueue = [];
+    let MessageNotificationActive = false;
+    let MessageNotificationDrainTimer = null;
+    const RecentMessageNotificationIds = new Set();
+
+    function QueueMessageNotification(Options = {}) {
+        if (SoundsPaused || !SoundSettingsReady || SoundVolume <= 0) return false;
+        const Sender = String(Options?.username || "").trim().toLowerCase();
+        const Account = String(Options?.accountUsername || "").trim().toLowerCase();
+        if (!Sender || !Account || Sender === Account) return false;
+
+        const MessageId = String(
+            Options?.messageId || [
+                Sender,
+                Options?.sentAt || "",
+                String(Options?.text || "").slice(0, 80)
+            ].join("|")
+        ).trim().slice(0, 240);
+        if (MessageId && RecentMessageNotificationIds.has(MessageId)) return false;
+        if (MessageNotificationQueue.length >= MessageNotificationQueueLimit) return false;
+
+        if (MessageId) {
+            RecentMessageNotificationIds.add(MessageId);
+            if (RecentMessageNotificationIds.size > 256) {
+                const Oldest = RecentMessageNotificationIds.values().next().value;
+                RecentMessageNotificationIds.delete(Oldest);
+            }
+        }
+
+        MessageNotificationQueue.push(true);
+        DrainMessageNotificationQueue();
+        return true;
+    }
+
+    function DrainMessageNotificationQueue() {
+        if (MessageNotificationActive || MessageNotificationDrainTimer !== null) return;
+        if (SoundsPaused || !SoundSettingsReady || SoundVolume <= 0) {
+            MessageNotificationQueue = [];
+            return;
+        }
+        if (!MessageNotificationQueue.length) return;
+        if (NotificationPlaying) {
+            MessageNotificationDrainTimer = window.setTimeout(() => {
+                MessageNotificationDrainTimer = null;
+                DrainMessageNotificationQueue();
+            }, 80);
+            return;
+        }
+
+        const AudioElement = GetNotificationAudio();
+        if (!AudioElement) {
+            MessageNotificationQueue = [];
+            return;
+        }
+
+        MessageNotificationQueue.shift();
+        MessageNotificationActive = true;
+        NotificationPlaying = true;
+        AudioElement.volume = Math.max(0, Math.min(1, SoundVolume));
+        try { AudioElement.currentTime = 0; } catch {}
+
+        let Finished = false;
+        const Finish = () => {
+            if (Finished) return;
+            Finished = true;
+            MessageNotificationActive = false;
+            NotificationPlaying = false;
+            MessageNotificationDrainTimer = window.setTimeout(() => {
+                MessageNotificationDrainTimer = null;
+                DrainMessageNotificationQueue();
+            }, 120);
+        };
+
+        AudioElement.addEventListener("ended", Finish, { once: true });
+        AudioElement.addEventListener("error", Finish, { once: true });
+        try {
+            const PlayPromise = AudioElement.play();
+            if (PlayPromise?.catch) PlayPromise.catch(Finish);
+            else if (!PlayPromise) Finish();
+        } catch {
+            Finish();
+        }
+    }
+
     function PlaySound(Name = "click", Options = {}) {
         if (SoundsPaused || !SoundSettingsReady || SoundVolume <= 0) return Promise.resolve(false);
 
@@ -303,6 +388,11 @@ const StoryAudio = (() => {
 
     function PauseSounds() {
         SoundsPaused = true;
+        MessageNotificationQueue = [];
+        if (MessageNotificationDrainTimer !== null) {
+            window.clearTimeout(MessageNotificationDrainTimer);
+            MessageNotificationDrainTimer = null;
+        }
 
         if (AudioContextInstance?.state === "running") {
             try {
@@ -344,6 +434,7 @@ const StoryAudio = (() => {
         Configure,
         PlayMusic() {},
         PlaySound,
+        QueueMessageNotification,
         StopMusic() {},
         UnlockAudio,
         ShutdownLegacyAudio,

@@ -389,7 +389,20 @@ BindSocket = function(Socket) {
     });
 
     Socket.on("room:chat", Message => {
-        StoryAudio?.PlaySound?.("message");
+        if (typeof StoryAudio?.QueueMessageNotification === "function") {
+            StoryAudio.QueueMessageNotification({
+                username: Message?.username,
+                accountUsername: CurrentProfile?.username || "",
+                messageId: Message?.id || "",
+                sentAt: Message?.sentAt,
+                text: Message?.text
+            });
+        } else {
+            StoryAudio?.PlaySound?.("message", {
+                username: Message?.username,
+                accountUsername: CurrentProfile?.username || ""
+            });
+        }
         AppendChat(Message);
     });
 

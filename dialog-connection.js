@@ -120,7 +120,20 @@ StartMultiplayer = function() {
     });
 
     MultiplayerSocket.on("room:chat", Message => {
-        StoryAudio?.PlaySound?.("message");
+        if (typeof StoryAudio?.QueueMessageNotification === "function") {
+            StoryAudio.QueueMessageNotification({
+                username: Message?.username,
+                accountUsername: Profile?.username || "",
+                messageId: Message?.id || "",
+                sentAt: Message?.sentAt,
+                text: Message?.text
+            });
+        } else {
+            StoryAudio?.PlaySound?.("message", {
+                username: Message?.username,
+                accountUsername: Profile?.username || ""
+            });
+        }
         AppendGameChat(Message);
     });
     MultiplayerSocket.on("room:chatError", Payload => {

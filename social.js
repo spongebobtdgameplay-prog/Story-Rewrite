@@ -204,21 +204,95 @@ function SocialRenderUsers(Users, EmptyMessage = "No matching Story Rewrite user
     });
 }
 
-function SocialRenderInbox(Items) {
+function SocialRenderInbox(Items, SafetyNotifications = []) {
     const List = SocialById("SocialInboxList");
     const Status = SocialById("SocialInboxStatus");
     if (!List) return;
 
-    if (!Items.length) {
+    const Conversations = Array.isArray(Items) ? Items : [];
+    const Notices = Array.isArray(SafetyNotifications) ? SafetyNotifications : [];
+    if (!Conversations.length && !Notices.length) {
         List.innerHTML = '<div class="StorySocialInboxEmpty">No one has messaged you yet.</div>';
         if (Status) Status.textContent = "No new conversations";
         return;
     }
 
-    if (Status) Status.textContent = Items.length + (Items.length === 1 ? " conversation" : " conversations");
+    const UnreadNotices = Notices.filter(Item => !Item?.readAt).length;
+    if (Status) {
+        const ConversationText = Conversations.length
+            ? Conversations.length + (Conversations.length === 1 ? " conversation" : " conversations")
+            : "No conversations";
+        const NoticeText = Notices.length
+            ? " · " + UnreadNotices + " unread Safety Bot " + (UnreadNotices === 1 ? "notice" : "notices")
+            : "";
+        Status.textContent = ConversationText + NoticeText;
+    }
     List.replaceChildren();
 
-    Items.forEach(Item => {
+    Notices.forEach(Item => {
+        const Article = document.createElement("article");
+        Article.className = "StorySocialSafetyNotice" + (Item?.readAt ? "" : " Unread");
+
+        const Trigger = document.createElement("button");
+        Trigger.type = "button";
+        Trigger.className = "StorySocialSafetyNoticeButton";
+        Trigger.setAttribute("aria-expanded", "false");
+        Trigger.title = "View this read-only Safety Bot security notice.";
+
+        const Avatar = document.createElement("span");
+        Avatar.className = "StorySocialSafetyAvatar";
+        Avatar.textContent = "SB";
+        Avatar.setAttribute("aria-hidden", "true");
+
+        const Copy = document.createElement("span");
+        Copy.className = "StorySocialSafetyCopy";
+        const Sender = document.createElement("strong");
+        Sender.textContent = "Safety Bot";
+        const Preview = document.createElement("span");
+        Preview.textContent = String(Item?.title || "Security notice");
+        Copy.append(Sender, Preview);
+
+        const State = document.createElement("span");
+        State.className = "StorySocialSafetyState";
+        State.textContent = Item?.readAt ? "READ" : "NEW";
+        Trigger.append(Avatar, Copy, State);
+
+        const Details = document.createElement("div");
+        Details.className = "StorySocialSafetyDetails";
+        Details.hidden = true;
+        const Body = document.createElement("p");
+        Body.textContent = String(Item?.body || "").slice(0, 1600);
+        const Meta = document.createElement("span");
+        Meta.textContent = "AUTOMATED NOTICE · READ ONLY";
+        Details.append(Body, Meta);
+
+        Trigger.addEventListener("click", async () => {
+            const Opening = Details.hidden;
+            Details.hidden = !Opening;
+            Trigger.setAttribute("aria-expanded", Opening ? "true" : "false");
+            if (!Opening || Item?.readAt || Trigger.dataset.marking === "1") return;
+
+            Trigger.dataset.marking = "1";
+            try {
+                await ApiRequest("/api/social/safety-notifications/read", {
+                    method: "POST",
+                    body: JSON.stringify({ id: Item.id })
+                });
+                Item.readAt = new Date().toISOString();
+                Article.classList.remove("Unread");
+                State.textContent = "READ";
+            } catch (Error) {
+                console.error("Safety Bot notice could not be marked read", Error);
+            } finally {
+                delete Trigger.dataset.marking;
+            }
+        });
+
+        Article.append(Trigger, Details);
+        List.appendChild(Article);
+    });
+
+    Conversations.forEach(Item => {
         const User = Item?.user;
         if (!User?.username) return;
         const Button = document.createElement("button");
@@ -252,7 +326,6 @@ function SocialRenderInbox(Items) {
     });
     SocialUpdateActiveUserButtons();
 }
-
 async function SocialLoadInbox() {
     const RequestId = ++SocialInboxRequestId;
     const List = SocialById("SocialInboxList");
@@ -264,7 +337,8 @@ async function SocialLoadInbox() {
         const Result = await ApiRequest("/api/social/inbox?limit=20");
         if (RequestId !== SocialInboxRequestId) return;
         const Items = Array.isArray(Result.messages) ? Result.messages : [];
-        SocialRenderInbox(Items);
+        const SafetyNotifications = Array.isArray(Result.safetyNotifications) ? Result.safetyNotifications : [];
+        SocialRenderInbox(Items, SafetyNotifications);
     } catch (Error) {
         if (RequestId !== SocialInboxRequestId) return;
         console.error("Story Social inbox failed", Error);
@@ -1203,11 +1277,24 @@ async function SocialEnsureSocket() {
         const Recipient = String(Message?.recipientUsername || "").toLowerCase();
         const Me = String(SocialCurrentUser?.username || "").toLowerCase();
         SocialCacheIncomingMessage(Message);
-        if (Recipient === Me && Sender && Sender !== Me && typeof StoryRecordIncomingSocialMessage === "function") {
-            StoryRecordIncomingSocialMessage(
-                Message?.senderUsername || Sender,
-                Message?.sentAt || Message?.createdAt || Message?.timestamp
-            );
+        if (Recipient === Me && Sender && Sender !== Me) {
+            if (typeof StoryAudio?.QueueMessageNotification === "function") {
+                StoryAudio.QueueMessageNotification({
+                    username: Sender,
+                    accountUsername: Me,
+                    messageId: Message?.id || "",
+                    sentAt: Message?.sentAt || Message?.createdAt || Message?.timestamp,
+                    text: Message?.text
+                });
+            } else {
+                StoryAudio?.PlaySound?.("message", { username: Sender, accountUsername: Me });
+            }
+            if (typeof StoryRecordIncomingSocialMessage === "function") {
+                StoryRecordIncomingSocialMessage(
+                    Message?.senderUsername || Sender,
+                    Message?.sentAt || Message?.createdAt || Message?.timestamp
+                );
+            }
         }
         SocialLoadInbox();
         if (!Selected || !((Sender === Selected && Recipient === Me) || (Sender === Me && Recipient === Selected))) return;
