@@ -118,7 +118,8 @@ body[data-story-gradient-theme="home"]::before {
    be raster-cached once and held steady while the home document scrolls. */
 body[data-story-gradient-theme="home"] > .StoryGlobalGradientBackdrop {
     position: fixed;
-    inset: 0;
+    /* Overscan the viewport edge to hide fractional-pixel compositor seams. */
+    inset: -4px;
     z-index: 0;
     pointer-events: none;
     background-color: var(--story-gradient-base);
