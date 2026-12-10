@@ -123,24 +123,10 @@ body[data-story-gradient-theme="home"]::before {
     background-position: var(--story-global-gradient-position);
     background-size: var(--story-global-gradient-size);
     background-attachment: scroll;
-    transform: translate3d(0, 0, 0);
-    backface-visibility: hidden;
-    will-change: transform;
-    contain: paint;
 }
 
-/* Promote the main page's actual gradient surfaces as well, so scrolling does
-   not force their backgrounds through a software repaint path each frame. */
-body[data-story-gradient-theme="home"] .TopBar,
-body[data-story-gradient-theme="home"] .BrandMark,
-body[data-story-gradient-theme="home"] .TopActions .UiButton,
-body[data-story-gradient-theme="home"] .HomeHero,
-body[data-story-gradient-theme="home"] .HomeHero::after,
-body[data-story-gradient-theme="home"] .HomeActions button,
-body[data-story-gradient-theme="home"] .HomeStats .StatCard {
-    backface-visibility: hidden;
-    will-change: transform;
-}
+/* Keep home-page gradients in the normal paint pipeline. Avoid forcing
+   every menu surface into its own compositing layer during scroll. */
 
 /* Legal pages are long-scrolling documents: keep the large parchment layers at
    viewport dimensions so document-height changes do not resize the backdrop. */
@@ -160,6 +146,14 @@ html {
     background-position: var(--story-global-gradient-position) !important;
     background-size: var(--story-global-gradient-size) !important;
     background-attachment: var(--story-global-gradient-attachment, scroll) !important;
+}
+
+/* Home uses one fixed viewport layer on body::before. Do not also paint the
+   same multi-layer parchment stack on the scrolling document root. */
+html:has(body[data-story-gradient-theme="home"]) {
+    background-color: var(--story-gradient-base) !important;
+    background-image: none !important;
+    background-attachment: scroll !important;
 }
 
 /* The global canvas is the html background. No fixed pseudo-element or body-level canvas. */
@@ -415,13 +409,4 @@ body {
 /* Gradient tags are metadata, not a second styling system. GlobalModule adds
    data-story-gradient / -before / -after to the exact nodes using these tokens. */
 
-/* Stabilize every tagged sub-gradient on the home page through the shared
-   module, including pseudo-element highlights and future tagged surfaces. */
-body[data-story-gradient-theme="home"] [data-story-gradient],
-body[data-story-gradient-theme="home"] [data-story-gradient-before]::before,
-body[data-story-gradient-theme="home"] [data-story-gradient-after]::after {
-    -webkit-transform: translate3d(0, 0, 0);
-    transform: translate3d(0, 0, 0);
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-}
+/* Gradient tags are descriptive only; do not force transformed layers. */
