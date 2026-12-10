@@ -1016,7 +1016,7 @@
         const ExistingOwnTag = String(Element.getAttribute("data-story-gradient") || "").trim();
         const ComputedOwnTag = GetGradientTag(Style.backgroundImage)
             || GetGradientTag(CachedGradientImage);
-        const OwnTag = (ComputedOwnTag && ComputedOwnTag !== "custom")
+        const OwnTag = (ComputedOwnTag && ComputedOwnTag !== "custom" ? ComputedOwnTag : "")
             || ExistingOwnTag
             || (SurfaceName ? "surface-" + SurfaceName : "")
             || ComputedOwnTag;
@@ -1025,7 +1025,7 @@
         const ExistingBeforeTag = String(Element.getAttribute("data-story-gradient-before") || "").trim();
         const ComputedBeforeTag = BeforeStyle.content !== "none" && BeforeStyle.display !== "none"
             ? GetGradientTag(BeforeStyle.backgroundImage) : "";
-        const BeforeTag = (ComputedBeforeTag && ComputedBeforeTag !== "custom")
+        const BeforeTag = (ComputedBeforeTag && ComputedBeforeTag !== "custom" ? ComputedBeforeTag : "")
             || ExistingBeforeTag
             || ComputedBeforeTag;
 
@@ -1033,7 +1033,7 @@
         const ExistingAfterTag = String(Element.getAttribute("data-story-gradient-after") || "").trim();
         const ComputedAfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             ? GetGradientTag(AfterStyle.backgroundImage) : "";
-        const AfterTag = (ComputedAfterTag && ComputedAfterTag !== "custom")
+        const AfterTag = (ComputedAfterTag && ComputedAfterTag !== "custom" ? ComputedAfterTag : "")
             || ExistingAfterTag
             || ComputedAfterTag;
 
