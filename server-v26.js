@@ -43,6 +43,24 @@ const LoginSecurityAlertThreshold = 5;
 const LoginSecurityAlertCooldownMs = 30 * 60 * 1000;
 let LoginSecuritySchemaPromise = null;
 
+async function PasswordMatchesAsync(Password, StoredHash) {
+    try {
+        const Parts = String(StoredHash || "").split("$");
+        if (Parts.length !== 3 || Parts[0] !== "scrypt") return false;
+        const Salt = Buffer.from(Parts[1], "hex");
+        const Expected = Buffer.from(Parts[2], "hex");
+        if (Salt.length < 8 || Expected.length !== 64) return false;
+        const Actual = await new Promise(Resolve => {
+            crypto.scrypt(String(Password || ""), Salt, Expected.length, (Error, Derived) => {
+                Resolve(Error ? null : Derived);
+            });
+        });
+        return Boolean(Actual && Actual.length === Expected.length && crypto.timingSafeEqual(Actual, Expected));
+    } catch {
+        return false;
+    }
+}
+
 function HashLoginSecurityKey(Scope, Value) {
     return crypto.createHmac("sha256", SessionSecret)
         .update("story-rewrite-login-security-v2:")
@@ -82,6 +100,9 @@ function EnsureLoginSecuritySchema() {
             await Database.query(
                 "CREATE INDEX IF NOT EXISTS story_safety_notifications_recipient_idx " +
                 "ON story_safety_notifications (recipient_username_key, id DESC)"
+            );
+            await Database.query(
+                "DELETE FROM story_login_security_counters WHERE last_failed_at < NOW() - INTERVAL '30 days'"
             );
         })().catch(Error => { LoginSecuritySchemaPromise = null; throw Error; });
     }
@@ -194,7 +215,7 @@ function GetPersistentLoginFailureDelay(AccountFailures, IpFailures) {
             const PasswordInput = typeof RawPassword === "string" ? RawPassword.slice(0, 128) : "";
             const PasswordIsValid = ValidatePassword(RawPassword);
             const PasswordHash = Account?.passwordHash || DummyPasswordHash;
-            const PasswordMatchesResult = PasswordMatches(PasswordInput, PasswordHash);
+            const PasswordMatchesResult = await PasswordMatchesAsync(PasswordInput, PasswordHash);
 
             if (!Account || !UsernameIsValid || !PasswordIsValid || !PasswordMatchesResult) {
                 let IpFailures = 0;
