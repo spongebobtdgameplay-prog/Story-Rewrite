@@ -338,6 +338,7 @@
         Element.style.setProperty("background-attachment","scroll","important");
         Element.style.setProperty("background-blend-mode","normal","important");
         State.applied=true;State.signature=Signature;State.cacheKey=Key;State.image=Image;
+        Element.dataset.storyGradientRendered = "global-module";
         if(CssGradientResizeObserver&&!State.observed){CssGradientResizeObserver.observe(Element);State.observed=true;}
     }
     function ApplyCssGradientImage(Element,State,Image,Signature,Key,Request) {
@@ -373,7 +374,9 @@
         const Style=window.getComputedStyle(Element);
         const BackgroundImage=String(Style.backgroundImage||"");
         if(!IsCssGradientImage(BackgroundImage)||/url\s*\(/i.test(BackgroundImage)||String(Style.backgroundClip||"").toLowerCase().includes("text")){
-            State.signature="";State.cacheKey="";State.image="";State.pendingSignature="";return;
+            State.signature="";State.cacheKey="";State.image="";State.pendingSignature="";
+            delete Element.dataset.storyGradientRendered;
+            return;
         }
         const Size=MeasureCssGradient(Element);
         const Signature=GetCssGradientSignature(Style);
@@ -410,10 +413,12 @@
     }
     function IsCssGradientCachePage() {
         const Body = document.body;
-        // Settings keeps native CSS gradients. Its controls update classes and
-        // aria state frequently; snapshotting/restoring those gradients causes
-        // visible flashes whenever a setting changes.
-        return Boolean(Body && Body.classList.contains("ThinkPage"));
+        // The home page also uses scroll-sensitive gradients. Snapshot its real
+        // surfaces once through GlobalModule, retaining the source CSS as fallback.
+        return Boolean(Body && (
+            Body.classList.contains("ThinkPage")
+            || Body.dataset.storyGradientTheme === "home"
+        ));
     }let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
         if(!IsCssGradientCachePage())return;
@@ -922,6 +927,21 @@
         return SetTheme(DetectTheme());
     }
 
+    function EnsureHomeGradientBackdrop() {
+        const Body = document.body;
+        if (!Body || Body.dataset.storyGradientTheme !== "home") return null;
+        let Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        if (!Backdrop) {
+            Backdrop = document.createElement("div");
+            Backdrop.id = "StoryGlobalGradientBackdrop";
+            Backdrop.className = "StoryGlobalGradientBackdrop";
+            Backdrop.dataset.storyGradient = "theme-parchment";
+            Backdrop.setAttribute("aria-hidden", "true");
+            Body.insertBefore(Backdrop, Body.firstChild);
+        }
+        return Backdrop;
+    }
+
     // Automatically tag every element and pseudo-element whose computed
     // background uses a registered token or a custom CSS gradient. This keeps
     // the module discoverable without maintaining a selector list per page.
@@ -1081,7 +1101,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.3.0",
+        version: "1.4.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -1093,7 +1113,8 @@
             applySurfaces: ApplySurfaces,
             surfaceThemes: () => Array.from(SurfaceRegistry.keys()),
             tag: TagGradientTree,
-            taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length
+            taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
+            rasterizedElements: () => document.querySelectorAll('[data-story-gradient-rendered="global-module"]').length
         })
     });
 
@@ -1111,6 +1132,7 @@
 
     ApplyTheme();
     ApplySurfaces();
+    EnsureHomeGradientBackdrop();
     BuildGradientTagRegistry();
     TagGradientTree(Root);
 
