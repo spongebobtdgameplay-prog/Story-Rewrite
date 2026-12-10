@@ -257,15 +257,16 @@ svg {
     border-radius: 14px;
 }
 
-.HomeHero::after {
-    content: "";
+.HomeHeroGlow {
     position: absolute;
     width: 520px;
     height: 520px;
     right: -170px;
     top: -210px;
+    z-index: 0;
     border-radius: 50%;
     background: var(--story-gradient-token-010);
+    pointer-events: none;
 }
 
 .HomeCopy,
