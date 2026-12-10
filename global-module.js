@@ -958,13 +958,28 @@
             "--story-gradient-mobile-dock-active"
         );
 
+        // CSS custom properties retain var(--colour) references, while an
+        // element's computed background-image contains resolved colours. Probe
+        // each token through background-image so both forms share one registry.
+        const Probe = document.createElement("div");
+        Probe.style.cssText = "position:absolute;left:-10000px;top:-10000px;width:1px;height:1px;visibility:hidden;pointer-events:none;";
+        Root.appendChild(Probe);
+
         for (const Property of Properties) {
-            const Value = String(Style.getPropertyValue(Property) || "").trim();
-            if (!IsCssGradientImage(Value)) continue;
-            const Names = GradientTagRegistry.get(Value) || [];
-            Names.push(GradientTagName(Property));
-            GradientTagRegistry.set(Value, Names);
+            const RawValue = String(Style.getPropertyValue(Property) || "").trim();
+            Probe.style.setProperty("background-image", "var(" + Property + ")", "important");
+            const ResolvedValue = String(window.getComputedStyle(Probe).backgroundImage || "").trim();
+            Probe.style.removeProperty("background-image");
+            const TagName = GradientTagName(Property);
+
+            for (const Value of new Set([RawValue, ResolvedValue])) {
+                if (!IsCssGradientImage(Value)) continue;
+                const Names = GradientTagRegistry.get(Value) || [];
+                if (!Names.includes(TagName)) Names.push(TagName);
+                GradientTagRegistry.set(Value, Names);
+            }
         }
+        Probe.remove();
     }
 
     function GetGradientTag(Value) {
@@ -997,15 +1012,30 @@
             ? CachedGradientState.signature.split("\u001f", 1)[0] : "";
         const SurfaceName = Element.dataset.storyGradientSurfaceReady === "true"
             ? String(Element.dataset.storyGradientSurface || "").trim().toLowerCase() : "";
-        const OwnTag = GetGradientTag(Style.backgroundImage)
-            || GetGradientTag(CachedGradientImage)
-            || (SurfaceName ? "surface-" + SurfaceName : "");
+
+        const ExistingOwnTag = String(Element.getAttribute("data-story-gradient") || "").trim();
+        const ComputedOwnTag = GetGradientTag(Style.backgroundImage)
+            || GetGradientTag(CachedGradientImage);
+        const OwnTag = (ComputedOwnTag && ComputedOwnTag !== "custom")
+            || ExistingOwnTag
+            || (SurfaceName ? "surface-" + SurfaceName : "")
+            || ComputedOwnTag;
+
         const BeforeStyle = window.getComputedStyle(Element, "::before");
-        const BeforeTag = BeforeStyle.content !== "none" && BeforeStyle.display !== "none"
+        const ExistingBeforeTag = String(Element.getAttribute("data-story-gradient-before") || "").trim();
+        const ComputedBeforeTag = BeforeStyle.content !== "none" && BeforeStyle.display !== "none"
             ? GetGradientTag(BeforeStyle.backgroundImage) : "";
+        const BeforeTag = (ComputedBeforeTag && ComputedBeforeTag !== "custom")
+            || ExistingBeforeTag
+            || ComputedBeforeTag;
+
         const AfterStyle = window.getComputedStyle(Element, "::after");
-        const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
+        const ExistingAfterTag = String(Element.getAttribute("data-story-gradient-after") || "").trim();
+        const ComputedAfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             ? GetGradientTag(AfterStyle.backgroundImage) : "";
+        const AfterTag = (ComputedAfterTag && ComputedAfterTag !== "custom")
+            || ExistingAfterTag
+            || ComputedAfterTag;
 
         SetGradientTag(Element, "data-story-gradient", OwnTag);
         SetGradientTag(Element, "data-story-gradient-before", BeforeTag);
