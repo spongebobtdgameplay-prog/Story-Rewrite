@@ -111,11 +111,15 @@ body[data-story-gradient-theme="home"] {
     background: transparent !important;
 }
 body[data-story-gradient-theme="home"]::before {
-    content: "";
-    display: block;
+    content: none !important;
+}
+
+/* GlobalModule owns a real fixed backdrop node so the full parchment stack can
+   be raster-cached once and held steady while the home document scrolls. */
+body[data-story-gradient-theme="home"] > .StoryGlobalGradientBackdrop {
     position: fixed;
     inset: 0;
-    z-index: -1;
+    z-index: 0;
     pointer-events: none;
     background-color: var(--story-gradient-base);
     background-image: var(--story-global-gradient-image);
@@ -123,6 +127,11 @@ body[data-story-gradient-theme="home"]::before {
     background-position: var(--story-global-gradient-position);
     background-size: var(--story-global-gradient-size);
     background-attachment: scroll;
+}
+
+body[data-story-gradient-theme="home"] > #App {
+    position: relative;
+    z-index: 1;
 }
 
 /* Keep home-page gradients in the normal paint pipeline. Avoid forcing
