@@ -36,7 +36,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (LegacyStartIndex < 0 || LegacyEndIndex < 0) throw new Error("server-v26: legacy limiter helpers not found.");
         Source = Source.slice(0, LegacyStartIndex) + Source.slice(LegacyEndIndex + LegacyHelpersEnd.length);
 
-        const Helpers = String.raw\`
+        const Helpers = String.raw`
 const LoginSecurityWindowMs = 5 * 60 * 1000;
 const LoginSecurityIpWindowMs = 10 * 60 * 1000;
 const LoginSecurityAlertThreshold = 5;
@@ -170,7 +170,7 @@ function GetPersistentLoginFailureDelay(AccountFailures, IpFailures) {
     const IpDelay = IpFailures >= 5 ? Math.min(600, 100 * (2 ** Math.min(3, IpFailures - 5))) : 0;
     return Math.min(2500, AccountDelay + IpDelay);
 }
-\`;
+`;
         const ApiAnchor = "async function HandleApi(Request, Response, RequestPath, Origin) {";
         if (Source.split(ApiAnchor).length !== 2) throw new Error("server-v26: API handler anchor missing.");
         Source = Source.replace(ApiAnchor, Helpers + "\n\n" + ApiAnchor);
@@ -181,7 +181,7 @@ function GetPersistentLoginFailureDelay(AccountFailures, IpFailures) {
         const EndIndex = Source.indexOf(LoginEnd, StartIndex);
         if (StartIndex < 0 || EndIndex <= StartIndex) throw new Error("server-v26: active login route anchors missing.");
 
-        const LoginRoute = String.raw\`    if (RequestPath === "/api/login" && Request.method === "POST") {
+        const LoginRoute = String.raw`    if (RequestPath === "/api/login" && Request.method === "POST") {
         try {
             const Body = await ReadJson(Request);
             const RawUsername = Body && typeof Body === "object" ? String(Body.username || "").trim() : "";
@@ -244,12 +244,12 @@ function GetPersistentLoginFailureDelay(AccountFailures, IpFailures) {
         }
     }
 
-\`;
+`;
         Source = Source.slice(0, StartIndex) + LoginRoute + Source.slice(EndIndex);
 
         const InboxAnchor = '    if (RequestPath === "/api/social/inbox" && Request.method === "GET") {';
         if (Source.split(InboxAnchor).length !== 2) throw new Error("server-v26: social inbox route anchor missing.");
-        const ReadNoticeRoute = String.raw\`    if (RequestPath === "/api/social/safety-notifications/read" && Request.method === "POST") {
+        const ReadNoticeRoute = String.raw`    if (RequestPath === "/api/social/safety-notifications/read" && Request.method === "POST") {
         try {
             await EnsureLoginSecuritySchema();
             const Body = await ReadJson(Request).catch(() => ({}));
@@ -267,7 +267,7 @@ function GetPersistentLoginFailureDelay(AccountFailures, IpFailures) {
         }
     }
 
-\`;
+`;
         Source = Source.replace(InboxAnchor, ReadNoticeRoute + InboxAnchor);
 
         const InboxReturnAnchor = [
