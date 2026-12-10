@@ -352,6 +352,10 @@
     }
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
+        // The fixed home backdrop must stay as a native CSS background. Rasterizing
+        // it to an exact viewport-sized PNG creates a hard image edge that can
+        // appear as a horizontal/vertical seam while the document scrolls.
+        if(Element.id === "StoryGlobalGradientBackdrop") return;
         let State=CssGradientStates.get(Element);
         if(!State){
             const OriginalInline={};
@@ -1101,7 +1105,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.4.0",
+        version: "1.4.1",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
