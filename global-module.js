@@ -314,9 +314,21 @@
     function GetCssGradientImage(Style,Width,Height,Signature) {
         const Key=Signature+"\u001e"+Width+"x"+Height;
         let Pending=CssGradientCache.get(Key);
-        if(!Pending){
-            Pending=RenderCssGradient(Style,Width,Height);CssGradientCache.set(Key,Pending);
-            Pending.then(Image=>{if(!Image&&CssGradientCache.get(Key)===Pending)CssGradientCache.delete(Key);});
+        if(Pending){
+            // Small LRU cache: keep active gradients hot without retaining every
+            // historical viewport size after a user resizes the browser.
+            CssGradientCache.delete(Key);
+            CssGradientCache.set(Key,Pending);
+        } else {
+            Pending=RenderCssGradient(Style,Width,Height);
+            CssGradientCache.set(Key,Pending);
+            while(CssGradientCache.size>192){
+                const OldestKey=CssGradientCache.keys().next().value;
+                CssGradientCache.delete(OldestKey);
+            }
+            Pending.then(Image=>{
+                if(!Image&&CssGradientCache.get(Key)===Pending)CssGradientCache.delete(Key);
+            });
         }
         return Pending;
     }
@@ -337,6 +349,13 @@
         Element.style.setProperty("background-size","100% 100%","important");
         Element.style.setProperty("background-attachment","scroll","important");
         Element.style.setProperty("background-blend-mode","normal","important");
+        State.appliedInline={};
+        for(const Property of CssGradientProperties){
+            State.appliedInline[Property]={
+                value:Element.style.getPropertyValue(Property),
+                priority:Element.style.getPropertyPriority(Property)
+            };
+        }
         State.applied=true;State.signature=Signature;State.cacheKey=Key;State.image=Image;
         Element.dataset.storyGradientRendered = "global-module";
         if(CssGradientResizeObserver&&!State.observed){CssGradientResizeObserver.observe(Element);State.observed=true;}
@@ -360,7 +379,7 @@
         if(!State){
             const OriginalInline={};
             for(const Property of CssGradientProperties)OriginalInline[Property]={value:Element.style.getPropertyValue(Property),priority:Element.style.getPropertyPriority(Property)};
-            State={originalInline:OriginalInline,applied:false,observed:false,request:0,signature:"",cacheKey:"",image:"",pendingSignature:"",interactionState:""};
+            State={originalInline:OriginalInline,appliedInline:null,applied:false,observed:false,request:0,signature:"",cacheKey:"",image:"",pendingSignature:"",interactionState:""};
             CssGradientStates.set(Element,State);
         }
         // Keep an already-cached gradient in place during unrelated DOM updates.
@@ -403,6 +422,22 @@
         ApplyCssGradientToElement(Element);
         Element.querySelectorAll("*").forEach(Child=>ApplyCssGradientToElement(Child));
     }
+    function CaptureExternalCssGradientInline(Element,State) {
+        if(!Element||!State)return false;
+        let Changed=false;
+        for(const Property of CssGradientProperties){
+            const Current={
+                value:Element.style.getPropertyValue(Property),
+                priority:Element.style.getPropertyPriority(Property)
+            };
+            const EngineValue=State.appliedInline?.[Property];
+            if(!EngineValue||Current.value!==EngineValue.value||Current.priority!==EngineValue.priority){
+                State.originalInline[Property]=Current;
+                Changed=true;
+            }
+        }
+        return Changed;
+    }
     function RefreshCssGradientMutationRecords(Records) {
         for(const Record of Records){
             if(Record.type==="childList"){
@@ -411,26 +446,32 @@
                 }
                 if(Record.removedNodes.length)ApplyCssGradientToElement(Record.target,true);
             }else if(Record.type==="attributes"){
+                if(Record.attributeName==="style"){
+                    const State=CssGradientStates.get(Record.target);
+                    if(State){
+                        const Changed=CaptureExternalCssGradientInline(Record.target,State);
+                        // Ignore style mutations produced by our own cached PNG.
+                        if(State.applied&&!Changed)continue;
+                    }
+                }
                 ApplyCssGradientToElement(Record.target,true);
             }
         }
     }
     function IsCssGradientCachePage() {
-        const Body = document.body;
-        // The home page also uses scroll-sensitive gradients. Snapshot its real
-        // surfaces once through GlobalModule, retaining the source CSS as fallback.
-        return Boolean(Body && (
-            Body.classList.contains("ThinkPage")
-            || Body.dataset.storyGradientTheme === "home"
-        ));
-    }let CssGradientScanForceQueued = false;
+        // Every Story Rewrite page uses this shared renderer. Keeping one path
+        // for menus, settings, legal pages, maps, and gameplay prevents page-
+        // specific gradient behavior and catches dynamically inserted surfaces.
+        return Boolean(document.body);
+    }
+    let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
         if(!IsCssGradientCachePage())return;
         const PageBody=document.body;
         // Multiplayer keeps the real CSS background on <html>; snapshot only its actual UI surfaces.
-        const Elements=PageBody.classList.contains("MultiplayerPage")
-            ? [PageBody,...PageBody.querySelectorAll("*")]
-            : [Root,PageBody,...PageBody.querySelectorAll("*")];
+        // The page canvas is handled by the dedicated fixed backdrop. Rasterize
+        // only actual page surfaces so document height and scroll never resize it.
+        const Elements=[PageBody,...PageBody.querySelectorAll("*")];
         Elements.forEach(Element=>ApplyCssGradientToElement(Element,Force));
     }
     function ScheduleCssGradientCacheScan(Force = false) {
@@ -931,15 +972,15 @@
         return SetTheme(DetectTheme());
     }
 
-    function EnsureHomeGradientBackdrop() {
+    function EnsureGlobalGradientBackdrop() {
         const Body = document.body;
-        if (!Body || Body.dataset.storyGradientTheme !== "home") return null;
+        if (!Body) return null;
         let Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
         if (!Backdrop) {
             Backdrop = document.createElement("div");
             Backdrop.id = "StoryGlobalGradientBackdrop";
             Backdrop.className = "StoryGlobalGradientBackdrop";
-            Backdrop.dataset.storyGradient = "theme-parchment";
+            Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
             Backdrop.setAttribute("aria-hidden", "true");
             Body.insertBefore(Backdrop, Body.firstChild);
         }
@@ -1105,7 +1146,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.4.1",
+        version: "1.5.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -1136,7 +1177,7 @@
 
     ApplyTheme();
     ApplySurfaces();
-    EnsureHomeGradientBackdrop();
+    EnsureGlobalGradientBackdrop();
     BuildGradientTagRegistry();
     TagGradientTree(Root);
 
@@ -1155,22 +1196,22 @@
     }
     Root.dataset.storyGradientTagger = "1";
 
-    if (IsCssGradientCachePage() && typeof ResizeObserver === "function") {
+    if (typeof ResizeObserver === "function") {
         CssGradientResizeObserver = new ResizeObserver(Entries => {
             for (const Entry of Entries) ApplyCssGradientToElement(Entry.target);
         });
     }
-    if (IsCssGradientCachePage() && typeof MutationObserver === "function" && document.body) {
-        const StoryBotThemeObserver = new MutationObserver(()=>ScheduleCssGradientCacheScan(true));
-        StoryBotThemeObserver.observe(Root, {
+    if (typeof MutationObserver === "function" && document.body) {
+        const CssGradientThemeObserver = new MutationObserver(()=>ScheduleCssGradientCacheScan(true));
+        CssGradientThemeObserver.observe(Root, {
             attributes: true,
-            attributeFilter: ["data-storybot-theme"]
+            attributeFilter: ["style", "data-storybot-theme", "data-story-cosmetic"]
         });
 
         const CssGradientObserver = new MutationObserver(RefreshCssGradientMutationRecords);
         CssGradientObserver.observe(document.body, {
             childList: true, subtree: true, attributes: true,
-            attributeFilter: ["class", "aria-checked", "aria-expanded", "disabled"]
+            attributeFilter: ["class", "style", "aria-checked", "aria-expanded", "disabled", "data-state", "data-theme"]
         });
         document.body.addEventListener("pointerover", RefreshCssGradientEventSurfaces, true);
         document.body.addEventListener("pointerout", RefreshCssGradientEventSurfaces, true);
