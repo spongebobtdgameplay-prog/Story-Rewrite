@@ -89,8 +89,8 @@
     --story-global-gradient-position: center center, center center;
 }
 
-/* The main-page canvas is a dedicated fixed compositor layer, not a
-   multi-layer fixed background on the scrolling iframe root. */
+/* GlobalModule paints every page theme on one viewport-fixed backing surface.
+   The document root itself stays a solid fallback, never a scroll-attached gradient. */
 :root:has(body[data-story-gradient-theme="home"]) {
     --story-gradient-base: #4d301f;
     --story-global-gradient-image: var(--story-theme-image-parchment);
@@ -98,29 +98,46 @@
     --story-global-gradient-size: 120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh;
     --story-global-gradient-position: 0 0, 0 0, center center, center center, center center;
     --story-global-gradient-attachment: scroll, scroll, scroll, scroll, scroll;
+}
+
+/* Long legal pages use viewport-sized parchment highlights, not document-sized
+   fixed backgrounds. GlobalModule presents these on the same stable surface. */
+:root:has(body.TermsPage),
+:root:has(body.PrivacyPage[data-story-gradient-theme="terms"]) {
+    --story-gradient-base: #4d301f;
+    --story-global-gradient-image: var(--story-theme-image-parchment);
+    --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+    --story-global-gradient-size: 120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh;
+    --story-global-gradient-position: 0 0, 0 0, center top, center top, center top;
+    --story-global-gradient-attachment: scroll, scroll, scroll, scroll, scroll;
+}
+
+html {
+    min-height: 100%;
     background-color: var(--story-gradient-base) !important;
     background-image: none !important;
+    background-repeat: no-repeat !important;
+    background-position: center center !important;
+    background-size: auto !important;
     background-attachment: scroll !important;
 }
 
-/* Keep the parchment layers on a viewport-fixed, GPU-composited surface.
-   This surface does not resize with document height or repaint with scroll. */
-body[data-story-gradient-theme="home"] {
+body {
     position: relative;
     isolation: isolate;
+    min-height: 100vh;
     background: transparent !important;
-}
-body[data-story-gradient-theme="home"]::before {
-    content: none !important;
+    background-image: none !important;
+    background-color: transparent !important;
 }
 
-/* GlobalModule owns a real fixed backdrop node so the full parchment stack can
-   be raster-cached once and held steady while the home document scrolls. */
-body[data-story-gradient-theme="home"] > .StoryGlobalGradientBackdrop {
+/* Fixed once per page. It is deliberately not transformed or resized with the
+   document, avoiding fixed-background repaints and fractional scroll seams. */
+body > .StoryGlobalGradientBackdrop {
     position: fixed;
-    /* Overscan the viewport edge to hide fractional-pixel compositor seams. */
     inset: -4px;
-    z-index: 0;
+    z-index: -1;
+    display: block;
     pointer-events: none;
     background-color: var(--story-gradient-base);
     background-image: var(--story-global-gradient-image);
@@ -135,49 +152,9 @@ body[data-story-gradient-theme="home"] > #App {
     z-index: 1;
 }
 
-/* Keep home-page gradients in the normal paint pipeline. Avoid forcing
-   every menu surface into its own compositing layer during scroll. */
-
-/* Legal pages are long-scrolling documents: keep the large parchment layers at
-   viewport dimensions so document-height changes do not resize the backdrop. */
-:root:has(body.TermsPage),
-:root:has(body.PrivacyPage[data-story-gradient-theme="terms"]) {
-    --story-gradient-base: #4d301f;
-    --story-global-gradient-image: var(--story-theme-image-parchment);
-    --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
-    --story-global-gradient-size: 120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh;
-    --story-global-gradient-position: 0 0, 0 0, center top, center top, center top;
-    --story-global-gradient-attachment: fixed, fixed, fixed, fixed, fixed;
-}
-html {
-    min-height: 100%;
-    background-color: var(--story-gradient-base) !important;
-    background-image: var(--story-global-gradient-image) !important;
-    background-repeat: var(--story-global-gradient-repeat) !important;
-    background-position: var(--story-global-gradient-position) !important;
-    background-size: var(--story-global-gradient-size) !important;
-    background-attachment: var(--story-global-gradient-attachment, scroll) !important;
-}
-
-/* Home uses one fixed viewport layer on body::before. Do not also paint the
-   same multi-layer parchment stack on the scrolling document root. */
-html:has(body[data-story-gradient-theme="home"]) {
-    background-color: var(--story-gradient-base) !important;
-    background-image: none !important;
-    background-attachment: scroll !important;
-}
-
-/* The global canvas is the html background. No fixed pseudo-element or body-level canvas. */
 html::before {
     content: none !important;
     display: none !important;
-}
-
-body {
-    min-height: 100vh;
-    background: transparent !important;
-    background-image: none !important;
-    background-color: transparent !important;
 }
 /* Shared, preloaded gradient registry for the Chapter Map and story gameplay. */
 :root {
