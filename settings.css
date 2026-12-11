@@ -271,7 +271,7 @@ html:has(body.StorySettingsPage) {
     background-repeat: no-repeat !important;
     background-position: center center !important;
     background-size: auto !important;
-    background-attachment: fixed !important;
+    background-attachment: scroll !important;
     transition: none !important;
 }
 body.StorySettingsPage {
