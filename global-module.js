@@ -371,9 +371,27 @@
     }
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
-        // The fixed home backdrop must stay as a native CSS background. Rasterizing
-        // it to an exact viewport-sized PNG creates a hard image edge that can
-        // appear as a horizontal/vertical seam while the document scrolls.
+
+        // Navigation controls must keep their native CSS gradients. Rasterizing
+        // these small interactive surfaces changes their colour rendering and
+        // can desynchronize normal/hover states. Restore any previous cache if a
+        // dynamic component becomes a back button after its first render.
+        if(Element.matches(".IconBackButton, .IconNavButton, .GameBackButton, [data-story-back]")){
+            const ExistingState=CssGradientStates.get(Element);
+            if(ExistingState){
+                ExistingState.request++;
+                RestoreCssGradient(Element,ExistingState);
+                if(ExistingState.observed&&CssGradientResizeObserver){
+                    CssGradientResizeObserver.unobserve(Element);
+                }
+                CssGradientStates.delete(Element);
+            }
+            delete Element.dataset.storyGradientRendered;
+            return;
+        }
+
+        // The fixed page backdrop must stay as a native CSS background.
+        // Rasterizing it to a document-sized image would introduce scroll seams.
         if(Element.id === "StoryGlobalGradientBackdrop") return;
         let State=CssGradientStates.get(Element);
         if(!State){
@@ -1149,7 +1167,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.0",
+        version: "1.5.1",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
