@@ -140,7 +140,8 @@ body[data-story-gradient-theme="home"] > #App {
 
 /* Legal pages are long-scrolling documents: keep the large parchment layers at
    viewport dimensions so document-height changes do not resize the backdrop. */
-:root:has(body.TermsPage) {
+:root:has(body.TermsPage),
+:root:has(body.PrivacyPage[data-story-gradient-theme="terms"]) {
     --story-gradient-base: #4d301f;
     --story-global-gradient-image: var(--story-theme-image-parchment);
     --story-global-gradient-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
