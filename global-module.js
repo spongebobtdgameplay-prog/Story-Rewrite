@@ -432,6 +432,9 @@
             };
             const EngineValue=State.appliedInline?.[Property];
             if(!EngineValue||Current.value!==EngineValue.value||Current.priority!==EngineValue.priority){
+                // Only adopt the property that actually changed. Other properties
+                // may still contain our raster overrides and must retain their
+                // pre-render inline values for a clean restore.
                 State.originalInline[Property]=Current;
                 Changed=true;
             }
