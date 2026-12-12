@@ -92,7 +92,8 @@ svg {
     color: #f9ebd2;
     border: 1px solid #130b07;
     border-radius: 17px;
-    background: var(--story-gradient-token-001);
+    background-color: #4d2e1d;
+    background-image: var(--story-gradient-token-001, linear-gradient(180deg, #4d2e1d, #27160e));
     box-shadow: 0 13px 33px rgba(29, 13, 5, .38), inset 0 1px rgba(255, 236, 200, .11);
 }
 
@@ -112,7 +113,8 @@ svg {
     color: #ffe7b9;
     border: 1px solid #8c6038;
     border-radius: 11px;
-    background: var(--story-gradient-token-002);
+    background-color: #59331d;
+    background-image: var(--story-gradient-token-002, linear-gradient(145deg, #8c5d33, #59331d));
     box-shadow: inset 0 1px rgba(255, 244, 216, .17);
     font-size: 1.375rem;
     font-weight: 900;
@@ -183,14 +185,16 @@ svg {
 .SecondaryButton {
     color: #382115;
     border-color: #a37d51;
-    background: var(--story-gradient-token-003);
+    background-color: #d8ba88;
+    background-image: var(--story-gradient-token-003, linear-gradient(180deg, #f4e3c2, #d8ba88));
     box-shadow: inset 0 1px rgba(255,255,255,.46);
 }
 
 .UiButton:hover,
 .SecondaryButton:hover {
     transform: translateY(-1px);
-    background: var(--story-gradient-token-004);
+    background-color: #e5c896;
+    background-image: var(--story-gradient-token-004, linear-gradient(180deg, #fff0d2, #e5c896));
 }
 
 .PrimaryButton {
