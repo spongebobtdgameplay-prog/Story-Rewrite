@@ -170,9 +170,25 @@ function RenderWorldRail() {
 
     Rail.querySelectorAll(".WorldTab:not(.Locked)").forEach(Button => {
         Button.addEventListener("click", () => {
-            LevelPageState.SelectedWorldId = Button.dataset.worldId;
-            LevelPageState.SelectedStageId = GetDefaultStageId(LevelPageState.SelectedWorldId);
-            RenderLevelsPage();
+            const NextWorldId = Button.dataset.worldId;
+            if (!NextWorldId || NextWorldId === LevelPageState.SelectedWorldId) return;
+
+            LevelPageState.SelectedWorldId = NextWorldId;
+            LevelPageState.SelectedStageId = GetDefaultStageId(NextWorldId);
+
+            // Keep the existing tab nodes mounted. Rebuilding the entire rail on
+            // every selection caused a visible gradient repaint/flicker.
+            Rail.querySelectorAll(".WorldTab").forEach(Tab => {
+                const Active = Tab.dataset.worldId === NextWorldId;
+                Tab.classList.toggle("Active", Active);
+                if (!Tab.classList.contains("Locked")) {
+                    Tab.dataset.storyGradientSurface = Active
+                        ? "chapter-map-world-tab-active"
+                        : "chapter-map-world-tab";
+                }
+            });
+
+            RenderSelectedWorld();
         });
     });
 }
