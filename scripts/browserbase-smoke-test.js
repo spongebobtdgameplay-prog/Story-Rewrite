@@ -124,10 +124,38 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 data: Buffer.from(Shot).toString("base64")
             }));
         }
+        const FrameLifecycle = await Page.evaluate(ActiveRoute => {
+            const Frames = [...document.querySelectorAll("#StoryShellRoot iframe.StoryShellFrame")];
+            const Active = Frames.find(Frame =>
+                Frame.dataset.storyRoute === ActiveRoute
+                && getComputedStyle(Frame).visibility === "visible"
+            );
+            const Inactive = Frames.filter(Frame => Frame !== Active);
+            const ActiveOk = Boolean(Active)
+                && getComputedStyle(Active).display === "block"
+                && Active.inert === false
+                && Active.getAttribute("aria-hidden") !== "true";
+            const InactiveOk = Inactive.every(Frame =>
+                getComputedStyle(Frame).display === "block"
+                && getComputedStyle(Frame).visibility === "hidden"
+                && Frame.inert === true
+                && Frame.getAttribute("aria-hidden") === "true"
+            );
+            return {
+                frameCount: Frames.length,
+                activeFrameCount: Active ? 1 : 0,
+                allFramesRemainMounted: Frames.every(Frame => getComputedStyle(Frame).display === "block"),
+                inactiveFramesRemainHiddenAndInert: InactiveOk,
+                activeFrameIsInteractive: ActiveOk,
+                ok: ActiveOk && InactiveOk && Frames.every(Frame => getComputedStyle(Frame).display === "block")
+            };
+        }, Route);
         return {
             route: Route,
             viewport: Viewport,
             ...State,
+            frameLifecycle: FrameLifecycle,
+            ok: State.ok === true && FrameLifecycle.ok === true,
             screenshotBytes: Shot.length
         };
     }
