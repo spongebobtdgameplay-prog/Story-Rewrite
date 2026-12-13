@@ -530,9 +530,15 @@
     });
 
     function HideFrame(Frame) {
-        Frame.style.display = "none";
+        // Keep cached page documents in the render tree. display:none tears down
+        // their rendered surface; switching back then exposes a blank/repaint
+        // frame while gradients, fonts, and large page layers are reconstructed.
+        // visibility:hidden preserves the mounted page while preventing paint,
+        // hit testing, and accessibility exposure.
+        Frame.style.display = "block";
         Frame.style.visibility = "hidden";
         Frame.style.pointerEvents = "none";
+        Frame.inert = true;
         Frame.setAttribute("aria-hidden", "true");
     }
 
@@ -548,6 +554,7 @@
         Frame.style.display = "block";
         Frame.style.visibility = "visible";
         Frame.style.pointerEvents = "auto";
+        Frame.inert = false;
         Frame.removeAttribute("aria-hidden");
         ActiveFrame = Frame;
         if (PendingFrame === Frame) PendingFrame = null;
@@ -704,24 +711,20 @@
         }
     }
 
-    function PrepareFrame(Frame, Route, KeepVisible = false) {
+    function PrepareFrame(Frame, Route) {
         Frame.classList.add("StoryShellFrame");
         Frame.dataset.storyRoute = Route;
         Frame.dataset.storyLoaded = "0";
         Frame.dataset.storyLoadFailed = "0";
         Frame.title = "Story Rewrite";
 
-        if (!KeepVisible) {
-            Frame.style.display = "none";
-            Frame.style.visibility = "hidden";
-            Frame.style.pointerEvents = "none";
-            Frame.setAttribute("aria-hidden", "true");
-        } else {
-            Frame.style.display = "block";
-            Frame.style.visibility = "hidden";
-            Frame.style.pointerEvents = "auto";
-            Frame.removeAttribute("aria-hidden");
-        }
+        // New frames are mounted immediately but remain hidden until their
+        // document has loaded and ActivateFrame makes them the active page.
+        Frame.style.display = "block";
+        Frame.style.visibility = "hidden";
+        Frame.style.pointerEvents = "none";
+        Frame.inert = true;
+        Frame.setAttribute("aria-hidden", "true");
 
         Frame.addEventListener("load", () => {
             if (Frame._storyLoadTimer) {
@@ -965,7 +968,7 @@
 
     // A fresh shell starts directly on the saved route. This avoids loading a
     // hidden home page first and leaving a reloaded game route with no visible frame.
-    PrepareFrame(InitialFrame, InitialRoute, true);
+    PrepareFrame(InitialFrame, InitialRoute);
     // Keep the first page hidden until its load event confirms it is ready.
     ActiveFrame = InitialFrame;
     PendingFrame = InitialFrame;
