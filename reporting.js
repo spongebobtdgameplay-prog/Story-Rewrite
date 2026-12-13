@@ -118,6 +118,8 @@ function SubmitChatReport(Message, Button) {
     });
 }
 
+let ChatReportMenuDismissalInstalled = false;
+
 function AttachChatReportControl(Element, Message) {
     if (!Element || !Message?.id) return;
 
@@ -130,7 +132,7 @@ function AttachChatReportControl(Element, Message) {
         || Message.system
         || Message.vote
         || Message.username === "StoryBot"
-        || Element.querySelector(".ChatReportButton")
+        || Element.querySelector(".ChatMessageActions")
     ) {
         return;
     }
@@ -140,13 +142,68 @@ function AttachChatReportControl(Element, Message) {
     while (Element.firstChild) Content.appendChild(Element.firstChild);
     Element.appendChild(Content);
 
-    const Button = document.createElement("button");
-    Button.className = "ChatReportButton";
-    Button.type = "button";
-    Button.setAttribute("aria-label", "Report this message");
-    Button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m1 1h10l-2 4 2 4H7"></path></svg><span>Report</span>';
-    Button.addEventListener("click", () => SubmitChatReport(Message, Button));
-    Element.appendChild(Button);
+    const Actions = document.createElement("div");
+    Actions.className = "ChatMessageActions";
+
+    const MoreButton = document.createElement("button");
+    MoreButton.className = "ChatMessageMoreButton";
+    MoreButton.type = "button";
+    MoreButton.setAttribute("aria-label", "More message actions");
+    MoreButton.setAttribute("aria-haspopup", "menu");
+    MoreButton.setAttribute("aria-expanded", "false");
+    MoreButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor"></circle><circle cx="12" cy="12" r="1.7" fill="currentColor"></circle><circle cx="19" cy="12" r="1.7" fill="currentColor"></circle></svg>';
+
+    const Menu = document.createElement("div");
+    Menu.className = "ChatMessageActionMenu";
+    Menu.hidden = true;
+    Menu.setAttribute("role", "menu");
+
+    const ReportButton = document.createElement("button");
+    ReportButton.className = "ChatReportButton";
+    ReportButton.type = "button";
+    ReportButton.setAttribute("role", "menuitem");
+    ReportButton.textContent = "Report message";
+    ReportButton.addEventListener("click", Event => {
+        Event.stopPropagation();
+        Menu.hidden = true;
+        MoreButton.setAttribute("aria-expanded", "false");
+        SubmitChatReport(Message, ReportButton);
+    });
+
+    MoreButton.addEventListener("click", Event => {
+        Event.stopPropagation();
+        const Opening = Menu.hidden;
+        document.querySelectorAll(".ChatMessageActionMenu:not([hidden])").forEach(OpenMenu => {
+            OpenMenu.hidden = true;
+            OpenMenu.parentElement?.querySelector(".ChatMessageMoreButton")?.setAttribute("aria-expanded", "false");
+        });
+        Menu.hidden = !Opening;
+        MoreButton.setAttribute("aria-expanded", String(Opening));
+    });
+
+    Menu.appendChild(ReportButton);
+    Actions.append(MoreButton, Menu);
+    Element.appendChild(Actions);
+
+    if (!ChatReportMenuDismissalInstalled) {
+        ChatReportMenuDismissalInstalled = true;
+        document.addEventListener("pointerdown", Event => {
+            if (Event.target instanceof Element && Event.target.closest(".ChatMessageActions")) return;
+            document.querySelectorAll(".ChatMessageActionMenu:not([hidden])").forEach(OpenMenu => {
+                OpenMenu.hidden = true;
+                OpenMenu.parentElement?.querySelector(".ChatMessageMoreButton")?.setAttribute("aria-expanded", "false");
+            });
+        });
+        document.addEventListener("keydown", Event => {
+            if (Event.key !== "Escape") return;
+            document.querySelectorAll(".ChatMessageActionMenu:not([hidden])").forEach(OpenMenu => {
+                OpenMenu.hidden = true;
+                const Trigger = OpenMenu.parentElement?.querySelector(".ChatMessageMoreButton");
+                Trigger?.setAttribute("aria-expanded", "false");
+                Trigger?.focus();
+            });
+        });
+    }
 }
 
 function WrapChatReportRenderers() {

@@ -693,7 +693,6 @@
 
 .ChatMessage {
     position: relative;
-    padding-top: 22px;
 }
 
 .ChatMessageContent {
@@ -701,46 +700,97 @@
     overflow-wrap: anywhere;
 }
 
-.ChatReportButton {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    min-height: 15px;
+.ChatMessage:has(.ChatMessageActions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22px;
+    align-items: start;
+    gap: 4px;
+    padding: 5px 7px !important;
+}
+
+.ChatMessageActions {
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 22px;
+}
+
+.ChatMessageMoreButton {
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
     margin: 0;
-    padding: 1px 5px;
-    border: 1px solid rgba(193, 139, 83, .30);
-    border-radius: 999px;
-    background: rgba(48, 25, 17, .42);
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
     color: #cdb18a;
-    font: 750 0.5rem/1 system-ui, sans-serif;
-    letter-spacing: .015em;
     cursor: pointer;
-    opacity: .84;
+    opacity: .78;
+}
+
+.ChatMessageMoreButton:hover,
+.ChatMessageMoreButton:focus-visible,
+.ChatMessageMoreButton[aria-expanded="true"] {
+    outline: none;
+    background: rgba(193, 139, 83, .16);
+    color: #ffe0a8;
+    opacity: 1;
+}
+
+.ChatMessageMoreButton svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.ChatMessageActionMenu {
+    position: absolute;
+    z-index: 30;
+    top: 25px;
+    right: 0;
+    min-width: 126px;
+    padding: 3px;
+    border: 1px solid rgba(193, 139, 83, .42);
+    border-radius: 7px;
+    background: #21140d;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .38);
+}
+
+.ChatMessageActionMenu[hidden] {
+    display: none !important;
+}
+
+.ChatReportButton {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    min-height: 28px;
+    margin: 0;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #e7c99d;
+    font: 650 0.6875rem/1.2 system-ui, sans-serif;
+    text-align: left;
+    cursor: pointer;
 }
 
 .ChatReportButton:hover:not(:disabled),
 .ChatReportButton:focus-visible:not(:disabled) {
-    border-color: #e0ad67;
-    background: rgba(92, 48, 27, .62);
+    outline: none;
+    background: rgba(193, 139, 83, .16);
     color: #ffe0a8;
 }
 
 .ChatReportButton:disabled {
     cursor: default;
     opacity: .76;
-}
-
-.ChatReportButton svg {
-    width: 8px;
-    height: 8px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
 }
 
 .MultiplayerLeaveTopButton {
