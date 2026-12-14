@@ -229,6 +229,22 @@ function SocialRenderInbox(Items, SafetyNotifications = []) {
     }
     List.replaceChildren();
 
+    const RefreshNoticeSummary = () => {
+        const RemainingUnread = Notices.filter(Notice => !Notice?.readAt).length;
+        if (Status) {
+            const ConversationText = Conversations.length
+                ? Conversations.length + (Conversations.length === 1 ? " conversation" : " conversations")
+                : "No conversations";
+            const NoticeText = Notices.length
+                ? " · " + RemainingUnread + " unread Safety Bot " + (RemainingUnread === 1 ? "notice" : "notices")
+                : "";
+            Status.textContent = ConversationText + NoticeText;
+        }
+        if (typeof StorySetSafetyBotUnreadCount === "function") {
+            StorySetSafetyBotUnreadCount(RemainingUnread);
+        }
+    };
+
     Notices.forEach(Item => {
         const Article = document.createElement("article");
         Article.className = "StorySocialSafetyNotice" + (Item?.readAt ? "" : " Unread");
@@ -254,7 +270,7 @@ function SocialRenderInbox(Items, SafetyNotifications = []) {
 
         const State = document.createElement("span");
         State.className = "StorySocialSafetyState";
-        State.textContent = Item?.readAt ? "READ" : "NEW";
+        State.textContent = Item?.readAt ? "Read" : "New";
         Trigger.append(Avatar, Copy, State);
 
         const Details = document.createElement("div");
@@ -266,31 +282,77 @@ function SocialRenderInbox(Items, SafetyNotifications = []) {
         Meta.textContent = "AUTOMATED NOTICE · READ ONLY";
         Details.append(Body, Meta);
 
-        Trigger.addEventListener("click", async () => {
-            const Opening = Details.hidden;
-            Details.hidden = !Opening;
-            Trigger.setAttribute("aria-expanded", Opening ? "true" : "false");
-            if (!Opening || Item?.readAt || Trigger.dataset.marking === "1") return;
+        let NoticeReadObserver = null;
+        let NoticeVisibilityTimer = null;
+        let NoticeIsVisible = false;
+
+        const MarkNoticeRead = async () => {
+            if (Item?.readAt || Trigger.dataset.marking === "1") return;
 
             Trigger.dataset.marking = "1";
+            if (NoticeVisibilityTimer !== null) {
+                clearTimeout(NoticeVisibilityTimer);
+                NoticeVisibilityTimer = null;
+            }
+            NoticeReadObserver?.disconnect();
+
             try {
-                await ApiRequest("/api/social/safety-notifications/read", {
+                const Result = await ApiRequest("/api/social/safety-notifications/read", {
                     method: "POST",
                     body: JSON.stringify({ id: Item.id })
                 });
+                if (!Result?.ok || Result?.updated === false) {
+                    throw new Error("The notice could not be marked as read.");
+                }
+
                 Item.readAt = new Date().toISOString();
                 Article.classList.remove("Unread");
-                State.textContent = "READ";
-                if (typeof StorySetSafetyBotUnreadCount === "function") {
-                    StorySetSafetyBotUnreadCount(Notices.filter(Notice =>
-                        !Notice?.readAt && String(Notice?.id || "") !== String(Item.id || "")
-                    ).length);
-                }
+                State.textContent = "Read";
+                RefreshNoticeSummary();
             } catch (Error) {
                 console.error("Safety Bot notice could not be marked read", Error);
             } finally {
                 delete Trigger.dataset.marking;
             }
+        };
+
+        // Mark the notice read only after it has actually remained in view.
+        // Opening it also marks it read immediately for keyboard and pointer users.
+        if (!Item?.readAt && typeof IntersectionObserver === "function") {
+            NoticeReadObserver = new IntersectionObserver(Entries => {
+                for (const Entry of Entries) {
+                    if (Entry.target !== Article) continue;
+
+                    NoticeIsVisible = Entry.isIntersecting
+                        && Entry.intersectionRatio >= 0.6
+                        && document.visibilityState === "visible";
+
+                    if (!NoticeIsVisible) {
+                        if (NoticeVisibilityTimer !== null) clearTimeout(NoticeVisibilityTimer);
+                        NoticeVisibilityTimer = null;
+                        continue;
+                    }
+
+                    if (NoticeVisibilityTimer !== null || Trigger.dataset.marking === "1") continue;
+                    NoticeVisibilityTimer = setTimeout(() => {
+                        NoticeVisibilityTimer = null;
+                        if (NoticeIsVisible
+                            && document.visibilityState === "visible"
+                            && Article.isConnected
+                            && !Item?.readAt) {
+                            MarkNoticeRead();
+                        }
+                    }, 850);
+                }
+            }, { threshold: [0, 0.6] });
+            NoticeReadObserver.observe(Article);
+        }
+
+        Trigger.addEventListener("click", async () => {
+            const Opening = Details.hidden;
+            Details.hidden = !Opening;
+            Trigger.setAttribute("aria-expanded", Opening ? "true" : "false");
+            if (Opening) await MarkNoticeRead();
         });
 
         Article.append(Trigger, Details);
