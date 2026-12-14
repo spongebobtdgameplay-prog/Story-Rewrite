@@ -200,13 +200,15 @@ svg {
 .PrimaryButton {
     color: #fff5e3;
     border-color: #4a2916;
-    background: var(--story-gradient-token-005);
+    background-color: #6e401f;
+    background-image: var(--story-gradient-token-005, linear-gradient(180deg, #9b6637, #6e401f));
     box-shadow: 0 6px 14px rgba(55, 28, 12, .28), inset 0 1px rgba(255,245,221,.18);
 }
 
 .PrimaryButton:hover {
     transform: translateY(-2px);
-    background: var(--story-gradient-token-006);
+    background-color: #7c4924;
+    background-image: var(--story-gradient-token-006, linear-gradient(180deg, #ad7844, #7c4924));
 }
 
 .DangerButton {
@@ -228,7 +230,8 @@ svg {
 .Panel {
     border: 1px solid #6b482d;
     border-radius: 19px;
-    background: var(--story-gradient-token-009);
+    background-color: #caa675;
+    background-image: var(--story-gradient-token-009, linear-gradient(180deg, #e3c99d, #caa675));
     box-shadow: var(--Shadow), inset 0 1px rgba(255, 249, 234, .4);
 }
 
@@ -269,7 +272,8 @@ svg {
     top: -210px;
     z-index: 0;
     border-radius: 50%;
-    background: var(--story-gradient-token-010);
+    background-color: transparent;
+    background-image: var(--story-gradient-token-010, radial-gradient(circle, rgba(255, 247, 225, .5), transparent 69%));
     pointer-events: none;
 }
 
@@ -332,7 +336,8 @@ svg {
     color: #f6e7cc;
     border: 1px solid #170d08;
     border-radius: 15px;
-    background: var(--story-gradient-token-011);
+    background-color: #2b190f;
+    background-image: var(--story-gradient-token-011, linear-gradient(145deg, #50301d, #2b190f));
     box-shadow: var(--ShadowSmall), inset 0 1px rgba(255,238,205,.1);
 }
 
