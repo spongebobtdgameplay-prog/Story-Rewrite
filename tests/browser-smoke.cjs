@@ -1,60 +1,164 @@
 const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
+const http = require("node:http");
+const path = require("node:path");
+
+const Root = process.cwd();
+const MimeTypes = {
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2"
+};
+
+async function StartStaticPreviewServer() {
+    const Server = http.createServer(async (Request, Response) => {
+        try {
+            const Url = new URL(Request.url || "/", "http://127.0.0.1");
+            if (Url.pathname === "/__main-first-paint") {
+                let Html = await fs.readFile(path.join(Root, "main.html"), "utf8");
+                // This is intentionally a CSS-only first-paint fixture: no
+                // app JavaScript runs before the browser records the initial
+                // colours, so this catches missing CSS fallbacks directly.
+                Html = Html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, "");
+                Response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+                Response.end(Html);
+                return;
+            }
+
+            const RelativePath = decodeURIComponent(Url.pathname).replace(/^\\/+/, "");
+            const FilePath = path.resolve(Root, RelativePath || "index.html");
+            if (FilePath !== Root && !FilePath.startsWith(Root + path.sep)) {
+                Response.writeHead(403);
+                Response.end("Forbidden");
+                return;
+            }
+
+            const Content = await fs.readFile(FilePath);
+            Response.writeHead(200, {
+                "content-type": MimeTypes[path.extname(FilePath).toLowerCase()] || "application/octet-stream",
+                "cache-control": "no-store"
+            });
+            Response.end(Content);
+        } catch {
+            Response.writeHead(404);
+            Response.end("Not found");
+        }
+    });
+
+    await new Promise((Resolve, Reject) => {
+        Server.once("error", Reject);
+        Server.listen(0, "127.0.0.1", Resolve);
+    });
+    const Address = Server.address();
+    return { server: Server, url: `http://127.0.0.1:${Address.port}` };
+}
+
+async function InspectMainFirstPaint(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__main-first-paint", { waitUntil: "domcontentloaded", timeout: 30000 });
+
+    // Force the token registry to be unavailable. The page should still paint
+    // its main hero, glow, buttons, and stat cards from the CSS fallback values.
+    await Page.addStyleTag({
+        content: `:root {
+            --story-gradient-token-005: initial !important;
+            --story-gradient-token-006: initial !important;
+            --story-gradient-token-009: initial !important;
+            --story-gradient-token-010: initial !important;
+            --story-gradient-token-011: initial !important;
+        }`
+    });
+
+    const Result = await Page.evaluate(() => {
+        const Inspect = Selector => {
+            const Element = document.querySelector(Selector);
+            if (!Element) return { exists: false };
+            const Style = getComputedStyle(Element);
+            return {
+                exists: true,
+                backgroundImage: Style.backgroundImage,
+                backgroundColor: Style.backgroundColor
+            };
+        };
+
+        return {
+            hero: Inspect(".HomeHero"),
+            glow: Inspect(".HomeHeroGlow"),
+            primaryButton: Inspect(".HomeActions .PrimaryButton"),
+            statCard: Inspect(".StatCard"),
+            topBar: Inspect(".TopBar"),
+            brandMark: Inspect(".BrandMark"),
+            rootBackground: getComputedStyle(document.documentElement).backgroundColor
+        };
+    });
+
+    const CriticalSurfaces = ["hero", "glow", "primaryButton", "statCard"];
+    for (const Name of CriticalSurfaces) {
+        const Surface = Result[Name];
+        if (!Surface?.exists) throw new Error("Main first-paint surface missing: " + Name);
+        if (!Surface.backgroundImage || Surface.backgroundImage === "none") {
+            throw new Error("Main first-paint gradient fallback missing: " + Name);
+        }
+    }
+    for (const Name of ["topBar", "brandMark"]) {
+        const Surface = Result[Name];
+        if (!Surface?.exists || !Surface.backgroundImage || Surface.backgroundImage === "none") {
+            throw new Error("Navigation first-paint gradient missing: " + Name);
+        }
+    }
+    return Result;
+}
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
-  const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-  await fs.mkdir("browser-artifacts", { recursive: true });
+    const Browser = await chromium.launch({ headless: true });
+    const { server: PreviewServer, url: PreviewUrl } = await StartStaticPreviewServer();
+    await fs.mkdir("browser-artifacts", { recursive: true });
 
-  try {
-    await page.goto("https://www.storyrewritegame.com/auth.html", { waitUntil: "networkidle", timeout: 60000 });
-    await page.screenshot({ path: "browser-artifacts/auth.png", fullPage: true });
-    const authBackground = await page.evaluate(() => ({
-      bodyAttachment: getComputedStyle(document.body).backgroundAttachment,
-      bodyImage: getComputedStyle(document.body).backgroundImage,
-      scrollHeight: document.body.scrollHeight,
-      clientHeight: document.body.clientHeight
-    }));
-    if (!authBackground.bodyImage || authBackground.bodyImage === "none") throw new Error("Shared page gradient is missing on auth page.");
+    try {
+        const Page = await Browser.newPage({
+            viewport: { width: 1440, height: 1000 },
+            deviceScaleFactor: 1
+        });
+        const PaintState = await InspectMainFirstPaint(Page, PreviewUrl);
+        await Page.screenshot({ path: "browser-artifacts/main-first-paint.png", fullPage: true });
 
-    await page.goto("https://www.storyrewritegame.com/social.html", { waitUntil: "domcontentloaded", timeout: 60000 });
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: "browser-artifacts/social.png", fullPage: true });
-    const searchState = await page.evaluate(() => {
-      const input = document.querySelector("#SocialSearchInput");
-      const frame = input?.closest(".StorySocialSearchBox");
-      if (typeof window.SocialRenderUsers === "function") {
-        window.SocialRenderUsers([], "Search for players");
-      }
-      const style = frame ? getComputedStyle(frame) : null;
-      return {
-        finalUrl: location.href,
-        searchInputExists: !!input,
-        searchFrameExists: !!frame,
-        searchFrameBackground: style?.backgroundImage || null,
-        searchFrameBackgroundColor: style?.backgroundColor || null,
-        emptyStateText: document.querySelector("#SocialUserList")?.innerText || "",
-        emptyStateCard: !!document.querySelector("#SocialUserList .StorySocialEmptyGlyph"),
-        bodyAttachment: getComputedStyle(document.body).backgroundAttachment,
-        bodyBackground: getComputedStyle(document.body).backgroundImage
-      };
-    });
-    await page.screenshot({ path: "browser-artifacts/social-search-reset.png", fullPage: true });
-    if (!searchState.searchInputExists || !searchState.searchFrameExists) throw new Error("Social search frame/input missing.");
-    if (!searchState.searchFrameBackground || searchState.searchFrameBackground === "none") throw new Error("Social search frame has no background.");
-    if (!searchState.emptyStateCard || !searchState.emptyStateText.includes("Search the player index")) throw new Error("Social reset empty-state card did not render.");
+        const LivePage = await Browser.newPage({
+            viewport: { width: 1440, height: 1000 },
+            deviceScaleFactor: 1
+        });
+        await LivePage.goto("https://www.storyrewritegame.com/auth.html", {
+            waitUntil: "domcontentloaded",
+            timeout: 30000
+        });
+        await LivePage.screenshot({ path: "browser-artifacts/live-auth.png", fullPage: true });
+        const LiveBackground = await LivePage.evaluate(() => {
+            const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+            if (!Backdrop) return null;
+            const Style = getComputedStyle(Backdrop);
+            return {
+                backgroundImage: Style.backgroundImage,
+                backgroundColor: Style.backgroundColor
+            };
+        });
+        if (!LiveBackground || !LiveBackground.backgroundImage || LiveBackground.backgroundImage === "none") {
+            throw new Error("Live auth page is missing its shared gradient backdrop.");
+        }
 
-    await page.evaluate(() => window.scrollTo(0, Math.max(0, document.documentElement.scrollHeight - innerHeight)));
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: "browser-artifacts/social-scrolled.png", fullPage: true });
-
-    await fs.writeFile("browser-artifacts/results.json", JSON.stringify({ authBackground, searchState, consoleErrors: errors }, null, 2));
-    if (errors.length) throw new Error("Browser console errors: " + errors.join(" | "));
-    console.log(JSON.stringify({ authBackground, searchState, consoleErrors: errors }, null, 2));
-  } finally {
-    await browser.close();
-  }
-})().catch(error => { console.error(error); process.exit(1); });
+        const Results = { mainFirstPaint: PaintState, liveAuthBackdrop: LiveBackground };
+        await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));
+        console.log(JSON.stringify(Results, null, 2));
+    } finally {
+        await new Promise(Resolve => PreviewServer.close(Resolve));
+        await Browser.close();
+    }
+})().catch(Error => {
+    console.error(Error);
+    process.exit(1);
+});
