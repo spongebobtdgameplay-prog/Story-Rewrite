@@ -58,7 +58,7 @@ async function StartStaticPreviewServer() {
         Server.listen(0, "127.0.0.1", Resolve);
     });
     const Address = Server.address();
-    return { server: Server, url: \`http://127.0.0.1:\${Address.port}\` };
+    return { server: Server, url: `http://127.0.0.1:${Address.port}` };
 }
 
 async function InspectMainFirstPaint(Page, BaseUrl) {
@@ -67,13 +67,13 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
     // Force the token registry to be unavailable. The page should still paint
     // its main hero, glow, buttons, and stat cards from the CSS fallback values.
     await Page.addStyleTag({
-        content: \`:root {
+        content: `:root {
             --story-gradient-token-005: initial !important;
             --story-gradient-token-006: initial !important;
             --story-gradient-token-009: initial !important;
             --story-gradient-token-010: initial !important;
             --story-gradient-token-011: initial !important;
-        }\`
+        }`
     });
 
     const Result = await Page.evaluate(() => {
