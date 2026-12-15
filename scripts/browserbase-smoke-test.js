@@ -19,28 +19,39 @@ async function InspectDocumentGradient(Page) {
         const Html = getComputedStyle(Root);
         const Body = getComputedStyle(document.body);
         const PseudoCanvas = getComputedStyle(Root, "::before");
+        const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
         const Module = window.GlobalModule;
         const Theme = String(Root.dataset.storyGradient || "");
-        const RequiredAttachment = Theme === "account" || Theme === "terms" || Theme === "home" ? "fixed" : "scroll";
-        const AttachmentLayers = String(Html.backgroundAttachment || "").split(",").map(Value => Value.trim());
-        const AttachmentOk = AttachmentLayers.length > 0 && AttachmentLayers.every(Value => Value === RequiredAttachment);
-        const RootCanvasOk = AttachmentOk && (Theme === "account-settings"
-            ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
-            : Html.backgroundImage.includes("gradient"));
+        const FlatTheme = Theme === "account-settings";
+        const BackdropBackgroundOk = Boolean(BackdropStyle) && (FlatTheme
+            ? BackdropStyle.backgroundImage === "none"
+                && BackdropStyle.backgroundColor === "rgb(141, 104, 73)"
+            : BackdropStyle.backgroundImage.includes("gradient"));
+        const BackdropLayerOk = Boolean(BackdropStyle
+            && BackdropStyle.position === "fixed"
+            && BackdropStyle.transform !== "none"
+            && BackdropStyle.willChange.split(",").map(Value => Value.trim()).includes("transform"));
         const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
+            && !Html.backgroundImage.includes("gradient")
             && PseudoCanvas.display === "none";
         return {
-            moduleLoaded: Boolean(Module && Module.version === "1.2.5"),
+            moduleLoaded: Boolean(Module && Module.version === "1.5.4"),
             theme: Theme,
             htmlBackgroundImage: Html.backgroundImage,
             htmlBackgroundColor: Html.backgroundColor,
-            htmlAttachment: Html.backgroundAttachment,
+            backdropPosition: BackdropStyle?.position || "",
+            backdropBackgroundImage: BackdropStyle?.backgroundImage || "",
+            backdropBackgroundColor: BackdropStyle?.backgroundColor || "",
+            backdropTransform: BackdropStyle?.transform || "",
+            backdropWillChange: BackdropStyle?.willChange || "",
             pseudoCanvasDisplay: PseudoCanvas.display,
             bodyBackgroundImage: Body.backgroundImage,
-            rootCanvasOk: RootCanvasOk,
+            backdropBackgroundOk: BackdropBackgroundOk,
+            backdropLayerOk: BackdropLayerOk,
             noCompetingGradient: NoCompetingGradient,
             ok: Boolean(Module && Theme && Module.gradients.getTheme() === Theme
-                && RootCanvasOk && NoCompetingGradient)
+                && BackdropBackgroundOk && BackdropLayerOk && NoCompetingGradient)
         };
     });
 }
@@ -72,6 +83,8 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
             const Html = getComputedStyle(Root);
             const Body = getComputedStyle(document.body);
             const PseudoCanvas = getComputedStyle(Root, "::before");
+            const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+            const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
             const Module = window.GlobalModule;
             const Theme = String(Root.dataset.storyGradient || "");
             const Route = location.pathname.split("/").pop();
@@ -83,28 +96,37 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 : Route === "terms.html" ? "terms"
                 : Route === "main.html" ? "home"
                 : "parchment";
-            const RequiredAttachment = ExpectedTheme === "terms" || ExpectedTheme === "home" ? "fixed" : "scroll";
-            const AttachmentLayers = String(Html.backgroundAttachment || "").split(",").map(Value => Value.trim());
-            const AttachmentOk = AttachmentLayers.length > 0 && AttachmentLayers.every(Value => Value === RequiredAttachment);
-            const RootCanvasOk = AttachmentOk && (ExpectedTheme === "account-settings"
-                ? Html.backgroundImage === "none" && Html.backgroundColor === "rgb(141, 104, 73)"
-                : Html.backgroundImage.includes("gradient"));
+            const FlatTheme = ExpectedTheme === "account-settings";
+            const BackdropBackgroundOk = Boolean(BackdropStyle) && (FlatTheme
+                ? BackdropStyle.backgroundImage === "none"
+                    && BackdropStyle.backgroundColor === "rgb(141, 104, 73)"
+                : BackdropStyle.backgroundImage.includes("gradient"));
+            const BackdropLayerOk = Boolean(BackdropStyle
+                && BackdropStyle.position === "fixed"
+                && BackdropStyle.transform !== "none"
+                && BackdropStyle.willChange.split(",").map(Value => Value.trim()).includes("transform"));
             const NoCompetingGradient = !Body.backgroundImage.includes("gradient")
+                && !Html.backgroundImage.includes("gradient")
                 && PseudoCanvas.display === "none";
             return {
-                moduleLoaded: Boolean(Module && Module.version === "1.2.5"),
+                moduleLoaded: Boolean(Module && Module.version === "1.5.4"),
                 theme: Theme,
                 expectedTheme: ExpectedTheme,
                 htmlBackgroundImage: Html.backgroundImage,
                 htmlBackgroundColor: Html.backgroundColor,
-                htmlAttachment: Html.backgroundAttachment,
+                backdropPosition: BackdropStyle?.position || "",
+                backdropBackgroundImage: BackdropStyle?.backgroundImage || "",
+                backdropBackgroundColor: BackdropStyle?.backgroundColor || "",
+                backdropTransform: BackdropStyle?.transform || "",
+                backdropWillChange: BackdropStyle?.willChange || "",
                 pseudoCanvasDisplay: PseudoCanvas.display,
                 bodyBackgroundImage: Body.backgroundImage,
-                rootCanvasOk: RootCanvasOk,
+                backdropBackgroundOk: BackdropBackgroundOk,
+                backdropLayerOk: BackdropLayerOk,
                 noCompetingGradient: NoCompetingGradient,
                 ok: Boolean(Module && Theme === ExpectedTheme
                     && Module.gradients.getTheme() === Theme
-                    && RootCanvasOk && NoCompetingGradient)
+                    && BackdropBackgroundOk && BackdropLayerOk && NoCompetingGradient)
             };
         });
 
