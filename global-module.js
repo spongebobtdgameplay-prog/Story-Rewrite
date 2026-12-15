@@ -1017,13 +1017,19 @@
     function EnsureGlobalGradientBackdrop() {
         const Body = document.body;
         if (!Body) return null;
+
         let Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
         if (!Backdrop) {
             Backdrop = document.createElement("div");
             Backdrop.id = "StoryGlobalGradientBackdrop";
-            Backdrop.className = "StoryGlobalGradientBackdrop";
-            Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
-            Backdrop.setAttribute("aria-hidden", "true");
+        }
+
+        // Keep one canonical, first-in-document backdrop on every route. Reusing
+        // an existing node avoids a remove/reinsert paint gap during page activation.
+        Backdrop.classList.add("StoryGlobalGradientBackdrop");
+        Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
+        Backdrop.setAttribute("aria-hidden", "true");
+        if (Backdrop.parentElement !== Body || Body.firstElementChild !== Backdrop) {
             Body.insertBefore(Backdrop, Body.firstChild);
         }
         return Backdrop;
@@ -1188,7 +1194,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.3",
+        version: "1.5.4",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
