@@ -22,8 +22,9 @@ async function StartStaticPreviewServer() {
     const Server = http.createServer(async (Request, Response) => {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
-            if (Url.pathname === "/__main-first-paint") {
-                let Html = await fs.readFile(path.join(Root, "main.html"), "utf8");
+            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture") {
+                const FixtureFile = Url.pathname === "/__shell-gradient-fixture" ? "index.html" : "main.html";
+                let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
                 // fixture stays deterministic and does not depend on the API.
@@ -171,6 +172,46 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     return Result;
 }
 
+
+async function InspectShellGradientStability(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__shell-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => typeof window.GlobalModule?.gradients?.rasterizedElements === "function",
+        null,
+        { timeout: 10000 }
+    );
+
+    const Result = await Page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Loader = document.getElementById("StoryShellLoading");
+        const Frame = document.getElementById("StoryShellFrame");
+        const LoaderStyle = Loader ? getComputedStyle(Loader) : null;
+        const FrameStyle = Frame ? getComputedStyle(Frame) : null;
+        return {
+            shellPresent: Boolean(document.getElementById("StoryShellRoot")),
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
+            loaderBackgroundImage: LoaderStyle?.backgroundImage || "",
+            loaderRenderedByGlobalModule: Loader?.dataset.storyGradientRendered === "global-module",
+            frameBackgroundImage: FrameStyle?.backgroundImage || "",
+            frameRenderedByGlobalModule: Frame?.dataset.storyGradientRendered === "global-module"
+        };
+    });
+
+    if (!Result.shellPresent) throw new Error("Shell fixture did not load the Story Shell root.");
+    if (Result.rasterizedElements !== 0) {
+        throw new Error("Shell surfaces were rasterized after first paint: " + Result.rasterizedElements);
+    }
+    for (const Name of ["loader", "frame"]) {
+        const Background = Name === "loader" ? Result.loaderBackgroundImage : Result.frameBackgroundImage;
+        const Rendered = Name === "loader" ? Result.loaderRenderedByGlobalModule : Result.frameRenderedByGlobalModule;
+        if (!/(?:linear|radial)-gradient\s*\(/i.test(Background)) {
+            throw new Error("Shell native gradient missing: " + Name);
+        }
+        if (Rendered) throw new Error("Shell gradient was replaced by a GlobalModule PNG: " + Name);
+    }
+    return Result;
+}
+
 (async () => {
     const Browser = await chromium.launch({ headless: true });
     const { server: PreviewServer, url: PreviewUrl } = await StartStaticPreviewServer();
@@ -190,6 +231,13 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         });
         const GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
         await StabilityPage.screenshot({ path: "browser-artifacts/main-native-gradient-stability.png", fullPage: true });
+
+        const ShellStabilityPage = await Browser.newPage({
+            viewport: { width: 1440, height: 1000 },
+            deviceScaleFactor: 1
+        });
+        const ShellGradientStability = await InspectShellGradientStability(ShellStabilityPage, PreviewUrl);
+        await ShellStabilityPage.screenshot({ path: "browser-artifacts/shell-native-gradient-stability.png", fullPage: true });
 
         const LivePage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
@@ -216,6 +264,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         const Results = {
             mainFirstPaint: PaintState,
             mainGradientStability: GradientStability,
+            shellGradientStability: ShellGradientStability,
             liveAuthBackdrop: LiveBackground
         };
         await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));
