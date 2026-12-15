@@ -24,10 +24,10 @@ async function StartStaticPreviewServer() {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
             if (Url.pathname === "/__main-first-paint") {
                 let Html = await fs.readFile(path.join(Root, "main.html"), "utf8");
-                // This is intentionally a CSS-only first-paint fixture: no
-                // app JavaScript runs before the browser records the initial
-                // colours, so this catches missing CSS fallbacks directly.
-                Html = Html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+                // Keep GlobalModule loaded so the regression test exercises
+                // its real gradient renderer, but strip app/auth scripts so the
+                // fixture stays deterministic and does not depend on the API.
+                Html = Html.replace(/<script\\b(?![^>]*\\bglobal-module\\.js)[^>]*>[\\s\\S]*?<\\/script>/gi, "");
                 Response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
                 Response.end(Html);
                 return;
@@ -116,6 +116,61 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
     return Result;
 }
 
+
+async function InspectMainGradientStability(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__main-first-paint", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => typeof window.GlobalModule?.gradients?.rasterizedElements === "function",
+        null,
+        { timeout: 10000 }
+    );
+
+    const Result = await Page.evaluate(async () => {
+        const Hero = document.querySelector(".HomeHero");
+        if (!Hero) throw new Error("Home hero is missing.");
+        // Class mutations make the GlobalModule observer revisit this surface.
+        Hero.classList.add("SmokeGradientProbe");
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+        const Inspect = Selector => {
+            const Element = document.querySelector(Selector);
+            if (!Element) return { exists: false };
+            const Style = getComputedStyle(Element);
+            return {
+                exists: true,
+                backgroundImage: Style.backgroundImage,
+                renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module"
+            };
+        };
+
+        return {
+            theme: document.body.dataset.storyGradientTheme || "",
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
+            hero: Inspect(".HomeHero"),
+            glow: Inspect(".HomeHeroGlow"),
+            primaryButton: Inspect(".HomeActions .PrimaryButton"),
+            statCard: Inspect(".StatCard")
+        };
+    });
+
+    if (Result.theme !== "home") {
+        throw new Error("Gradient stability fixture did not load the Home theme.");
+    }
+    if (Result.rasterizedElements !== 0) {
+        throw new Error("Home gradients were rasterized after first paint: " + Result.rasterizedElements);
+    }
+    for (const Name of ["hero", "glow", "primaryButton", "statCard"]) {
+        const Surface = Result[Name];
+        if (!Surface?.exists || !/(?:linear|radial)-gradient\\s*\\(/i.test(Surface.backgroundImage)) {
+            throw new Error("Home gradient was not kept as native CSS: " + Name);
+        }
+        if (Surface.renderedByGlobalModule) {
+            throw new Error("Home gradient was replaced by a GlobalModule PNG: " + Name);
+        }
+    }
+    return Result;
+}
+
 (async () => {
     const Browser = await chromium.launch({ headless: true });
     const { server: PreviewServer, url: PreviewUrl } = await StartStaticPreviewServer();
@@ -128,6 +183,13 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
         });
         const PaintState = await InspectMainFirstPaint(Page, PreviewUrl);
         await Page.screenshot({ path: "browser-artifacts/main-first-paint.png", fullPage: true });
+
+        const StabilityPage = await Browser.newPage({
+            viewport: { width: 1440, height: 1000 },
+            deviceScaleFactor: 1
+        });
+        const GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
+        await StabilityPage.screenshot({ path: "browser-artifacts/main-native-gradient-stability.png", fullPage: true });
 
         const LivePage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
@@ -151,7 +213,11 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
             throw new Error("Live auth page is missing its shared gradient backdrop.");
         }
 
-        const Results = { mainFirstPaint: PaintState, liveAuthBackdrop: LiveBackground };
+        const Results = {
+            mainFirstPaint: PaintState,
+            mainGradientStability: GradientStability,
+            liveAuthBackdrop: LiveBackground
+        };
         await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));
         console.log(JSON.stringify(Results, null, 2));
     } finally {
