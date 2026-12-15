@@ -136,6 +136,11 @@ body {
 body > .StoryGlobalGradientBackdrop {
     position: fixed;
     inset: -4px;
+    /* Retain the viewport gradient as a single composited layer while iframe
+       routes are hidden and restored, rather than repainting it on page scroll. */
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    will-change: transform;
     z-index: -1;
     display: block;
     pointer-events: none;
