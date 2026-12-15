@@ -372,10 +372,10 @@
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
 
-        // The home screen is painted directly by the browser from native CSS
-        // gradients. Rasterizing those gradients asynchronously replaces the
+        // The Home page and its outer shell are painted directly from native
+        // CSS gradients. Rasterizing the shell loader or Home surfaces swaps
         // visible backgrounds after first paint and can create a flash.
-        // Keep native CSS gradients on Home; other pages retain the cache.
+        // Keep both layers native; other pages retain the cache.
         if (!IsCssGradientCachePage()) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
@@ -499,10 +499,12 @@
     }
     function IsCssGradientCachePage() {
         const Body = document.body;
-        // The Home page uses lightweight native CSS gradients. Do not swap
-        // those live backgrounds for asynchronously rendered PNG snapshots.
+        const IsHomePage = Body?.dataset.storyGradientTheme === "home";
+        const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
+        // Home is shown inside the shell iframe. Its parent loading layer and
+        // iframe backdrop must also stay native to avoid a second-stage flash.
         // All other Story Rewrite pages continue using the shared renderer.
-        return Boolean(Body) && Body.dataset.storyGradientTheme !== "home";
+        return Boolean(Body) && !IsHomePage && !IsShellHost;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -1186,7 +1188,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.2",
+        version: "1.5.3",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
