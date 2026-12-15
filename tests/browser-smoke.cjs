@@ -27,7 +27,7 @@ async function StartStaticPreviewServer() {
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
                 // fixture stays deterministic and does not depend on the API.
-                Html = Html.replace(/<script\\b(?![^>]*\\bglobal-module\\.js)[^>]*>[\\s\\S]*?<\\/script>/gi, "");
+                Html = Html.replace(/<script\b(?![^>]*\bglobal-module\.js)[^>]*>[\s\S]*?<\/script>/gi, "");
                 Response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
                 Response.end(Html);
                 return;
@@ -161,7 +161,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     }
     for (const Name of ["hero", "glow", "primaryButton", "statCard"]) {
         const Surface = Result[Name];
-        if (!Surface?.exists || !/(?:linear|radial)-gradient\\s*\\(/i.test(Surface.backgroundImage)) {
+        if (!Surface?.exists || !/(?:linear|radial)-gradient\s*\(/i.test(Surface.backgroundImage)) {
             throw new Error("Home gradient was not kept as native CSS: " + Name);
         }
         if (Surface.renderedByGlobalModule) {
