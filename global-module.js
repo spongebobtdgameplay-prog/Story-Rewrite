@@ -372,6 +372,24 @@
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
 
+        // The home screen is painted directly by the browser from native CSS
+        // gradients. Rasterizing those gradients asynchronously replaces the
+        // visible backgrounds after first paint and can create a flash.
+        // Keep native CSS gradients on Home; other pages retain the cache.
+        if (!IsCssGradientCachePage()) {
+            const ExistingState=CssGradientStates.get(Element);
+            if (ExistingState) {
+                ExistingState.request++;
+                RestoreCssGradient(Element,ExistingState);
+                if(ExistingState.observed&&CssGradientResizeObserver) {
+                    CssGradientResizeObserver.unobserve(Element);
+                }
+                CssGradientStates.delete(Element);
+            }
+            delete Element.dataset.storyGradientRendered;
+            return;
+        }
+
         // Navigation controls must keep their native CSS gradients. Rasterizing
         // these small interactive surfaces changes their colour rendering and
         // can desynchronize normal/hover states. Restore any previous cache if a
@@ -480,10 +498,11 @@
         }
     }
     function IsCssGradientCachePage() {
-        // Every Story Rewrite page uses this shared renderer. Keeping one path
-        // for menus, settings, legal pages, maps, and gameplay prevents page-
-        // specific gradient behavior and catches dynamically inserted surfaces.
-        return Boolean(document.body);
+        const Body = document.body;
+        // The Home page uses lightweight native CSS gradients. Do not swap
+        // those live backgrounds for asynchronously rendered PNG snapshots.
+        // All other Story Rewrite pages continue using the shared renderer.
+        return Boolean(Body) && Body.dataset.storyGradientTheme !== "home";
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -1167,7 +1186,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.1",
+        version: "1.5.2",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
