@@ -128,10 +128,38 @@ async function InspectMainGradientStability(Page, BaseUrl) {
 
     const Result = await Page.evaluate(async () => {
         const Hero = document.querySelector(".HomeHero");
+        const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
         if (!Hero) throw new Error("Home hero is missing.");
+        if (!Backdrop) throw new Error("Home global gradient backdrop is missing.");
+
         // Class mutations make the GlobalModule observer revisit this surface.
         Hero.classList.add("SmokeGradientProbe");
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+        const BackdropStyle = getComputedStyle(Backdrop);
+        const InitialRect = Backdrop.getBoundingClientRect();
+        const Root = document.documentElement;
+        const Body = document.body;
+        const OriginalScrollBehavior = Root.style.scrollBehavior;
+        const OriginalMinHeight = Body.style.minHeight;
+        let ScrollStable = false;
+        let ScrollOffset = 0;
+
+        try {
+            Root.style.scrollBehavior = "auto";
+            Body.style.minHeight = "1800px";
+            window.scrollTo(0, 320);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            ScrollOffset = window.scrollY;
+            const ScrolledRect = Backdrop.getBoundingClientRect();
+            ScrollStable = ScrollOffset >= 200
+                && Math.abs(InitialRect.top - ScrolledRect.top) <= 0.5
+                && Math.abs(InitialRect.left - ScrolledRect.left) <= 0.5;
+        } finally {
+            window.scrollTo(0, 0);
+            Body.style.minHeight = OriginalMinHeight;
+            Root.style.scrollBehavior = OriginalScrollBehavior;
+        }
 
         const Inspect = Selector => {
             const Element = document.querySelector(Selector);
@@ -145,8 +173,16 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         };
 
         return {
-            theme: document.body.dataset.storyGradientTheme || "",
+            theme: Body.dataset.storyGradientTheme || "",
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
+            backdrop: {
+                position: BackdropStyle.position,
+                backgroundImage: BackdropStyle.backgroundImage,
+                transform: BackdropStyle.transform,
+                willChange: BackdropStyle.willChange,
+                scrollStable: ScrollStable,
+                scrollOffset: ScrollOffset
+            },
             hero: Inspect(".HomeHero"),
             glow: Inspect(".HomeHeroGlow"),
             primaryButton: Inspect(".HomeActions .PrimaryButton"),
@@ -160,6 +196,14 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.rasterizedElements !== 0) {
         throw new Error("Home gradients were rasterized after first paint: " + Result.rasterizedElements);
     }
+    if (Result.backdrop.position !== "fixed"
+        || Result.backdrop.transform === "none"
+        || !Result.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")) {
+        throw new Error("Home gradient backdrop is not held on its dedicated compositor layer.");
+    }
+    if (!Result.backdrop.scrollStable) {
+        throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
+    }
     for (const Name of ["hero", "glow", "primaryButton", "statCard"]) {
         const Surface = Result[Name];
         if (!Surface?.exists || !/(?:linear|radial)-gradient\s*\(/i.test(Surface.backgroundImage)) {
@@ -172,7 +216,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     return Result;
 }
 
-
 async function InspectShellGradientStability(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__shell-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
@@ -182,6 +225,46 @@ async function InspectShellGradientStability(Page, BaseUrl) {
     );
 
     const Result = await Page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const Loader = document.getElementById("StoryShellLoading");
+        const Frame = document.getElementById("StoryShellFrame");
+        const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
+        const LoaderStyle = Loader ? getComputedStyle(Loader) : null;
+        const FrameStyle = Frame ? getComputedStyle(Frame) : null;
+        return {
+            shellPresent: Boolean(document.getElementById("StoryShellRoot")),
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
+            backdropPosition: BackdropStyle?.position || "",
+            backdropTransform: BackdropStyle?.transform || "",
+            backdropWillChange: BackdropStyle?.willChange || "",
+            loaderBackgroundImage: LoaderStyle?.backgroundImage || "",
+            loaderRenderedByGlobalModule: Loader?.dataset.storyGradientRendered === "global-module",
+            frameBackgroundImage: FrameStyle?.backgroundImage || "",
+            frameRenderedByGlobalModule: Frame?.dataset.storyGradientRendered === "global-module"
+        };
+    });
+
+    if (!Result.shellPresent) throw new Error("Shell fixture did not load the Story Shell root.");
+    if (Result.rasterizedElements !== 0) {
+        throw new Error("Shell surfaces were rasterized after first paint: " + Result.rasterizedElements);
+    }
+    if (Result.backdropPosition !== "fixed" || Result.backdropTransform === "none"
+        || !Result.backdropWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
+        throw new Error("Shell gradient backdrop is not held on its dedicated compositor layer.");
+    }
+    for (const Name of ["loader", "frame"]) {
+        const Background = Name === "loader" ? Result.loaderBackgroundImage : Result.frameBackgroundImage;
+        const Rendered = Name === "loader" ? Result.loaderRenderedByGlobalModule : Result.frameRenderedByGlobalModule;
+        if (!/(?:linear|radial)-gradient\s*\(/i.test(Background)) {
+            throw new Error("Shell native gradient missing: " + Name);
+        }
+        if (Rendered) throw new Error("Shell gradient was replaced by a GlobalModule PNG: " + Name);
+    }
+    return Result;
+}
+
+(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const Loader = document.getElementById("StoryShellLoading");
         const Frame = document.getElementById("StoryShellFrame");
