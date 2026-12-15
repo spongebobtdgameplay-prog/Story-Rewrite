@@ -65,6 +65,59 @@ function CheckDomEventBindings() {
 }
 
 
+function CheckGlobalModuleImports() {
+    const HtmlFiles = [];
+
+    function CollectHtmlFiles(CurrentPath) {
+        const Entries = fs.readdirSync(CurrentPath, { withFileTypes: true });
+        for (const Entry of Entries) {
+            if (SkipDirectories.has(Entry.name)) continue;
+
+            const FullPath = path.join(CurrentPath, Entry.name);
+            if (Entry.isDirectory()) {
+                CollectHtmlFiles(FullPath);
+            } else if (Entry.isFile() && Entry.name.endsWith(".html")) {
+                HtmlFiles.push(FullPath);
+            }
+        }
+    }
+
+    CollectHtmlFiles(Root);
+
+    const GlobalCssPath = path.join(Root, "global-module.css");
+    const GlobalJsPath = path.join(Root, "global-module.js");
+    if (!fs.existsSync(GlobalCssPath) || !fs.existsSync(GlobalJsPath)) {
+        Failed = true;
+        process.stderr.write("\nGLOBAL MODULE FILE MISSING: expected global-module.css and global-module.js in the repository root.\n");
+        return;
+    }
+
+    const GlobalJs = fs.readFileSync(GlobalJsPath, "utf8");
+    if (!/window\.GlobalModule\s*=\s*Object\.freeze/.test(GlobalJs)) {
+        Failed = true;
+        process.stderr.write("\nGLOBAL MODULE EXPORT MISSING: global-module.js does not expose window.GlobalModule.\n");
+    }
+
+    for (const File of HtmlFiles) {
+        const Html = fs.readFileSync(File, "utf8");
+        const CssImports = [...Html.matchAll(/<link\b[^>]*\bhref=["'][^"']*global-module\.css(?:\?[^"']*)?["'][^>]*>/gi)];
+        const ScriptImports = [...Html.matchAll(/<script\b[^>]*\bsrc=["'][^"']*global-module\.js(?:\?[^"']*)?["'][^>]*>/gi)];
+
+        if (CssImports.length !== 1 || ScriptImports.length !== 1) {
+            Failed = true;
+            process.stderr.write("\nGLOBAL MODULE IMPORT MISSING OR DUPLICATED: " + path.relative(Root, File) + "\n");
+            process.stderr.write("Each HTML page must load global-module.css and global-module.js exactly once.\n");
+            continue;
+        }
+
+        if (!/\bdefer\b/i.test(ScriptImports[0][0])) {
+            Failed = true;
+            process.stderr.write("\nGLOBAL MODULE SCRIPT MUST BE DEFERRED: " + path.relative(Root, File) + "\n");
+        }
+    }
+}
+
+
 if (!JavaScriptFiles.length) {
     console.error("No JavaScript files found.");
     process.exit(1);
@@ -86,6 +139,7 @@ for (const File of JavaScriptFiles) {
 }
 
 CheckDomEventBindings();
+CheckGlobalModuleImports();
 
 if (Failed) {
     process.exit(1);
