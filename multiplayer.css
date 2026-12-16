@@ -55,19 +55,41 @@
    before either tab is selected. The inset shadow masks the inactive tab;
    switching tabs only changes that cover, never the cached gradient image. */
 .AccountTab {
+    position: relative;
+    overflow: hidden;
     min-height: 40px;
     cursor: pointer;
     color: #bda98b;
     border: 0;
     border-radius: 8px;
     background: var(--story-gradient-token-074);
-    box-shadow: inset 0 0 0 999px #160d09;
     font-weight: 900;
+}
+
+/* This static cover hides the cached gradient on the inactive tab.
+   It does not animate or create a translated compositor layer. */
+.AccountTab::before {
+    content: "";
+    position: absolute;
+    display: block;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    background: #160d09;
+    pointer-events: none;
+}
+
+.AccountTab > span {
+    position: relative;
+    z-index: 1;
+}
+
+.AccountTab.Active::before {
+    display: none;
 }
 
 .AccountTab.Active {
     color: #27160e;
-    box-shadow: none;
 }
 
 .AccountForm,
