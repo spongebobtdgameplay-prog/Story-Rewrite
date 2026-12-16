@@ -1354,7 +1354,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.6",
+        version: "1.5.7",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
