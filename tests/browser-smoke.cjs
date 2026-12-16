@@ -275,6 +275,11 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         null,
         { timeout: 10000 }
     );
+    await Page.waitForFunction(
+        () => document.querySelector(".AccountTab.Active")?.dataset.storyGradientRendered === "global-module",
+        null,
+        { timeout: 10000 }
+    );
 
     const Result = await Page.evaluate(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -284,6 +289,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
         const Card = document.querySelector(".AccountCard");
         const CardStyle = Card ? getComputedStyle(Card) : null;
+        const ActiveTab = document.querySelector(".AccountTab.Active");
+        const ActiveTabStyle = ActiveTab ? getComputedStyle(ActiveTab) : null;
         const CriticalStyle = document.getElementById("StoryCriticalAccountBackdrop");
         return {
             theme: Root.dataset.storyGradient || "",
@@ -297,6 +304,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             cardBackgroundImage: CardStyle?.backgroundImage || "",
             cardRenderedByGlobalModule: Card?.dataset.storyGradientRendered === "global-module",
             cardSurfaceReady: Card?.dataset.storyGradientSurfaceReady === "true",
+            activeTabBackgroundImage: ActiveTabStyle?.backgroundImage || "",
+            activeTabRenderedByGlobalModule: ActiveTab?.dataset.storyGradientRendered === "global-module",
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
             inlineThemeVariables: [
                 "--story-gradient-base",
@@ -326,8 +335,14 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     if (!/(?:radial|linear)-gradient\s*\(/i.test(Result.cardBackgroundImage)) {
         throw new Error("Auth card gradient was not kept as native CSS: " + Result.cardBackgroundImage);
     }
-    if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady || Result.rasterizedElements !== 0) {
-        throw new Error("Auth gradients were converted into GlobalModule PNG surfaces: " + JSON.stringify(Result));
+    if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
+        throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
+    }
+    if (!Result.activeTabRenderedByGlobalModule || !/^url\\(/.test(Result.activeTabBackgroundImage)) {
+        throw new Error("Auth submenu gradient flicker protection is not active on the selected tab: " + JSON.stringify(Result));
+    }
+    if (Result.rasterizedElements < 1) {
+        throw new Error("Auth submenu gradient cache did not render any protected surfaces.");
     }
     if (Result.inlineThemeVariables.length) {
         throw new Error("GlobalModule rewrote the CSS-selected auth theme inline after first paint.");
@@ -337,18 +352,23 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const AfterResize = await Page.evaluate(() => {
         const Card = document.querySelector(".AccountCard");
+        const ActiveTab = document.querySelector(".AccountTab.Active");
         return {
             backdrop: getComputedStyle(document.querySelector("#StoryGlobalGradientBackdrop")).backgroundImage,
             card: getComputedStyle(Card).backgroundImage,
-            rendered: Card.dataset.storyGradientRendered === "global-module",
+            cardRendered: Card.dataset.storyGradientRendered === "global-module",
+            activeTab: getComputedStyle(ActiveTab).backgroundImage,
+            activeTabRendered: ActiveTab.dataset.storyGradientRendered === "global-module",
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
         };
     });
     if (AfterResize.backdrop !== Result.backdropBackgroundImage
         || AfterResize.card !== Result.cardBackgroundImage
-        || AfterResize.rendered
-        || AfterResize.rasterizedElements !== 0) {
-        throw new Error("Auth gradient changed after viewport layout settled: " + JSON.stringify({ before: Result, after: AfterResize }));
+        || AfterResize.cardRendered
+        || AfterResize.activeTab !== Result.activeTabBackgroundImage
+        || !AfterResize.activeTabRendered
+        || AfterResize.rasterizedElements < 1) {
+        throw new Error("Auth backdrop/card changed or submenu protection was lost after resize: " + JSON.stringify({ before: Result, after: AfterResize }));
     }
     return { ...Result, afterResize: AfterResize };
 }
