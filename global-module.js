@@ -502,12 +502,63 @@
     }
     function ApplyCssGradientImage(Element,State,Image,Signature,Key,Request) {
         if(!Image||State.request!==Request||!Element.isConnected)return;
-        const CurrentSignature=GetCssGradientSignature(window.getComputedStyle(Element));
-        // During a refresh the previous PNG remains visible. The pending signature
-        // authorizes the new PNG to replace it once rendering has finished.
-        if(CurrentSignature!==Signature&&State.pendingSignature!==Signature)return;
-        SetCssGradientImage(Element,State,Image,Signature,Key);
-        if(State.pendingSignature===Signature)State.pendingSignature="";
+
+        // A data URL is not guaranteed to be decoded just because canvas.toDataURL()
+        // returned it. Keep the native CSS gradient (or the previous cached PNG)
+        // visible until the browser confirms this replacement image is decoded.
+        // This prevents a transparent/white frame during the CSS-to-PNG handoff.
+        const CommitDecodedImage=()=>{
+            if(State.request!==Request||!Element.isConnected)return;
+            const CurrentSignature=GetCssGradientSignature(window.getComputedStyle(Element));
+            // During a refresh the previous PNG remains visible. The pending
+            // signature authorizes the decoded replacement to take its place.
+            if(CurrentSignature!==Signature&&State.pendingSignature!==Signature)return;
+            SetCssGradientImage(Element,State,Image,Signature,Key);
+            State.decodedImage=Image;
+            if(State.pendingSignature===Signature)State.pendingSignature="";
+        };
+
+        // Non-home routes retain their already-tested synchronous submenu
+        // painter. The main page alone waits for decode to avoid a white frame.
+        if(document.body?.dataset.storyGradientTheme!=="home"){
+            CommitDecodedImage();
+            return;
+        }
+
+        if(State.decodedImage===Image){
+            CommitDecodedImage();
+            return;
+        }
+
+        const DecodeProbe=new window.Image();
+        DecodeProbe.src=Image;
+        if(typeof DecodeProbe.decode==="function"){
+            DecodeProbe.decode().then(CommitDecodedImage).catch(()=>{
+                if(State.request!==Request||!Element.isConnected)return;
+                // Failed snapshots must never replace the still-correct native
+                // gradient with a broken URL. Restore any stale cached frame.
+                if(State.applied)RestoreCssGradient(Element,State);
+                State.pendingSignature="";
+                State.signature="";
+                State.cacheKey="";
+                State.image="";
+                State.decodedImage="";
+                delete Element.dataset.storyGradientRendered;
+            });
+            return;
+        }
+
+        DecodeProbe.onload=CommitDecodedImage;
+        DecodeProbe.onerror=()=>{
+            if(State.request!==Request||!Element.isConnected)return;
+            if(State.applied)RestoreCssGradient(Element,State);
+            State.pendingSignature="";
+            State.signature="";
+            State.cacheKey="";
+            State.image="";
+            State.decodedImage="";
+            delete Element.dataset.storyGradientRendered;
+        };
     }
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
@@ -585,25 +636,15 @@
             return;
         }
 
-        // Auth submenu controls (including the resizing outer account card) and
-        // every current main-page gradient surface are synchronously rasterized
-        // before the next paint. The home page has only simple linear gradients
-        // plus its centered radial hero glow; leave a future unsupported home
-        // gradient native rather than swapping it asynchronously after first paint.
+        // Keep auth submenu controls on their proven synchronous renderer.
+        // Main-page surfaces use the browser's own CSS gradient rasterizer below;
+        // their native CSS stays visible until that exact snapshot is decoded.
         const IsAccountPage = document.body?.classList.contains("AccountPage");
-        if (IsAccountPage || IsHomePageSurface) {
+        if (IsAccountPage) {
             const SynchronousImage = RenderSimpleCssGradientSync(Style, Size.width, Size.height);
             if (SynchronousImage) {
                 State.pendingSignature=Signature;
                 ApplyCssGradientImage(Element,State,SynchronousImage,Signature,Key,Request);
-                return;
-            }
-            if (IsHomePageSurface) {
-                State.signature="";
-                State.cacheKey="";
-                State.image="";
-                State.pendingSignature="";
-                delete Element.dataset.storyGradientRendered;
                 return;
             }
         }
