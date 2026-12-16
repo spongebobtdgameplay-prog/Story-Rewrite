@@ -518,6 +518,13 @@
             if(State.pendingSignature===Signature)State.pendingSignature="";
         };
 
+        // Non-home routes retain their already-tested synchronous submenu
+        // painter. The main page alone waits for decode to avoid a white frame.
+        if(document.body?.dataset.storyGradientTheme!=="home"){
+            CommitDecodedImage();
+            return;
+        }
+
         if(State.decodedImage===Image){
             CommitDecodedImage();
             return;
