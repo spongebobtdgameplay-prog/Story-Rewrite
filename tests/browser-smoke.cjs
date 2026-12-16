@@ -469,6 +469,66 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         }
     }
 
+    // Exercise real hover states and an inserted saved-account control.
+    // The account form can expand, so these checks also exercise resize-driven
+    // recaching without rasterizing the outer .AccountCard.
+    const InteractionTargets = await Page.evaluate(() => {
+        document.getElementById("RegistrationDetails")?.classList.remove("Hidden");
+        document.getElementById("ServerSetup")?.classList.remove("Hidden");
+
+        const DynamicButton = document.createElement("button");
+        DynamicButton.id = "SmokeSavedAccountButton";
+        DynamicButton.className = "SecondaryButton SavedAccountButton";
+        DynamicButton.type = "button";
+        DynamicButton.textContent = "Smoke Account";
+        document.getElementById("SavedAccountsList")?.appendChild(DynamicButton);
+
+        return [...document.querySelectorAll(".AccountCard button")].map(Button => ({
+            id: Button.id,
+            className: typeof Button.className === "string" ? Button.className : "",
+            hasGradient: /(?:linear|radial|conic)-gradient\\s*\\(/i.test(getComputedStyle(Button).backgroundImage)
+                || Button.dataset.storyGradientRendered === "global-module"
+        })).filter(Button => Button.hasGradient || Button.id === "SmokeSavedAccountButton");
+    });
+
+    await Page.waitForFunction(() => {
+        const Targets = [...document.querySelectorAll(".AccountCard button")].filter(Button =>
+            /(?:linear|radial|conic)-gradient\\s*\\(/i.test(getComputedStyle(Button).backgroundImage)
+                || Button.id === "SmokeSavedAccountButton"
+        );
+        return Targets.length > 0 && Targets.every(Button =>
+            Button.dataset.storyGradientRendered === "global-module"
+            && getComputedStyle(Button).backgroundImage.startsWith("url(")
+        );
+    }, null, { timeout: 10000 });
+
+    const HoverFrames = [];
+    for (const Target of InteractionTargets) {
+        const Selector = Target.id ? "#" + Target.id : null;
+        if (!Selector) continue;
+        await Page.locator(Selector).hover();
+        const Frames = await Page.evaluate(async Id => {
+            const Button = document.getElementById(Id);
+            const States = [];
+            for (let Index = 0; Index < 3; Index++) {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                const Style = getComputedStyle(Button);
+                States.push({
+                    id: Id,
+                    rendered: Button.dataset.storyGradientRendered === "global-module",
+                    backgroundImage: Style.backgroundImage
+                });
+            }
+            return States;
+        }, Target.id);
+        for (const State of Frames) {
+            if (!State.rendered || !State.backgroundImage.startsWith("url(")) {
+                throw new Error("GlobalModule lost the cached gradient during hover on " + Target.id + ": " + JSON.stringify(State));
+            }
+        }
+        HoverFrames.push(...Frames);
+    }
+
     await Page.setViewportSize({ width: 1120, height: 900 });
     await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const AfterResize = await Page.evaluate(() => {
