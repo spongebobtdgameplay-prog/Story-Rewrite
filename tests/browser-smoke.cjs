@@ -336,8 +336,15 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     // simple linear-gradient controls must already be cached in that first
     // observable state, not after a later asynchronous image-decode frame.
     const InitialAuthCache = await Page.evaluate(() => {
+        const Card = document.querySelector(".AccountCard");
         const Surfaces = [...document.querySelectorAll(".AccountCard [data-story-gradient]")];
         return {
+            card: {
+                rendered: Card?.dataset.storyGradientRendered === "global-module",
+                backgroundImage: Card ? getComputedStyle(Card).backgroundImage : "",
+                width: Card?.clientWidth || 0,
+                height: Card?.clientHeight || 0
+            },
             surfaces: Surfaces.map(Element => ({
                 tag: Element.tagName,
                 id: Element.id || "",
@@ -374,6 +381,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             backdropTransform: BackdropStyle?.transform || "",
             backdropWillChange: BackdropStyle?.willChange || "",
             cardBackgroundImage: CardStyle?.backgroundImage || "",
+            cardHeight: Card?.clientHeight || 0,
             cardRenderedByGlobalModule: Card?.dataset.storyGradientRendered === "global-module",
             cardSurfaceReady: Card?.dataset.storyGradientSurfaceReady === "true",
             menuBackgroundImage: MenuStyle?.backgroundImage || "",
@@ -426,11 +434,11 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         || !Result.backdropWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Auth gradient backdrop is not stable on its compositor layer.");
     }
-    if (!/(?:radial|linear)-gradient\s*\(/i.test(Result.cardBackgroundImage)) {
-        throw new Error("Auth card gradient was not kept as native CSS: " + Result.cardBackgroundImage);
+    if (!Result.cardRenderedByGlobalModule || !Result.cardBackgroundImage.startsWith("url(") || Result.cardSurfaceReady) {
+        throw new Error("Auth outer card gradient was not synchronously cached by GlobalModule: " + JSON.stringify(Result));
     }
-    if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
-        throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
+    if (!InitialAuthCache.card.rendered || !InitialAuthCache.card.backgroundImage.startsWith("url(")) {
+        throw new Error("Auth outer card was not cached before DOMContentLoaded: " + JSON.stringify(InitialAuthCache.card));
     }
     if (InitialAuthCache.tabs.length !== 2 || !InitialAuthCache.tabs.every(Tab => Tab.rendered && Tab.backgroundImage.startsWith("url("))) {
         throw new Error("Auth tab gradients were not cached before DOMContentLoaded: " + JSON.stringify(InitialAuthCache.tabs));
@@ -527,9 +535,9 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     }
 
     // Exercise real hover states and an inserted saved-account control.
-    // The account form can expand, so these checks also exercise resize-driven
-    // recaching without rasterizing the outer .AccountCard.
-    const InteractionTargets = await Page.evaluate(() => {
+    // Expanding the form also resizes the outer .AccountCard, which must remain
+    // GlobalModule-owned while its synchronous snapshot is refreshed.
+    const InteractionTargets = await Page.evaluate(async () => {
         document.getElementById("RegistrationDetails")?.classList.remove("Hidden");
         document.getElementById("ServerSetup")?.classList.remove("Hidden");
 
@@ -540,13 +548,33 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         DynamicButton.textContent = "Smoke Account";
         document.getElementById("SavedAccountsList")?.appendChild(DynamicButton);
 
-        return [...document.querySelectorAll(".AccountCard button")].map(Button => ({
-            id: Button.id,
-            className: typeof Button.className === "string" ? Button.className : "",
-            hasGradient: getComputedStyle(Button).backgroundImage.includes("gradient(")
-                || Button.dataset.storyGradientRendered === "global-module"
-        })).filter(Button => Button.hasGradient || Button.id === "SmokeSavedAccountButton");
+        const Card = document.querySelector(".AccountCard");
+        const CardFrames = [];
+        for (let Index = 0; Index < 4; Index++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            CardFrames.push({
+                rendered: Card?.dataset.storyGradientRendered === "global-module",
+                backgroundImage: Card ? getComputedStyle(Card).backgroundImage : "",
+                width: Card?.clientWidth || 0,
+                height: Card?.clientHeight || 0
+            });
+        }
+        return {
+            targets: [...document.querySelectorAll(".AccountCard button")].map(Button => ({
+                id: Button.id,
+                className: typeof Button.className === "string" ? Button.className : "",
+                hasGradient: getComputedStyle(Button).backgroundImage.includes("gradient(")
+                    || Button.dataset.storyGradientRendered === "global-module"
+            })).filter(Button => Button.hasGradient || Button.id === "SmokeSavedAccountButton"),
+            cardFrames: CardFrames
+        };
     });
+
+    if (!InteractionTargets.cardFrames.length || InteractionTargets.cardFrames.some(Frame =>
+        !Frame.rendered || !Frame.backgroundImage.startsWith("url(") || Frame.width <= 0 || Frame.height <= 0
+    )) {
+        throw new Error("Auth outer card lost its synchronous gradient cache while the submenu expanded: " + JSON.stringify(InteractionTargets.cardFrames));
+    }
 
     await Page.waitForFunction(() => {
         const TargetIds = ["RegisterTab","LoginTab","AccountSubmit","SaveServerButton","SmokeSavedAccountButton"];
@@ -559,7 +587,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     }, null, { timeout: 10000 });
 
     const HoverFrames = [];
-    for (const Target of InteractionTargets) {
+    for (const Target of InteractionTargets.targets) {
         const Selector = Target.id ? "#" + Target.id : null;
         if (!Selector) continue;
         await Page.locator(Selector).hover();
@@ -596,6 +624,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             backdrop: getComputedStyle(document.querySelector("#StoryGlobalGradientBackdrop")).backgroundImage,
             card: getComputedStyle(Card).backgroundImage,
             cardRendered: Card.dataset.storyGradientRendered === "global-module",
+            cardSize: { width: Card.clientWidth, height: Card.clientHeight },
             menuBefore: Before.backgroundImage,
             menuBeforeTransform: Before.transform,
             menuBeforeWillChange: Before.willChange,
@@ -613,8 +642,9 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         };
     });
     if (AfterResize.backdrop !== Result.backdropBackgroundImage
-        || AfterResize.card !== Result.cardBackgroundImage
-        || AfterResize.cardRendered
+        || !AfterResize.cardRendered
+        || !AfterResize.card.startsWith("url(")
+        || AfterResize.cardSize.height <= Result.cardHeight
         || AfterResize.menuBefore !== "none"
         || AfterResize.menuBeforeTransform !== "none"
         || AfterResize.menuBeforeWillChange !== "auto"
