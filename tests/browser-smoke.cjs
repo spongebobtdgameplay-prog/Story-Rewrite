@@ -278,7 +278,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     await Page.waitForFunction(
         () => {
             const Menu = document.querySelector(".AccountTabs");
-            return Menu && /(?:linear|radial)-gradient\\s*\\(/i.test(getComputedStyle(Menu, "::before").backgroundImage);
+            return Menu && /(?:linear|radial)-gradient\s*\(/i.test(getComputedStyle(Menu, "::before").backgroundImage);
         },
         null,
         { timeout: 10000 }
@@ -348,7 +348,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
         throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
     }
-    if (!/(?:radial|linear)-gradient\\s*\\(/i.test(Result.menuIndicatorBackgroundImage)
+    if (!/(?:radial|linear)-gradient\s*\(/i.test(Result.menuIndicatorBackgroundImage)
         || Result.menuRenderedByGlobalModule
         || Result.activeTabRenderedByGlobalModule
         || Result.activeTabBackgroundImage.startsWith("url(")
@@ -406,6 +406,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         throw new Error("Auth menu wrapper did not keep one stable gradient while switching tabs: " + JSON.stringify(TabSwitch));
     }
 
+    await Page.waitForTimeout(200);
     await Page.setViewportSize({ width: 1120, height: 900 });
     await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const AfterResize = await Page.evaluate(() => {
