@@ -134,7 +134,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         if (!Hero) throw new Error("Home hero is missing.");
         if (!Backdrop) throw new Error("Home global gradient backdrop is missing.");
 
-        // Class mutations make the GlobalModule observer revisit this surface.
+        // Trigger the observer scan after first paint, matching a real class
+        // update on the home screen.
         Hero.classList.add("SmokeGradientProbe");
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
@@ -174,6 +175,38 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             };
         };
 
+        const Surfaces = [...document.querySelectorAll("[data-story-gradient]")]
+            .filter(Element => Element !== Backdrop)
+            .map(Element => {
+                const Style = getComputedStyle(Element);
+                return {
+                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
+                    backgroundImage: Style.backgroundImage,
+                    renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module"
+                };
+            });
+
+        const RequiredGroups = [
+            [".TopBar", "top bar"],
+            [".BrandMark", "brand mark"],
+            [".TopActions .UiButton", "top navigation buttons"],
+            [".HomeHero", "hero board"],
+            [".HomeHeroGlow", "radial hero glow"],
+            [".HomeActions .PrimaryButton", "primary action buttons"],
+            [".HomeActions .SecondaryButton", "secondary action buttons"],
+            [".StatCard", "stat cards"]
+        ].map(([Selector, Label]) => {
+            const Elements = [...document.querySelectorAll(Selector)];
+            return {
+                label: Label,
+                count: Elements.length,
+                rendered: Elements.length > 0 && Elements.every(Element =>
+                    Element.dataset.storyGradientRendered === "global-module"
+                    && getComputedStyle(Element).backgroundImage.startsWith("url(")
+                )
+            };
+        });
+
         return {
             theme: Body.dataset.storyGradientTheme || "",
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
@@ -188,31 +221,55 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             hero: Inspect(".HomeHero"),
             glow: Inspect(".HomeHeroGlow"),
             primaryButton: Inspect(".HomeActions .PrimaryButton"),
-            statCard: Inspect(".StatCard")
+            statCard: Inspect(".StatCard"),
+            surfaces: Surfaces,
+            requiredGroups: RequiredGroups
         };
     });
 
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.rasterizedElements !== 0) {
-        throw new Error("Home gradients were rasterized after first paint: " + Result.rasterizedElements);
+    if (!Result.surfaces.length || Result.rasterizedElements < Result.surfaces.length) {
+        throw new Error("GlobalModule did not rasterize every tagged main-page gradient surface: " + JSON.stringify({
+            cached: Result.rasterizedElements,
+            surfaces: Result.surfaces
+        }));
+    }
+    for (const Surface of Result.surfaces) {
+        if (!Surface.renderedByGlobalModule || !Surface.backgroundImage.startsWith("url(")) {
+            throw new Error("A tagged home-page gradient surface was not synchronously cached: " + JSON.stringify(Surface));
+        }
+    }
+    for (const Group of Result.requiredGroups) {
+        if (!Group.rendered) {
+            throw new Error("GlobalModule missed " + Group.label + ": " + JSON.stringify(Group));
+        }
     }
     if (Result.backdrop.position !== "fixed"
         || Result.backdrop.transform === "none"
         || !Result.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Home gradient backdrop is not held on its dedicated compositor layer.");
     }
+    if (!/(?:linear|radial)-gradient\s*\(/i.test(Result.backdrop.backgroundImage)) {
+        throw new Error("Home shared backdrop should remain its original native CSS gradient.");
+    }
     if (!Result.backdrop.scrollStable) {
         throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
     }
-    for (const Name of ["hero", "glow", "primaryButton", "statCard"]) {
-        const Surface = Result[Name];
-        if (!Surface?.exists || !/(?:linear|radial)-gradient\s*\(/i.test(Surface.backgroundImage)) {
-            throw new Error("Home gradient was not kept as native CSS: " + Name);
-        }
-        if (Surface.renderedByGlobalModule) {
-            throw new Error("Home gradient was replaced by a GlobalModule PNG: " + Name);
+
+    // Exercise hover-state changes on both menus. The replacement gradient must
+    // be rasterized in the event task, not after a visible asynchronous frame.
+    for (const Selector of [".TopActions .UiButton", ".HomeActions .PrimaryButton", ".HomeActions .SecondaryButton"]) {
+        const Target = Page.locator(Selector).first();
+        await Target.hover();
+        const State = await Target.evaluate(Element => ({
+            hovered: Element.matches(":hover"),
+            rendered: Element.dataset.storyGradientRendered === "global-module",
+            backgroundImage: getComputedStyle(Element).backgroundImage
+        }));
+        if (!State.hovered || !State.rendered || !State.backgroundImage.startsWith("url(")) {
+            throw new Error("GlobalModule lost the cached home gradient on hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
     return Result;
