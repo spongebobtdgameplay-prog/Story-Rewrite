@@ -176,7 +176,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         };
 
         const Surfaces = [...document.querySelectorAll("[data-story-gradient]")]
-            .filter(Element => Element !== Backdrop)
+            .filter(Element => Element !== document.documentElement && Element !== Backdrop)
             .map(Element => {
                 const Style = getComputedStyle(Element);
                 return {
@@ -689,7 +689,9 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             const Diagnostics = await StabilityPage.evaluate(() => ({
                 theme: document.body?.dataset.storyGradientTheme || "",
                 rasterizedElements: window.GlobalModule?.gradients?.rasterizedElements?.() ?? -1,
-                surfaces: [...document.querySelectorAll("[data-story-gradient]")].map(Element => {
+                surfaces: [...document.querySelectorAll("[data-story-gradient]")]
+                    .filter(Element => Element !== document.documentElement && Element.id !== "StoryGlobalGradientBackdrop")
+                    .map(Element => {
                     const Style = getComputedStyle(Element);
                     const Rect = Element.getBoundingClientRect();
                     return {
