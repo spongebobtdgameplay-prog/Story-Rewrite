@@ -36,7 +36,7 @@ async function InspectDocumentGradient(Page) {
             && !Html.backgroundImage.includes("gradient")
             && PseudoCanvas.display === "none";
         return {
-            moduleLoaded: Boolean(Module && Module.version === "1.5.5"),
+            moduleLoaded: Boolean(Module && Module.version === "1.5.6"),
             theme: Theme,
             htmlBackgroundImage: Html.backgroundImage,
             htmlBackgroundColor: Html.backgroundColor,
@@ -109,7 +109,7 @@ async function VerifyShellGradientRoutes(Page, BaseUrl) {
                 && !Html.backgroundImage.includes("gradient")
                 && PseudoCanvas.display === "none";
             return {
-                moduleLoaded: Boolean(Module && Module.version === "1.5.5"),
+                moduleLoaded: Boolean(Module && Module.version === "1.5.6"),
                 theme: Theme,
                 expectedTheme: ExpectedTheme,
                 htmlBackgroundImage: Html.backgroundImage,
