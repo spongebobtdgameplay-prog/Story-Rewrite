@@ -530,24 +530,6 @@
             return;
         }
 
-        // The outer account card changes size as the registration form expands,
-        // so keep its own background native. Do not disable the cache for its
-        // descendants: the account tabs and other submenu controls still need
-        // their cached gradients to prevent the colour flash.
-        if (document.body?.classList.contains("AccountPage") && Element.matches(".AccountCard")) {
-            const ExistingState=CssGradientStates.get(Element);
-            if (ExistingState) {
-                ExistingState.request++;
-                RestoreCssGradient(Element,ExistingState);
-                if(ExistingState.observed&&CssGradientResizeObserver) {
-                    CssGradientResizeObserver.unobserve(Element);
-                }
-                CssGradientStates.delete(Element);
-            }
-            delete Element.dataset.storyGradientRendered;
-            return;
-        }
-
         // Navigation controls must keep their native CSS gradients. Rasterizing
         // these small interactive surfaces changes their colour rendering and
         // can desynchronize normal/hover states. Restore any previous cache if a
@@ -603,11 +585,11 @@
             return;
         }
 
-        // Auth submenu controls and every current main-page gradient surface
-        // are synchronously rasterized before the next paint. The home page has
-        // only simple linear gradients plus the centered radial hero glow; leave
-        // any future unsupported home gradient native rather than swapping it
-        // asynchronously after its first visible frame.
+        // Auth submenu controls (including the resizing outer account card) and
+        // every current main-page gradient surface are synchronously rasterized
+        // before the next paint. The home page has only simple linear gradients
+        // plus its centered radial hero glow; leave a future unsupported home
+        // gradient native rather than swapping it asynchronously after first paint.
         const IsAccountPage = document.body?.classList.contains("AccountPage");
         if (IsAccountPage || IsHomePageSurface) {
             const SynchronousImage = RenderSimpleCssGradientSync(Style, Size.width, Size.height);
