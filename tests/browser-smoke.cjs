@@ -291,7 +291,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             backdropPosition: BackdropStyle?.position || "",
             backdropTransform: BackdropStyle?.transform || "",
             backdropWillChange: BackdropStyle?.willChange || "",
-            criticalUsesLateThemeTokens: /var\\(\\s*--story-gradient-auth-backdrop/.test(CriticalStyle?.textContent || "")
+            criticalUsesLateThemeTokens: /var\(\s*--story-gradient-auth-backdrop/.test(CriticalStyle?.textContent || "")
         };
     });
 
@@ -303,7 +303,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     if (Result.criticalUsesLateThemeTokens) {
         throw new Error("Auth critical CSS depends on theme variables declared by a later stylesheet.");
     }
-    if (!/(?:radial|linear)-gradient\\s*\\(/i.test(Result.backdropBackgroundImage)) {
+    if (!/(?:radial|linear)-gradient\s*\(/i.test(Result.backdropBackgroundImage)) {
         throw new Error("Auth page is missing its native shared gradient backdrop.");
     }
     if (Result.backdropPosition !== "fixed" || Result.backdropTransform === "none"
@@ -314,7 +314,6 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 }
 
 (async () => {
-    const Browser(async () => {
     const Browser = await chromium.launch({ headless: true });
     const { server: PreviewServer, url: PreviewUrl } = await StartStaticPreviewServer();
     await fs.mkdir("browser-artifacts", { recursive: true });
