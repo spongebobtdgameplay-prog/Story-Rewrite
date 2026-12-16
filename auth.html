@@ -4,18 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style id="StoryCriticalAccountBackdrop">
-/* This page owns its first-paint canvas. Apply it to html directly so no
-   body selector, deferred script, or later stylesheet has to initialize it. */
+/* Keep the document root as a solid fallback. GlobalModule's fixed backdrop
+   below is the only gradient painter on this page, preventing two layers from
+   competing during initial paint and theme initialization. */
 html:root {
     min-height: 100%;
     background-color: #4d301f !important;
-    background-image:
-        var(--story-gradient-auth-backdrop-highlight),
-        var(--story-gradient-auth-backdrop-base) !important;
-    background-repeat: no-repeat, no-repeat !important;
-    background-position: center center, center center !important;
-    background-size: 100vw 100vh, 100vw 100vh !important;
-    background-attachment: fixed, fixed !important;
+    background-image: none !important;
 }
 body.AccountPage {
     min-height: 100%;
@@ -24,15 +19,8 @@ body.AccountPage {
     background-color: transparent !important;
 }
 
-/* On phones, let the root canvas follow the full document instead of being
-   pinned to the first viewport; this prevents the shell backdrop showing
-   through below the taller registration form. */
+/* Preserve a full-height account surface on phones with taller forms. */
 @media screen and (max-width: 760px) {
-    html:root {
-        background-size: cover !important;
-        background-position: center top !important;
-        background-attachment: scroll !important;
-    }
     body.AccountPage {
         min-height: 100vh;
         min-height: 100svh;
