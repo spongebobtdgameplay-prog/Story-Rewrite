@@ -371,11 +371,29 @@
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
 
-        // Home, auth, and their outer shell are painted directly from native
-        // CSS gradients. Rasterizing these stable page surfaces (especially the
-        // account card while its form settles) can swap the gradient after paint.
-        // Keep these layers native; other pages retain the cache.
+        // Home and its outer shell stay entirely native. The auth page keeps
+        // its fixed page backdrop and responsive outer card native, but still
+        // uses the gradient cache for small submenu controls to suppress colour
+        // flicker as their active/hover states change.
         if (!IsCssGradientCachePage()) {
+            const ExistingState=CssGradientStates.get(Element);
+            if (ExistingState) {
+                ExistingState.request++;
+                RestoreCssGradient(Element,ExistingState);
+                if(ExistingState.observed&&CssGradientResizeObserver) {
+                    CssGradientResizeObserver.unobserve(Element);
+                }
+                CssGradientStates.delete(Element);
+            }
+            delete Element.dataset.storyGradientRendered;
+            return;
+        }
+
+        // The outer account card changes size as the registration form expands,
+        // so keep its own background native. Do not disable the cache for its
+        // descendants: the account tabs and other submenu controls still need
+        // their cached gradients to prevent the colour flash.
+        if (document.body?.classList.contains("AccountPage") && Element.matches(".AccountCard")) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
                 ExistingState.request++;
@@ -499,13 +517,11 @@
     function IsCssGradientCachePage() {
         const Body = document.body;
         const IsHomePage = Body?.dataset.storyGradientTheme === "home";
-        const IsAccountPage = Body?.classList.contains("AccountPage");
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        // Home and auth rely on stable, native CSS page surfaces. In particular,
-        // account cards must not be converted into viewport/element-sized PNGs:
-        // the form can change dimensions after load and trigger repeated swaps.
-        // Their gradients stay CSS-driven; other pages retain the shared renderer.
-        return Boolean(Body) && !IsHomePage && !IsAccountPage && !IsShellHost;
+        // Auth uses the cache for small submenu controls, while its fixed page
+        // backdrop is skipped by ID and its resizing .AccountCard is excluded
+        // per-element above. This preserves the auth colour-flicker stopper.
+        return Boolean(Body) && !IsHomePage && !IsShellHost;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -1193,7 +1209,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.5",
+        version: "1.5.6",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
