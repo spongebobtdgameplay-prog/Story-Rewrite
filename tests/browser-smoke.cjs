@@ -680,8 +680,34 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             viewport: { width: 1440, height: 1000 },
             deviceScaleFactor: 1
         });
-        const GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
-        await StabilityPage.screenshot({ path: "browser-artifacts/main-globalmodule-gradient-stability.png", fullPage: true });
+        let GradientStability;
+        try {
+            GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
+            await StabilityPage.screenshot({ path: "browser-artifacts/main-globalmodule-gradient-stability.png", fullPage: true });
+        } catch (Error) {
+            await StabilityPage.screenshot({ path: "browser-artifacts/main-gradient-failure.png", fullPage: true });
+            const Diagnostics = await StabilityPage.evaluate(() => ({
+                theme: document.body?.dataset.storyGradientTheme || "",
+                rasterizedElements: window.GlobalModule?.gradients?.rasterizedElements?.() ?? -1,
+                surfaces: [...document.querySelectorAll("[data-story-gradient]")].map(Element => {
+                    const Style = getComputedStyle(Element);
+                    const Rect = Element.getBoundingClientRect();
+                    return {
+                        name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
+                        backgroundImage: Style.backgroundImage,
+                        rendered: Element.dataset.storyGradientRendered === "global-module",
+                        display: Style.display,
+                        width: Math.round(Rect.width),
+                        height: Math.round(Rect.height)
+                    };
+                })
+            }));
+            await fs.writeFile("browser-artifacts/main-gradient-failure.json", JSON.stringify({
+                message: Error?.message || String(Error),
+                diagnostics: Diagnostics
+            }, null, 2));
+            throw new Error((Error?.message || String(Error)) + " | gradient diagnostics: " + JSON.stringify(Diagnostics));
+        }
 
         const ShellStabilityPage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
