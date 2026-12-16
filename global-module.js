@@ -309,7 +309,7 @@
             "to left top": 315
         };
         if (Object.prototype.hasOwnProperty.call(Direction, Text)) return Direction[Text];
-        const Match = Text.match(/^(-?(?:\\d+\\.?\\d*|\\.\\d+))(deg|rad|grad|turn)$/);
+        const Match = Text.match(/^(-?(?:\d+\.?\d*|\.\d+))(deg|rad|grad|turn)$/);
         if (!Match) return null;
         const NumberValue = Number(Match[1]);
         switch (Match[2]) {
@@ -323,20 +323,20 @@
 
     function RenderSimpleLinearGradientSync(Style, Width, Height) {
         const ImageValue = String(Style?.backgroundImage || "").trim();
-        const Match = ImageValue.match(/^linear-gradient\\((.*)\\)$/i);
-        if (!Match || /repeating-|url\\s*\\(/i.test(ImageValue)) return "";
+        const Match = ImageValue.match(/^linear-gradient\((.*)\)$/i);
+        if (!Match || /repeating-|url\s*\(/i.test(ImageValue)) return "";
 
         const Parts = SplitCssGradientArguments(Match[1]);
         if (Parts.length < 2) return "";
 
         let Angle = 180;
-        if (/^(?:to\\s+|[-+\\d.]+(?:deg|rad|grad|turn)$)/i.test(Parts[0])) {
+        if (/^(?:to\s+|[-+\d.]+(?:deg|rad|grad|turn)$)/i.test(Parts[0])) {
             Angle = ParseCssGradientAngle(Parts.shift());
             if (Angle === null) return "";
         }
 
         const Stops = Parts.map(Part => {
-            const PositionMatch = Part.match(/^(.*?)(?:\\s+(-?(?:\\d+\\.?\\d*|\\.\\d+)%)\\s*)$/);
+            const PositionMatch = Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)%)\s*)$/);
             return {
                 color: (PositionMatch ? PositionMatch[1] : Part).trim(),
                 offset: PositionMatch ? Math.max(0, Math.min(1, Number(PositionMatch[2].slice(0, -1)) / 100)) : null
