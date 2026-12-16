@@ -486,7 +486,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         return [...document.querySelectorAll(".AccountCard button")].map(Button => ({
             id: Button.id,
             className: typeof Button.className === "string" ? Button.className : "",
-            hasGradient: /(?:linear|radial|conic)-gradient\\s*\\(/i.test(getComputedStyle(Button).backgroundImage)
+            hasGradient: getComputedStyle(Button).backgroundImage.includes("gradient(")
                 || Button.dataset.storyGradientRendered === "global-module"
         })).filter(Button => Button.hasGradient || Button.id === "SmokeSavedAccountButton");
     });
