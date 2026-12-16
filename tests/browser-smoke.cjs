@@ -492,14 +492,13 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     });
 
     await Page.waitForFunction(() => {
-        const Targets = [...document.querySelectorAll(".AccountCard button")].filter(Button =>
-            /(?:linear|radial|conic)-gradient\\s*\\(/i.test(getComputedStyle(Button).backgroundImage)
-                || Button.id === "SmokeSavedAccountButton"
-        );
-        return Targets.length > 0 && Targets.every(Button =>
-            Button.dataset.storyGradientRendered === "global-module"
-            && getComputedStyle(Button).backgroundImage.startsWith("url(")
-        );
+        const TargetIds = ["RegisterTab","LoginTab","AccountSubmit","SaveServerButton","SmokeSavedAccountButton"];
+        return TargetIds.every(Id => {
+            const Button = document.getElementById(Id);
+            return Button
+                && Button.dataset.storyGradientRendered === "global-module"
+                && getComputedStyle(Button).backgroundImage.startsWith("url(");
+        });
     }, null, { timeout: 10000 });
 
     const HoverFrames = [];
