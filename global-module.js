@@ -223,14 +223,13 @@
             const Theme = GetClassSuffix(Scene, "SceneTheme-", "fromville");
             if (Theme === "fromville") return "scene-atmosphere-fromville";
         }
-        if (Element.classList.contains("AccountCard")) return "account-card";
         return "";
     }
 
     function ApplySurfaces() {
         const Targets = document.querySelectorAll(
             "[data-story-gradient-surface], .StorySocialChat, .StorySocialChatView, " +
-            ".ChapterGameHeader, .StageMapArea, .GameScene, .SceneAtmosphere, .AccountCard"
+            ".ChapterGameHeader, .StageMapArea, .GameScene, .SceneAtmosphere"
         );
 
         Targets.forEach(Element => {
@@ -372,10 +371,10 @@
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
 
-        // The Home page and its outer shell are painted directly from native
-        // CSS gradients. Rasterizing the shell loader or Home surfaces swaps
-        // visible backgrounds after first paint and can create a flash.
-        // Keep both layers native; other pages retain the cache.
+        // Home, auth, and their outer shell are painted directly from native
+        // CSS gradients. Rasterizing these stable page surfaces (especially the
+        // account card while its form settles) can swap the gradient after paint.
+        // Keep these layers native; other pages retain the cache.
         if (!IsCssGradientCachePage()) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
@@ -500,11 +499,13 @@
     function IsCssGradientCachePage() {
         const Body = document.body;
         const IsHomePage = Body?.dataset.storyGradientTheme === "home";
+        const IsAccountPage = Body?.classList.contains("AccountPage");
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        // Home is shown inside the shell iframe. Its parent loading layer and
-        // iframe backdrop must also stay native to avoid a second-stage flash.
-        // All other Story Rewrite pages continue using the shared renderer.
-        return Boolean(Body) && !IsHomePage && !IsShellHost;
+        // Home and auth rely on stable, native CSS page surfaces. In particular,
+        // account cards must not be converted into viewport/element-sized PNGs:
+        // the form can change dimensions after load and trigger repeated swaps.
+        // Their gradients stay CSS-driven; other pages retain the shared renderer.
+        return Boolean(Body) && !IsHomePage && !IsAccountPage && !IsShellHost;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -885,13 +886,6 @@
         ]
     });
 
-    RegisterSurface("account-card", {
-        backgroundColor: "#21130d",
-        layers: [{ type: "linear", angle: 180, stops: [
-            { at: 0, color: "#3a2418" }, { at: 1, color: "#21130d" }
-        ] }]
-    });
-
     function RegisterTheme(Name, Definition) {
         const Key = String(Name || "").trim().toLowerCase();
         if (!/^[a-z][a-z0-9-]{0,31}$/.test(Key) || !Definition || typeof Definition !== "object") return false;
@@ -989,7 +983,12 @@
         // The home page preselects its GlobalModule theme in global-module.css
         // before first paint. Avoid writing the same multi-layer gradient tokens
         // inline after load, which can invalidate the root background while scrolling.
-        if (Key === "home" && document.body?.dataset.storyGradientTheme === "home") {
+        if ((Key === "home" && document.body?.dataset.storyGradientTheme === "home")
+            || (Key === "account" && document.body?.classList.contains("AccountPage"))) {
+            // Home and auth declare their final canvas in CSS before first paint.
+            // Do not rewrite the same theme variables inline after paint: that
+            // causes a needless gradient style swap on browsers still laying out
+            // the account form and measuring its content.
             for (const [Property] of Properties) {
                 if (Root.style.getPropertyValue(Property)) Root.style.removeProperty(Property);
             }
@@ -1194,7 +1193,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.4",
+        version: "1.5.5",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
