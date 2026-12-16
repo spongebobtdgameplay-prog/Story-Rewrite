@@ -278,12 +278,15 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 
     const Result = await Page.evaluate(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const RootStyle = getComputedStyle(document.documentElement);
+        const Root = document.documentElement;
+        const RootStyle = getComputedStyle(Root);
         const Backdrop = document.querySelector("body > #StoryGlobalGradientBackdrop");
         const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
+        const Card = document.querySelector(".AccountCard");
+        const CardStyle = Card ? getComputedStyle(Card) : null;
         const CriticalStyle = document.getElementById("StoryCriticalAccountBackdrop");
         return {
-            theme: document.documentElement.dataset.storyGradient || "",
+            theme: Root.dataset.storyGradient || "",
             backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
             rootBackgroundImage: RootStyle.backgroundImage,
             rootBackgroundColor: RootStyle.backgroundColor,
@@ -291,6 +294,16 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             backdropPosition: BackdropStyle?.position || "",
             backdropTransform: BackdropStyle?.transform || "",
             backdropWillChange: BackdropStyle?.willChange || "",
+            cardBackgroundImage: CardStyle?.backgroundImage || "",
+            cardRenderedByGlobalModule: Card?.dataset.storyGradientRendered === "global-module",
+            cardSurfaceReady: Card?.dataset.storyGradientSurfaceReady === "true",
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
+            inlineThemeVariables: [
+                "--story-gradient-base",
+                "--story-global-gradient-image",
+                "--story-global-gradient-size",
+                "--story-global-gradient-position"
+            ].filter(Property => Root.style.getPropertyValue(Property)),
             criticalUsesLateThemeTokens: /var\(\s*--story-gradient-auth-backdrop/.test(CriticalStyle?.textContent || "")
         };
     });
@@ -310,7 +323,34 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         || !Result.backdropWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Auth gradient backdrop is not stable on its compositor layer.");
     }
-    return Result;
+    if (!/(?:radial|linear)-gradient\s*\(/i.test(Result.cardBackgroundImage)) {
+        throw new Error("Auth card gradient was not kept as native CSS: " + Result.cardBackgroundImage);
+    }
+    if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady || Result.rasterizedElements !== 0) {
+        throw new Error("Auth gradients were converted into GlobalModule PNG surfaces: " + JSON.stringify(Result));
+    }
+    if (Result.inlineThemeVariables.length) {
+        throw new Error("GlobalModule rewrote the CSS-selected auth theme inline after first paint.");
+    }
+
+    await Page.setViewportSize({ width: 1120, height: 900 });
+    await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const AfterResize = await Page.evaluate(() => {
+        const Card = document.querySelector(".AccountCard");
+        return {
+            backdrop: getComputedStyle(document.querySelector("#StoryGlobalGradientBackdrop")).backgroundImage,
+            card: getComputedStyle(Card).backgroundImage,
+            rendered: Card.dataset.storyGradientRendered === "global-module",
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
+        };
+    });
+    if (AfterResize.backdrop !== Result.backdropBackgroundImage
+        || AfterResize.card !== Result.cardBackgroundImage
+        || AfterResize.rendered
+        || AfterResize.rasterizedElements !== 0) {
+        throw new Error("Auth gradient changed after viewport layout settled: " + JSON.stringify({ before: Result, after: AfterResize }));
+    }
+    return { ...Result, afterResize: AfterResize };
 }
 
 (async () => {
