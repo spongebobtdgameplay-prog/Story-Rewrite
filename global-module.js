@@ -342,7 +342,7 @@
             // Keep this parser deliberately narrow rather than approximating
             // an arbitrary ellipse or an off-center CSS radial gradient.
             const RadialShape = Parts[0].trim().toLowerCase();
-            if (!/^circle(?:\s+at\s+center(?:\s+center)?)?$/.test(RadialShape)) return "";
+            if (!/^circle(?:\s+farthest-corner)?(?:\s+at\s+(?:center(?:\s+center)?|50%\s+50%))?$/.test(RadialShape)) return "";
             Parts.shift();
         }
 
