@@ -150,14 +150,14 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         return {
             count: Surfaces.length,
             surfaces: Surfaces.map(Element => ({
-                name: Element.id || String(Element.className || Element.tagName).toString().split(/\\s+/).slice(0, 2).join("."),
+                name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
                 rendered: Element.dataset.storyGradientRendered === "global-module",
                 backgroundImage: getComputedStyle(Element).backgroundImage
             }))
         };
     });
     if (!BeforeDecode.count || BeforeDecode.surfaces.some(Surface =>
-        Surface.rendered || !/(?:linear|radial|conic)-gradient\\s*\\(/i.test(Surface.backgroundImage)
+        Surface.rendered || !/(?:linear|radial|conic)-gradient\s*\(/i.test(Surface.backgroundImage)
     )) {
         throw new Error("Main-page CSS gradients did not remain visible while cached PNGs were still decoding: " + JSON.stringify(BeforeDecode));
     }
