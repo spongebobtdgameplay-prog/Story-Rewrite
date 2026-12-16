@@ -71,7 +71,7 @@
     pointer-events: none;
 }
 
-.AccountTabs:has(> #LoginTab.Active)::before {
+.AccountTabs[data-active-tab="login"]::before {
     transform: translateX(calc(100% + 7px));
 }
 

@@ -369,7 +369,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         const RegisterTransform = getComputedStyle(Menu, "::before").transform;
         Register.classList.remove("Active");
         Login.classList.add("Active");
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        Menu.dataset.activeTab = "login";
+        await new Promise(resolve => setTimeout(resolve, 180));
         const LoginTransform = getComputedStyle(Menu, "::before").transform;
         const LoginState = {
             active: Login.classList.contains("Active"),
@@ -380,7 +381,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         };
         Login.classList.remove("Active");
         Register.classList.add("Active");
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        Menu.dataset.activeTab = "register";
+        await new Promise(resolve => setTimeout(resolve, 180));
         const RegisterState = {
             active: Register.classList.contains("Active"),
             buttonBackgroundImage: getComputedStyle(Register).backgroundImage,

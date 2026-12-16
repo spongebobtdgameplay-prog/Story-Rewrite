@@ -80,6 +80,8 @@ function SetMode(Mode) {
 
     document.getElementById("RegisterTab").classList.toggle("Active", Register);
     document.getElementById("LoginTab").classList.toggle("Active", !Register);
+    const Tabs = document.querySelector(".AccountTabs");
+    if (Tabs) Tabs.dataset.activeTab = Register ? "register" : "login";
     document.getElementById("ConfirmLabel").classList.toggle("Hidden", !Register);
 
     RegistrationStep = "username";
