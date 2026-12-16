@@ -491,11 +491,12 @@
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
 
-        // Home and its outer shell stay entirely native. The auth page keeps
-        // its fixed page backdrop and responsive outer card native, but still
-        // uses the gradient cache for small submenu controls to suppress colour
-        // flicker as their active/hover states change.
-        if (!IsCssGradientCachePage()) {
+        // Keep the home backdrop and surrounding page native. Only the central
+        // .HomeHero board opts into this cache, using a synchronous render so
+        // its visible gradient never switches from live CSS to a later PNG.
+        const IsHomeBoard = document.body?.dataset.storyGradientTheme === "home"
+            && Element.matches(".HomeHero");
+        if (!IsCssGradientCachePage() || (document.body?.dataset.storyGradientTheme === "home" && !IsHomeBoard)) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
                 ExistingState.request++;
@@ -582,10 +583,10 @@
             return;
         }
 
-        // Auth controls only use single-layer linear gradients. Paint those
-        // synchronously and install the bitmap in this same task, so no native
-        // CSS-gradient frame is shown immediately before the cached PNG frame.
-        if (document.body?.classList.contains("AccountPage")) {
+        // Auth controls and the home board use single-layer linear gradients.
+        // Paint them synchronously so no native CSS-gradient frame is shown
+        // immediately before the cached PNG frame.
+        if (document.body?.classList.contains("AccountPage") || IsHomeBoard) {
             const SynchronousImage = RenderSimpleLinearGradientSync(Style, Size.width, Size.height);
             if (SynchronousImage) {
                 State.pendingSignature=Signature;
@@ -649,12 +650,11 @@
     }
     function IsCssGradientCachePage() {
         const Body = document.body;
-        const IsHomePage = Body?.dataset.storyGradientTheme === "home";
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        // Auth uses the cache for small submenu controls, while its fixed page
-        // backdrop is skipped by ID and its resizing .AccountCard is excluded
-        // per-element above. This preserves the auth colour-flicker stopper.
-        return Boolean(Body) && !IsHomePage && !IsShellHost;
+        // Keep the outer shell canvas native. The home page is scanned only so
+        // ApplyCssGradientToElement can opt in its .HomeHero board; the page
+        // backdrop and every other home surface remain on their original CSS.
+        return Boolean(Body) && !IsShellHost;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
