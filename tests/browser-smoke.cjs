@@ -338,7 +338,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
         throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
     }
-    if (!Result.activeTabRenderedByGlobalModule || !/^url\\(/.test(Result.activeTabBackgroundImage)) {
+    if (!Result.activeTabRenderedByGlobalModule || !Result.activeTabBackgroundImage.startsWith("url(")) {
         throw new Error("Auth submenu gradient flicker protection is not active on the selected tab: " + JSON.stringify(Result));
     }
     if (Result.rasterizedElements < 1) {
@@ -346,6 +346,35 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     }
     if (Result.inlineThemeVariables.length) {
         throw new Error("GlobalModule rewrote the CSS-selected auth theme inline after first paint.");
+    }
+
+    // Switch both account tabs exactly as auth.js does. The cached gradient
+    // must be available on the newly active tab by the next paint frame.
+    const TabSwitch = await Page.evaluate(async () => {
+        const Register = document.getElementById("RegisterTab");
+        const Login = document.getElementById("LoginTab");
+        Register.classList.remove("Active");
+        Login.classList.add("Active");
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const LoginState = {
+            active: Login.classList.contains("Active"),
+            rendered: Login.dataset.storyGradientRendered === "global-module",
+            backgroundImage: getComputedStyle(Login).backgroundImage
+        };
+        Login.classList.remove("Active");
+        Register.classList.add("Active");
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const RegisterState = {
+            active: Register.classList.contains("Active"),
+            rendered: Register.dataset.storyGradientRendered === "global-module",
+            backgroundImage: getComputedStyle(Register).backgroundImage
+        };
+        return { login: LoginState, register: RegisterState };
+    });
+    for (const [Name, State] of Object.entries(TabSwitch)) {
+        if (!State.active || !State.rendered || !State.backgroundImage.startsWith("url(")) {
+            throw new Error("Auth submenu cache was not ready for the " + Name + " tab on its first paint: " + JSON.stringify(TabSwitch));
+        }
     }
 
     await Page.setViewportSize({ width: 1120, height: 900 });
