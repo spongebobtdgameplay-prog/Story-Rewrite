@@ -42,6 +42,8 @@
 }
 
 .AccountTabs {
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 7px;
@@ -51,7 +53,31 @@
     background: #160d09;
 }
 
+/* Keep the active-tab gradient on the menu wrapper as one persistent layer.
+   Tab changes move this layer; they do not swap the gradient on a button. */
+.AccountTabs::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    top: 5px;
+    bottom: 5px;
+    left: 5px;
+    width: calc(50% - 8.5px);
+    border-radius: 8px;
+    background: var(--story-gradient-token-074);
+    transform: translateX(0);
+    transition: transform .16s ease;
+    will-change: transform;
+    pointer-events: none;
+}
+
+.AccountTabs:has(> #LoginTab.Active)::before {
+    transform: translateX(calc(100% + 7px));
+}
+
 .AccountTab {
+    position: relative;
+    z-index: 1;
     min-height: 40px;
     cursor: pointer;
     color: #bda98b;
@@ -63,7 +89,7 @@
 
 .AccountTab.Active {
     color: #27160e;
-    background: var(--story-gradient-token-074);
+    background: transparent;
 }
 
 .AccountForm,

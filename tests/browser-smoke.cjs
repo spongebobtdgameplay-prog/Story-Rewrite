@@ -276,7 +276,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         { timeout: 10000 }
     );
     await Page.waitForFunction(
-        () => document.querySelector(".AccountTab.Active")?.dataset.storyGradientRendered === "global-module",
+        () => {
+            const Menu = document.querySelector(".AccountTabs");
+            return Menu && /(?:linear|radial)-gradient\\s*\\(/i.test(getComputedStyle(Menu, "::before").backgroundImage);
+        },
         null,
         { timeout: 10000 }
     );
@@ -289,6 +292,9 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
         const Card = document.querySelector(".AccountCard");
         const CardStyle = Card ? getComputedStyle(Card) : null;
+        const Menu = document.querySelector(".AccountTabs");
+        const MenuStyle = Menu ? getComputedStyle(Menu) : null;
+        const MenuIndicatorStyle = Menu ? getComputedStyle(Menu, "::before") : null;
         const ActiveTab = document.querySelector(".AccountTab.Active");
         const ActiveTabStyle = ActiveTab ? getComputedStyle(ActiveTab) : null;
         const CriticalStyle = document.getElementById("StoryCriticalAccountBackdrop");
@@ -304,6 +310,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             cardBackgroundImage: CardStyle?.backgroundImage || "",
             cardRenderedByGlobalModule: Card?.dataset.storyGradientRendered === "global-module",
             cardSurfaceReady: Card?.dataset.storyGradientSurfaceReady === "true",
+            menuIndicatorBackgroundImage: MenuIndicatorStyle?.backgroundImage || "",
+            menuIndicatorTransform: MenuIndicatorStyle?.transform || "",
+            menuIndicatorWillChange: MenuIndicatorStyle?.willChange || "",
+            menuRenderedByGlobalModule: Menu?.dataset.storyGradientRendered === "global-module",
             activeTabBackgroundImage: ActiveTabStyle?.backgroundImage || "",
             activeTabRenderedByGlobalModule: ActiveTab?.dataset.storyGradientRendered === "global-module",
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
@@ -338,66 +348,87 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
         throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
     }
-    if (!Result.activeTabRenderedByGlobalModule || !Result.activeTabBackgroundImage.startsWith("url(")) {
-        throw new Error("Auth submenu gradient flicker protection is not active on the selected tab: " + JSON.stringify(Result));
-    }
-    if (Result.rasterizedElements < 1) {
-        throw new Error("Auth submenu gradient cache did not render any protected surfaces.");
+    if (!/(?:radial|linear)-gradient\\s*\\(/i.test(Result.menuIndicatorBackgroundImage)
+        || Result.menuRenderedByGlobalModule
+        || Result.activeTabRenderedByGlobalModule
+        || Result.activeTabBackgroundImage.startsWith("url(")
+        || !Result.menuIndicatorWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
+        throw new Error("Auth active-tab gradient is not owned by the persistent menu wrapper: " + JSON.stringify(Result));
     }
     if (Result.inlineThemeVariables.length) {
         throw new Error("GlobalModule rewrote the CSS-selected auth theme inline after first paint.");
     }
 
-    // Switch both account tabs exactly as auth.js does. The cached gradient
-    // must be available on the newly active tab by the next paint frame.
+    // The menu wrapper owns one persistent gradient; clicking tabs only
+    // translates that layer and never replaces the button's background.
     const TabSwitch = await Page.evaluate(async () => {
+        const Menu = document.querySelector(".AccountTabs");
         const Register = document.getElementById("RegisterTab");
         const Login = document.getElementById("LoginTab");
+        const InitialImage = getComputedStyle(Menu, "::before").backgroundImage;
+        const RegisterTransform = getComputedStyle(Menu, "::before").transform;
         Register.classList.remove("Active");
         Login.classList.add("Active");
         await new Promise(resolve => requestAnimationFrame(resolve));
+        const LoginTransform = getComputedStyle(Menu, "::before").transform;
         const LoginState = {
             active: Login.classList.contains("Active"),
-            rendered: Login.dataset.storyGradientRendered === "global-module",
-            backgroundImage: getComputedStyle(Login).backgroundImage
+            buttonBackgroundImage: getComputedStyle(Login).backgroundImage,
+            renderedByGlobalModule: Login.dataset.storyGradientRendered === "global-module",
+            indicatorBackgroundImage: getComputedStyle(Menu, "::before").backgroundImage,
+            indicatorTransform: LoginTransform
         };
         Login.classList.remove("Active");
         Register.classList.add("Active");
         await new Promise(resolve => requestAnimationFrame(resolve));
         const RegisterState = {
             active: Register.classList.contains("Active"),
-            rendered: Register.dataset.storyGradientRendered === "global-module",
-            backgroundImage: getComputedStyle(Register).backgroundImage
+            buttonBackgroundImage: getComputedStyle(Register).backgroundImage,
+            renderedByGlobalModule: Register.dataset.storyGradientRendered === "global-module",
+            indicatorBackgroundImage: getComputedStyle(Menu, "::before").backgroundImage,
+            indicatorTransform: getComputedStyle(Menu, "::before").transform
         };
-        return { login: LoginState, register: RegisterState };
+        return {
+            initialImage: InitialImage,
+            registerTransform: RegisterTransform,
+            loginTransform: LoginTransform,
+            login: LoginState,
+            register: RegisterState
+        };
     });
-    for (const [Name, State] of Object.entries(TabSwitch)) {
-        if (!State.active || !State.rendered || !State.backgroundImage.startsWith("url(")) {
-            throw new Error("Auth submenu cache was not ready for the " + Name + " tab on its first paint: " + JSON.stringify(TabSwitch));
-        }
+    if (TabSwitch.login.indicatorBackgroundImage !== TabSwitch.initialImage
+        || TabSwitch.register.indicatorBackgroundImage !== TabSwitch.initialImage
+        || TabSwitch.login.indicatorTransform === TabSwitch.register.indicatorTransform
+        || TabSwitch.login.buttonBackgroundImage.startsWith("url(")
+        || TabSwitch.register.buttonBackgroundImage.startsWith("url(")
+        || TabSwitch.login.renderedByGlobalModule
+        || TabSwitch.register.renderedByGlobalModule) {
+        throw new Error("Auth menu wrapper did not keep one stable gradient while switching tabs: " + JSON.stringify(TabSwitch));
     }
 
     await Page.setViewportSize({ width: 1120, height: 900 });
     await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const AfterResize = await Page.evaluate(() => {
         const Card = document.querySelector(".AccountCard");
-        const ActiveTab = document.querySelector(".AccountTab.Active");
+        const Menu = document.querySelector(".AccountTabs");
         return {
             backdrop: getComputedStyle(document.querySelector("#StoryGlobalGradientBackdrop")).backgroundImage,
             card: getComputedStyle(Card).backgroundImage,
             cardRendered: Card.dataset.storyGradientRendered === "global-module",
-            activeTab: getComputedStyle(ActiveTab).backgroundImage,
-            activeTabRendered: ActiveTab.dataset.storyGradientRendered === "global-module",
-            rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
+            menuIndicator: getComputedStyle(Menu, "::before").backgroundImage,
+            menuTransform: getComputedStyle(Menu, "::before").transform,
+            menuRendered: Menu.dataset.storyGradientRendered === "global-module",
+            buttonsRendered: [...Menu.querySelectorAll(".AccountTab")].some(Tab => Tab.dataset.storyGradientRendered === "global-module")
         };
     });
     if (AfterResize.backdrop !== Result.backdropBackgroundImage
         || AfterResize.card !== Result.cardBackgroundImage
         || AfterResize.cardRendered
-        || AfterResize.activeTab !== Result.activeTabBackgroundImage
-        || !AfterResize.activeTabRendered
-        || AfterResize.rasterizedElements < 1) {
-        throw new Error("Auth backdrop/card changed or submenu protection was lost after resize: " + JSON.stringify({ before: Result, after: AfterResize }));
+        || AfterResize.menuIndicator !== Result.menuIndicatorBackgroundImage
+        || AfterResize.menuTransform !== Result.menuIndicatorTransform
+        || AfterResize.menuRendered
+        || AfterResize.buttonsRendered) {
+        throw new Error("Auth backdrop/card changed or wrapper-owned menu gradient was lost after resize: " + JSON.stringify({ before: Result, after: AfterResize }));
     }
     return { ...Result, afterResize: AfterResize };
 }
