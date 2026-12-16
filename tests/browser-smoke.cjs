@@ -333,8 +333,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         { timeout: 10000 }
     );
     // DOMContentLoaded runs after the deferred GlobalModule script. Auth's
-    // simple linear-gradient controls must already be cached in that first
-    // observable state, not after a later asynchronous image-decode frame.
+    // linear-gradient controls and outer card must already be cached in that
+    // first observable state, not after a later asynchronous image-decode frame.
     const InitialAuthCache = await Page.evaluate(() => {
         const Card = document.querySelector(".AccountCard");
         const Surfaces = [...document.querySelectorAll(".AccountCard [data-story-gradient]")];
@@ -681,7 +681,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             deviceScaleFactor: 1
         });
         const GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
-        await StabilityPage.screenshot({ path: "browser-artifacts/main-native-gradient-stability.png", fullPage: true });
+        await StabilityPage.screenshot({ path: "browser-artifacts/main-globalmodule-gradient-stability.png", fullPage: true });
 
         const ShellStabilityPage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
