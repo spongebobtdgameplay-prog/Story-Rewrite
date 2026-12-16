@@ -907,13 +907,10 @@ function SendGameChat(Event) {
 }
 
 function MaskChatForDisplayV19(Value) {
-    let Text = String(Value ?? "");
-    const Words = ["fuck", "fucking", "fucker", "shit", "bitch", "asshole", "dick", "cunt", "nigger", "nigga", "faggot", "retard"];
-    for (const Word of Words) {
-        const Pattern = new RegExp("(^|[^a-z0-9])(" + Word.split("").join("\\s*") + ")(?=$|[^a-z0-9])", "gi");
-        Text = Text.replace(Pattern, (FullMatch, Prefix, WordMatch) => Prefix + WordMatch.replace(/[a-z]/gi, "*"));
-    }
-    return Text;
+    const Filter = globalThis.StoryRewriteChatFilter;
+    return Filter && typeof Filter.mask === "function"
+        ? Filter.mask(Value)
+        : String(Value ?? "");
 }
 
 function AppendGameChat(Message, Scroll = true) {
