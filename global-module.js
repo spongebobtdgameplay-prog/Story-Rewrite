@@ -347,9 +347,7 @@
         }
 
         const Stops = Parts.map(Part => {
-            const PositionMatch = Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)% )\s*)$/);
-            const CleanPositionMatch = PositionMatch
-                || Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)%)\s*)$/);
+            const CleanPositionMatch = Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)%)\s*)$/);
             return {
                 color: (CleanPositionMatch ? CleanPositionMatch[1] : Part).trim(),
                 offset: CleanPositionMatch ? Math.max(0, Math.min(1, Number(CleanPositionMatch[2].slice(0, -1)) / 100)) : null
