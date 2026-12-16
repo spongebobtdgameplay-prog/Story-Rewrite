@@ -134,7 +134,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         if (!Hero) throw new Error("Home hero is missing.");
         if (!Backdrop) throw new Error("Home global gradient backdrop is missing.");
 
-        // Class mutations make the GlobalModule observer revisit this surface.
+        // Trigger the observer scan after first paint, matching a real class
+        // update on the home screen.
         Hero.classList.add("SmokeGradientProbe");
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
@@ -174,6 +175,38 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             };
         };
 
+        const Surfaces = [...document.querySelectorAll("[data-story-gradient]")]
+            .filter(Element => Element !== document.documentElement && Element !== Backdrop)
+            .map(Element => {
+                const Style = getComputedStyle(Element);
+                return {
+                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
+                    backgroundImage: Style.backgroundImage,
+                    renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module"
+                };
+            });
+
+        const RequiredGroups = [
+            [".TopBar", "top bar"],
+            [".BrandMark", "brand mark"],
+            [".TopActions .UiButton", "top navigation buttons"],
+            [".HomeHero", "hero board"],
+            [".HomeHeroGlow", "radial hero glow"],
+            [".HomeActions .PrimaryButton", "primary action buttons"],
+            [".HomeActions .SecondaryButton", "secondary action buttons"],
+            [".StatCard", "stat cards"]
+        ].map(([Selector, Label]) => {
+            const Elements = [...document.querySelectorAll(Selector)];
+            return {
+                label: Label,
+                count: Elements.length,
+                rendered: Elements.length > 0 && Elements.every(Element =>
+                    Element.dataset.storyGradientRendered === "global-module"
+                    && getComputedStyle(Element).backgroundImage.startsWith("url(")
+                )
+            };
+        });
+
         return {
             theme: Body.dataset.storyGradientTheme || "",
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
@@ -188,31 +221,55 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             hero: Inspect(".HomeHero"),
             glow: Inspect(".HomeHeroGlow"),
             primaryButton: Inspect(".HomeActions .PrimaryButton"),
-            statCard: Inspect(".StatCard")
+            statCard: Inspect(".StatCard"),
+            surfaces: Surfaces,
+            requiredGroups: RequiredGroups
         };
     });
 
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.rasterizedElements !== 0) {
-        throw new Error("Home gradients were rasterized after first paint: " + Result.rasterizedElements);
+    if (!Result.surfaces.length || Result.rasterizedElements < Result.surfaces.length) {
+        throw new Error("GlobalModule did not rasterize every tagged main-page gradient surface: " + JSON.stringify({
+            cached: Result.rasterizedElements,
+            surfaces: Result.surfaces
+        }));
+    }
+    for (const Surface of Result.surfaces) {
+        if (!Surface.renderedByGlobalModule || !Surface.backgroundImage.startsWith("url(")) {
+            throw new Error("A tagged home-page gradient surface was not synchronously cached: " + JSON.stringify(Surface));
+        }
+    }
+    for (const Group of Result.requiredGroups) {
+        if (!Group.rendered) {
+            throw new Error("GlobalModule missed " + Group.label + ": " + JSON.stringify(Group));
+        }
     }
     if (Result.backdrop.position !== "fixed"
         || Result.backdrop.transform === "none"
         || !Result.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Home gradient backdrop is not held on its dedicated compositor layer.");
     }
+    if (!/(?:linear|radial)-gradient\s*\(/i.test(Result.backdrop.backgroundImage)) {
+        throw new Error("Home shared backdrop should remain its original native CSS gradient.");
+    }
     if (!Result.backdrop.scrollStable) {
         throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
     }
-    for (const Name of ["hero", "glow", "primaryButton", "statCard"]) {
-        const Surface = Result[Name];
-        if (!Surface?.exists || !/(?:linear|radial)-gradient\s*\(/i.test(Surface.backgroundImage)) {
-            throw new Error("Home gradient was not kept as native CSS: " + Name);
-        }
-        if (Surface.renderedByGlobalModule) {
-            throw new Error("Home gradient was replaced by a GlobalModule PNG: " + Name);
+
+    // Exercise hover-state changes on both menus. The replacement gradient must
+    // be rasterized in the event task, not after a visible asynchronous frame.
+    for (const Selector of [".TopActions .UiButton", ".HomeActions .PrimaryButton", ".HomeActions .SecondaryButton"]) {
+        const Target = Page.locator(Selector).first();
+        await Target.hover();
+        const State = await Target.evaluate(Element => ({
+            hovered: Element.matches(":hover"),
+            rendered: Element.dataset.storyGradientRendered === "global-module",
+            backgroundImage: getComputedStyle(Element).backgroundImage
+        }));
+        if (!State.hovered || !State.rendered || !State.backgroundImage.startsWith("url(")) {
+            throw new Error("GlobalModule lost the cached home gradient on hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
     return Result;
@@ -276,11 +333,18 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         { timeout: 10000 }
     );
     // DOMContentLoaded runs after the deferred GlobalModule script. Auth's
-    // simple linear-gradient controls must already be cached in that first
-    // observable state, not after a later asynchronous image-decode frame.
+    // linear-gradient controls and outer card must already be cached in that
+    // first observable state, not after a later asynchronous image-decode frame.
     const InitialAuthCache = await Page.evaluate(() => {
+        const Card = document.querySelector(".AccountCard");
         const Surfaces = [...document.querySelectorAll(".AccountCard [data-story-gradient]")];
         return {
+            card: {
+                rendered: Card?.dataset.storyGradientRendered === "global-module",
+                backgroundImage: Card ? getComputedStyle(Card).backgroundImage : "",
+                width: Card?.clientWidth || 0,
+                height: Card?.clientHeight || 0
+            },
             surfaces: Surfaces.map(Element => ({
                 tag: Element.tagName,
                 id: Element.id || "",
@@ -317,6 +381,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             backdropTransform: BackdropStyle?.transform || "",
             backdropWillChange: BackdropStyle?.willChange || "",
             cardBackgroundImage: CardStyle?.backgroundImage || "",
+            cardHeight: Card?.clientHeight || 0,
             cardRenderedByGlobalModule: Card?.dataset.storyGradientRendered === "global-module",
             cardSurfaceReady: Card?.dataset.storyGradientSurfaceReady === "true",
             menuBackgroundImage: MenuStyle?.backgroundImage || "",
@@ -369,11 +434,11 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         || !Result.backdropWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Auth gradient backdrop is not stable on its compositor layer.");
     }
-    if (!/(?:radial|linear)-gradient\s*\(/i.test(Result.cardBackgroundImage)) {
-        throw new Error("Auth card gradient was not kept as native CSS: " + Result.cardBackgroundImage);
+    if (!Result.cardRenderedByGlobalModule || !Result.cardBackgroundImage.startsWith("url(") || Result.cardSurfaceReady) {
+        throw new Error("Auth outer card gradient was not synchronously cached by GlobalModule: " + JSON.stringify(Result));
     }
-    if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
-        throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
+    if (!InitialAuthCache.card.rendered || !InitialAuthCache.card.backgroundImage.startsWith("url(")) {
+        throw new Error("Auth outer card was not cached before DOMContentLoaded: " + JSON.stringify(InitialAuthCache.card));
     }
     if (InitialAuthCache.tabs.length !== 2 || !InitialAuthCache.tabs.every(Tab => Tab.rendered && Tab.backgroundImage.startsWith("url("))) {
         throw new Error("Auth tab gradients were not cached before DOMContentLoaded: " + JSON.stringify(InitialAuthCache.tabs));
@@ -470,9 +535,9 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     }
 
     // Exercise real hover states and an inserted saved-account control.
-    // The account form can expand, so these checks also exercise resize-driven
-    // recaching without rasterizing the outer .AccountCard.
-    const InteractionTargets = await Page.evaluate(() => {
+    // Expanding the form also resizes the outer .AccountCard, which must remain
+    // GlobalModule-owned while its synchronous snapshot is refreshed.
+    const InteractionTargets = await Page.evaluate(async () => {
         document.getElementById("RegistrationDetails")?.classList.remove("Hidden");
         document.getElementById("ServerSetup")?.classList.remove("Hidden");
 
@@ -483,13 +548,33 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         DynamicButton.textContent = "Smoke Account";
         document.getElementById("SavedAccountsList")?.appendChild(DynamicButton);
 
-        return [...document.querySelectorAll(".AccountCard button")].map(Button => ({
-            id: Button.id,
-            className: typeof Button.className === "string" ? Button.className : "",
-            hasGradient: getComputedStyle(Button).backgroundImage.includes("gradient(")
-                || Button.dataset.storyGradientRendered === "global-module"
-        })).filter(Button => Button.hasGradient || Button.id === "SmokeSavedAccountButton");
+        const Card = document.querySelector(".AccountCard");
+        const CardFrames = [];
+        for (let Index = 0; Index < 4; Index++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            CardFrames.push({
+                rendered: Card?.dataset.storyGradientRendered === "global-module",
+                backgroundImage: Card ? getComputedStyle(Card).backgroundImage : "",
+                width: Card?.clientWidth || 0,
+                height: Card?.clientHeight || 0
+            });
+        }
+        return {
+            targets: [...document.querySelectorAll(".AccountCard button")].map(Button => ({
+                id: Button.id,
+                className: typeof Button.className === "string" ? Button.className : "",
+                hasGradient: getComputedStyle(Button).backgroundImage.includes("gradient(")
+                    || Button.dataset.storyGradientRendered === "global-module"
+            })).filter(Button => Button.hasGradient || Button.id === "SmokeSavedAccountButton"),
+            cardFrames: CardFrames
+        };
     });
+
+    if (!InteractionTargets.cardFrames.length || InteractionTargets.cardFrames.some(Frame =>
+        !Frame.rendered || !Frame.backgroundImage.startsWith("url(") || Frame.width <= 0 || Frame.height <= 0
+    )) {
+        throw new Error("Auth outer card lost its synchronous gradient cache while the submenu expanded: " + JSON.stringify(InteractionTargets.cardFrames));
+    }
 
     await Page.waitForFunction(() => {
         const TargetIds = ["RegisterTab","LoginTab","AccountSubmit","SaveServerButton","SmokeSavedAccountButton"];
@@ -502,7 +587,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     }, null, { timeout: 10000 });
 
     const HoverFrames = [];
-    for (const Target of InteractionTargets) {
+    for (const Target of InteractionTargets.targets) {
         const Selector = Target.id ? "#" + Target.id : null;
         if (!Selector) continue;
         await Page.locator(Selector).hover();
@@ -539,6 +624,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             backdrop: getComputedStyle(document.querySelector("#StoryGlobalGradientBackdrop")).backgroundImage,
             card: getComputedStyle(Card).backgroundImage,
             cardRendered: Card.dataset.storyGradientRendered === "global-module",
+            cardSize: { width: Card.clientWidth, height: Card.clientHeight },
             menuBefore: Before.backgroundImage,
             menuBeforeTransform: Before.transform,
             menuBeforeWillChange: Before.willChange,
@@ -556,8 +642,9 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         };
     });
     if (AfterResize.backdrop !== Result.backdropBackgroundImage
-        || AfterResize.card !== Result.cardBackgroundImage
-        || AfterResize.cardRendered
+        || !AfterResize.cardRendered
+        || !AfterResize.card.startsWith("url(")
+        || AfterResize.cardSize.height <= Result.cardHeight
         || AfterResize.menuBefore !== "none"
         || AfterResize.menuBeforeTransform !== "none"
         || AfterResize.menuBeforeWillChange !== "auto"
@@ -593,8 +680,36 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             viewport: { width: 1440, height: 1000 },
             deviceScaleFactor: 1
         });
-        const GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
-        await StabilityPage.screenshot({ path: "browser-artifacts/main-native-gradient-stability.png", fullPage: true });
+        let GradientStability;
+        try {
+            GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
+            await StabilityPage.screenshot({ path: "browser-artifacts/main-globalmodule-gradient-stability.png", fullPage: true });
+        } catch (Error) {
+            await StabilityPage.screenshot({ path: "browser-artifacts/main-gradient-failure.png", fullPage: true });
+            const Diagnostics = await StabilityPage.evaluate(() => ({
+                theme: document.body?.dataset.storyGradientTheme || "",
+                rasterizedElements: window.GlobalModule?.gradients?.rasterizedElements?.() ?? -1,
+                surfaces: [...document.querySelectorAll("[data-story-gradient]")]
+                    .filter(Element => Element !== document.documentElement && Element.id !== "StoryGlobalGradientBackdrop")
+                    .map(Element => {
+                    const Style = getComputedStyle(Element);
+                    const Rect = Element.getBoundingClientRect();
+                    return {
+                        name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
+                        backgroundImage: Style.backgroundImage,
+                        rendered: Element.dataset.storyGradientRendered === "global-module",
+                        display: Style.display,
+                        width: Math.round(Rect.width),
+                        height: Math.round(Rect.height)
+                    };
+                })
+            }));
+            await fs.writeFile("browser-artifacts/main-gradient-failure.json", JSON.stringify({
+                message: Error?.message || String(Error),
+                diagnostics: Diagnostics
+            }, null, 2));
+            throw new Error((Error?.message || String(Error)) + " | gradient diagnostics: " + JSON.stringify(Diagnostics));
+        }
 
         const ShellStabilityPage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
