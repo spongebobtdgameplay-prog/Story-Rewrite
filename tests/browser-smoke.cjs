@@ -22,8 +22,10 @@ async function StartStaticPreviewServer() {
     const Server = http.createServer(async (Request, Response) => {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
-            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture") {
-                const FixtureFile = Url.pathname === "/__shell-gradient-fixture" ? "index.html" : "main.html";
+            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture") {
+                const FixtureFile = Url.pathname === "/__shell-gradient-fixture"
+                    ? "index.html"
+                    : (Url.pathname === "/__auth-gradient-fixture" ? "auth.html" : "main.html");
                 let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
@@ -264,38 +266,55 @@ async function InspectShellGradientStability(Page, BaseUrl) {
     return Result;
 }
 
-(async () => {
+
+async function InspectAuthGradientStability(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__auth-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => document.body?.classList.contains("AccountPage")
+            && typeof window.GlobalModule?.gradients?.rasterizedElements === "function",
+        null,
+        { timeout: 10000 }
+    );
+
+    const Result = await Page.evaluate(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const Loader = document.getElementById("StoryShellLoading");
-        const Frame = document.getElementById("StoryShellFrame");
-        const LoaderStyle = Loader ? getComputedStyle(Loader) : null;
-        const FrameStyle = Frame ? getComputedStyle(Frame) : null;
+        const RootStyle = getComputedStyle(document.documentElement);
+        const Backdrop = document.querySelector("body > #StoryGlobalGradientBackdrop");
+        const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
+        const CriticalStyle = document.getElementById("StoryCriticalAccountBackdrop");
         return {
-            shellPresent: Boolean(document.getElementById("StoryShellRoot")),
-            rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
-            loaderBackgroundImage: LoaderStyle?.backgroundImage || "",
-            loaderRenderedByGlobalModule: Loader?.dataset.storyGradientRendered === "global-module",
-            frameBackgroundImage: FrameStyle?.backgroundImage || "",
-            frameRenderedByGlobalModule: Frame?.dataset.storyGradientRendered === "global-module"
+            theme: document.documentElement.dataset.storyGradient || "",
+            backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
+            rootBackgroundImage: RootStyle.backgroundImage,
+            rootBackgroundColor: RootStyle.backgroundColor,
+            backdropBackgroundImage: BackdropStyle?.backgroundImage || "",
+            backdropPosition: BackdropStyle?.position || "",
+            backdropTransform: BackdropStyle?.transform || "",
+            backdropWillChange: BackdropStyle?.willChange || "",
+            criticalUsesLateThemeTokens: /var\\(\\s*--story-gradient-auth-backdrop/.test(CriticalStyle?.textContent || "")
         };
     });
 
-    if (!Result.shellPresent) throw new Error("Shell fixture did not load the Story Shell root.");
-    if (Result.rasterizedElements !== 0) {
-        throw new Error("Shell surfaces were rasterized after first paint: " + Result.rasterizedElements);
+    if (Result.theme !== "account") throw new Error("Auth page did not select the account gradient theme.");
+    if (Result.backdropCount !== 1) throw new Error("Auth page must contain exactly one shared gradient backdrop.");
+    if (Result.rootBackgroundImage !== "none") {
+        throw new Error("Auth page is painting a second gradient on the document root: " + Result.rootBackgroundImage);
     }
-    for (const Name of ["loader", "frame"]) {
-        const Background = Name === "loader" ? Result.loaderBackgroundImage : Result.frameBackgroundImage;
-        const Rendered = Name === "loader" ? Result.loaderRenderedByGlobalModule : Result.frameRenderedByGlobalModule;
-        if (!/(?:linear|radial)-gradient\s*\(/i.test(Background)) {
-            throw new Error("Shell native gradient missing: " + Name);
-        }
-        if (Rendered) throw new Error("Shell gradient was replaced by a GlobalModule PNG: " + Name);
+    if (Result.criticalUsesLateThemeTokens) {
+        throw new Error("Auth critical CSS depends on theme variables declared by a later stylesheet.");
+    }
+    if (!/(?:radial|linear)-gradient\\s*\\(/i.test(Result.backdropBackgroundImage)) {
+        throw new Error("Auth page is missing its native shared gradient backdrop.");
+    }
+    if (Result.backdropPosition !== "fixed" || Result.backdropTransform === "none"
+        || !Result.backdropWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
+        throw new Error("Auth gradient backdrop is not stable on its compositor layer.");
     }
     return Result;
 }
 
 (async () => {
+    const Browser(async () => {
     const Browser = await chromium.launch({ headless: true });
     const { server: PreviewServer, url: PreviewUrl } = await StartStaticPreviewServer();
     await fs.mkdir("browser-artifacts", { recursive: true });
@@ -321,6 +340,13 @@ async function InspectShellGradientStability(Page, BaseUrl) {
         });
         const ShellGradientStability = await InspectShellGradientStability(ShellStabilityPage, PreviewUrl);
         await ShellStabilityPage.screenshot({ path: "browser-artifacts/shell-native-gradient-stability.png", fullPage: true });
+
+        const AuthStabilityPage = await Browser.newPage({
+            viewport: { width: 1440, height: 1000 },
+            deviceScaleFactor: 1
+        });
+        const AuthGradientStability = await InspectAuthGradientStability(AuthStabilityPage, PreviewUrl);
+        await AuthStabilityPage.screenshot({ path: "browser-artifacts/auth-single-gradient-backdrop.png", fullPage: true });
 
         const LivePage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
@@ -348,6 +374,7 @@ async function InspectShellGradientStability(Page, BaseUrl) {
             mainFirstPaint: PaintState,
             mainGradientStability: GradientStability,
             shellGradientStability: ShellGradientStability,
+            authGradientStability: AuthGradientStability,
             liveAuthBackdrop: LiveBackground
         };
         await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));
