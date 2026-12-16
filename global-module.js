@@ -271,6 +271,126 @@
     let CssGradientResizeObserver = null;
     let CssGradientScanQueued = false;
 
+    // Small auth controls use simple linear gradients. Rasterize those directly
+    // to canvas synchronously so the first visible frame is already the cached
+    // surface; the SVG/Image route below remains the fallback for complex CSS.
+    function SplitCssGradientArguments(Value) {
+        const Parts = [];
+        let Depth = 0;
+        let Start = 0;
+        for (let Index = 0; Index < Value.length; Index++) {
+            const Character = Value[Index];
+            if (Character === "(") Depth++;
+            else if (Character === ")") Depth = Math.max(0, Depth - 1);
+            else if (Character === "," && Depth === 0) {
+                Parts.push(Value.slice(Start, Index).trim());
+                Start = Index + 1;
+            }
+        }
+        Parts.push(Value.slice(Start).trim());
+        return Parts.filter(Boolean);
+    }
+
+    function ParseCssGradientAngle(Value) {
+        const Text = String(Value || "").trim().toLowerCase();
+        if (!Text) return 180;
+        const Direction = {
+            "to top": 0,
+            "to right": 90,
+            "to bottom": 180,
+            "to left": 270,
+            "to top right": 45,
+            "to right top": 45,
+            "to bottom right": 135,
+            "to right bottom": 135,
+            "to bottom left": 225,
+            "to left bottom": 225,
+            "to top left": 315,
+            "to left top": 315
+        };
+        if (Object.prototype.hasOwnProperty.call(Direction, Text)) return Direction[Text];
+        const Match = Text.match(/^(-?(?:\\d+\\.?\\d*|\\.\\d+))(deg|rad|grad|turn)$/);
+        if (!Match) return null;
+        const NumberValue = Number(Match[1]);
+        switch (Match[2]) {
+            case "deg": return NumberValue;
+            case "rad": return NumberValue * 180 / Math.PI;
+            case "grad": return NumberValue * 0.9;
+            case "turn": return NumberValue * 360;
+            default: return null;
+        }
+    }
+
+    function RenderSimpleLinearGradientSync(Style, Width, Height) {
+        const ImageValue = String(Style?.backgroundImage || "").trim();
+        const Match = ImageValue.match(/^linear-gradient\\((.*)\\)$/i);
+        if (!Match || /repeating-|url\\s*\\(/i.test(ImageValue)) return "";
+
+        const Parts = SplitCssGradientArguments(Match[1]);
+        if (Parts.length < 2) return "";
+
+        let Angle = 180;
+        if (/^(?:to\\s+|[-+\\d.]+(?:deg|rad|grad|turn)$)/i.test(Parts[0])) {
+            Angle = ParseCssGradientAngle(Parts.shift());
+            if (Angle === null) return "";
+        }
+
+        const Stops = Parts.map(Part => {
+            const PositionMatch = Part.match(/^(.*?)(?:\\s+(-?(?:\\d+\\.?\\d*|\\.\\d+)%)\\s*)$/);
+            return {
+                color: (PositionMatch ? PositionMatch[1] : Part).trim(),
+                offset: PositionMatch ? Math.max(0, Math.min(1, Number(PositionMatch[2].slice(0, -1)) / 100)) : null
+            };
+        });
+        if (Stops.length < 2 || Stops.some(Stop => !Stop.color)) return "";
+
+        if (Stops[0].offset === null) Stops[0].offset = 0;
+        if (Stops[Stops.length - 1].offset === null) Stops[Stops.length - 1].offset = 1;
+        for (let Index = 0; Index < Stops.length; Index++) {
+            if (Stops[Index].offset !== null) continue;
+            let Next = Index + 1;
+            while (Next < Stops.length && Stops[Next].offset === null) Next++;
+            let Previous = Index - 1;
+            while (Previous >= 0 && Stops[Previous].offset === null) Previous--;
+            if (Previous < 0 || Next >= Stops.length) return "";
+            const Start = Stops[Previous].offset;
+            const End = Stops[Next].offset;
+            Stops[Index].offset = Start + (End - Start) * ((Index - Previous) / (Next - Previous));
+        }
+
+        try {
+            const Canvas = document.createElement("canvas");
+            Canvas.width = Math.max(1, Math.round(Width));
+            Canvas.height = Math.max(1, Math.round(Height));
+            const Context = Canvas.getContext("2d", { alpha: true });
+            if (!Context) return "";
+
+            if (Style.backgroundColor && Style.backgroundColor !== "rgba(0, 0, 0, 0)") {
+                Context.fillStyle = Style.backgroundColor;
+                Context.fillRect(0, 0, Canvas.width, Canvas.height);
+            }
+
+            const Radians = Angle * Math.PI / 180;
+            const DirectionX = Math.sin(Radians);
+            const DirectionY = -Math.cos(Radians);
+            const HalfLength = (Math.abs(Canvas.width * DirectionX) + Math.abs(Canvas.height * DirectionY)) / 2;
+            const CenterX = Canvas.width / 2;
+            const CenterY = Canvas.height / 2;
+            const Gradient = Context.createLinearGradient(
+                CenterX - DirectionX * HalfLength,
+                CenterY - DirectionY * HalfLength,
+                CenterX + DirectionX * HalfLength,
+                CenterY + DirectionY * HalfLength
+            );
+            Stops.forEach(Stop => Gradient.addColorStop(Stop.offset, Stop.color));
+            Context.fillStyle = Gradient;
+            Context.fillRect(0, 0, Canvas.width, Canvas.height);
+            return Canvas.toDataURL("image/png");
+        } catch {
+            return "";
+        }
+    }
+
     function IsCssGradientImage(Value) {
         return /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
     }
@@ -461,6 +581,19 @@
             ApplyCssGradientImage(Element,State,PreviousCache.image,Signature,Key,Request);
             return;
         }
+
+        // Auth controls only use single-layer linear gradients. Paint those
+        // synchronously and install the bitmap in this same task, so no native
+        // CSS-gradient frame is shown immediately before the cached PNG frame.
+        if (document.body?.classList.contains("AccountPage")) {
+            const SynchronousImage = RenderSimpleLinearGradientSync(Style, Size.width, Size.height);
+            if (SynchronousImage) {
+                State.pendingSignature=Signature;
+                ApplyCssGradientImage(Element,State,SynchronousImage,Signature,Key,Request);
+                return;
+            }
+        }
+
         State.pendingSignature=Signature;
         // Keep the previous image on screen until the replacement is ready. This
         // prevents a visible gradient -> blank/live CSS -> PNG flash on UI changes.
