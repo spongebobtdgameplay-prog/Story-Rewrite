@@ -321,25 +321,38 @@
         }
     }
 
-    function RenderSimpleLinearGradientSync(Style, Width, Height) {
+    function RenderSimpleCssGradientSync(Style, Width, Height) {
         const ImageValue = String(Style?.backgroundImage || "").trim();
-        const Match = ImageValue.match(/^linear-gradient\((.*)\)$/i);
-        if (!Match || /repeating-|url\s*\(/i.test(ImageValue)) return "";
+        const LinearMatch = ImageValue.match(/^linear-gradient\((.*)\)$/i);
+        const RadialMatch = ImageValue.match(/^radial-gradient\((.*)\)$/i);
+        if ((!LinearMatch && !RadialMatch) || /repeating-|url\s*\(/i.test(ImageValue)) return "";
 
-        const Parts = SplitCssGradientArguments(Match[1]);
+        const Parts = SplitCssGradientArguments((LinearMatch || RadialMatch)[1]);
         if (Parts.length < 2) return "";
 
         let Angle = 180;
-        if (/^(?:to\s+|[-+\d.]+(?:deg|rad|grad|turn)$)/i.test(Parts[0])) {
-            Angle = ParseCssGradientAngle(Parts.shift());
-            if (Angle === null) return "";
+        const IsLinear = Boolean(LinearMatch);
+        if (IsLinear) {
+            if (/^(?:to\s+|[-+\d.]+(?:deg|rad|grad|turn)$)/i.test(Parts[0])) {
+                Angle = ParseCssGradientAngle(Parts.shift());
+                if (Angle === null) return "";
+            }
+        } else {
+            // The Home hero glow uses a centered, farthest-corner circle.
+            // Keep this parser deliberately narrow rather than approximating
+            // an arbitrary ellipse or an off-center CSS radial gradient.
+            const RadialShape = Parts[0].trim().toLowerCase();
+            if (!/^circle(?:\s+at\s+center(?:\s+center)?)?$/.test(RadialShape)) return "";
+            Parts.shift();
         }
 
         const Stops = Parts.map(Part => {
-            const PositionMatch = Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)%)\s*)$/);
+            const PositionMatch = Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)% )\s*)$/);
+            const CleanPositionMatch = PositionMatch
+                || Part.match(/^(.*?)(?:\s+(-?(?:\d+\.?\d*|\.\d+)%)\s*)$/);
             return {
-                color: (PositionMatch ? PositionMatch[1] : Part).trim(),
-                offset: PositionMatch ? Math.max(0, Math.min(1, Number(PositionMatch[2].slice(0, -1)) / 100)) : null
+                color: (CleanPositionMatch ? CleanPositionMatch[1] : Part).trim(),
+                offset: CleanPositionMatch ? Math.max(0, Math.min(1, Number(CleanPositionMatch[2].slice(0, -1)) / 100)) : null
             };
         });
         if (Stops.length < 2 || Stops.some(Stop => !Stop.color)) return "";
@@ -370,18 +383,29 @@
                 Context.fillRect(0, 0, Canvas.width, Canvas.height);
             }
 
-            const Radians = Angle * Math.PI / 180;
-            const DirectionX = Math.sin(Radians);
-            const DirectionY = -Math.cos(Radians);
-            const HalfLength = (Math.abs(Canvas.width * DirectionX) + Math.abs(Canvas.height * DirectionY)) / 2;
             const CenterX = Canvas.width / 2;
             const CenterY = Canvas.height / 2;
-            const Gradient = Context.createLinearGradient(
-                CenterX - DirectionX * HalfLength,
-                CenterY - DirectionY * HalfLength,
-                CenterX + DirectionX * HalfLength,
-                CenterY + DirectionY * HalfLength
-            );
+            let Gradient;
+            if (IsLinear) {
+                const Radians = Angle * Math.PI / 180;
+                const DirectionX = Math.sin(Radians);
+                const DirectionY = -Math.cos(Radians);
+                const HalfLength = (Math.abs(Canvas.width * DirectionX) + Math.abs(Canvas.height * DirectionY)) / 2;
+                Gradient = Context.createLinearGradient(
+                    CenterX - DirectionX * HalfLength,
+                    CenterY - DirectionY * HalfLength,
+                    CenterX + DirectionX * HalfLength,
+                    CenterY + DirectionY * HalfLength
+                );
+            } else {
+                const Radius = Math.max(
+                    Math.hypot(CenterX, CenterY),
+                    Math.hypot(Canvas.width - CenterX, CenterY),
+                    Math.hypot(CenterX, Canvas.height - CenterY),
+                    Math.hypot(Canvas.width - CenterX, Canvas.height - CenterY)
+                );
+                Gradient = Context.createRadialGradient(CenterX, CenterY, 0, CenterX, CenterY, Math.max(1, Radius));
+            }
             Stops.forEach(Stop => Gradient.addColorStop(Stop.offset, Stop.color));
             Context.fillStyle = Gradient;
             Context.fillRect(0, 0, Canvas.width, Canvas.height);
@@ -390,7 +414,6 @@
             return "";
         }
     }
-
     function IsCssGradientImage(Value) {
         return /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
     }
@@ -491,12 +514,11 @@
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
 
-        // Keep the home backdrop and surrounding page native. Only the central
-        // .HomeHero board opts into this cache, using a synchronous render so
-        // its visible gradient never switches from live CSS to a later PNG.
-        const IsHomeBoard = document.body?.dataset.storyGradientTheme === "home"
-            && Element.matches(".HomeHero");
-        if (!IsCssGradientCachePage() || (document.body?.dataset.storyGradientTheme === "home" && !IsHomeBoard)) {
+        // Keep the shared page backdrop native, but let every other main-page
+        // surface with a supported gradient use GlobalModule's synchronous cache.
+        const IsHomePage = document.body?.dataset.storyGradientTheme === "home";
+        const IsHomePageSurface = IsHomePage && Element.id !== "StoryGlobalGradientBackdrop";
+        if (!IsCssGradientCachePage() || (IsHomePage && !IsHomePageSurface)) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
                 ExistingState.request++;
@@ -583,14 +605,25 @@
             return;
         }
 
-        // Auth controls and the home board use single-layer linear gradients.
-        // Paint them synchronously so no native CSS-gradient frame is shown
-        // immediately before the cached PNG frame.
-        if (document.body?.classList.contains("AccountPage") || IsHomeBoard) {
-            const SynchronousImage = RenderSimpleLinearGradientSync(Style, Size.width, Size.height);
+        // Auth submenu controls and every current main-page gradient surface
+        // are synchronously rasterized before the next paint. The home page has
+        // only simple linear gradients plus the centered radial hero glow; leave
+        // any future unsupported home gradient native rather than swapping it
+        // asynchronously after its first visible frame.
+        const IsAccountPage = document.body?.classList.contains("AccountPage");
+        if (IsAccountPage || IsHomePageSurface) {
+            const SynchronousImage = RenderSimpleCssGradientSync(Style, Size.width, Size.height);
             if (SynchronousImage) {
                 State.pendingSignature=Signature;
                 ApplyCssGradientImage(Element,State,SynchronousImage,Signature,Key,Request);
+                return;
+            }
+            if (IsHomePageSurface) {
+                State.signature="";
+                State.cacheKey="";
+                State.image="";
+                State.pendingSignature="";
+                delete Element.dataset.storyGradientRendered;
                 return;
             }
         }
@@ -651,9 +684,8 @@
     function IsCssGradientCachePage() {
         const Body = document.body;
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        // Keep the outer shell canvas native. The home page is scanned only so
-        // ApplyCssGradientToElement can opt in its .HomeHero board; the page
-        // backdrop and every other home surface remain on their original CSS.
+        // Scan the home page so each real gradient surface is passed through the
+        // per-element home opt-in above. Keep the separate shell host untouched.
         return Boolean(Body) && !IsShellHost;
     }
     let CssGradientScanForceQueued = false;
