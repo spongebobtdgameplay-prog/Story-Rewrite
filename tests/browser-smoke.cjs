@@ -320,7 +320,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
                 active: Tab.classList.contains("Active"),
                 backgroundImage: getComputedStyle(Tab).backgroundImage,
                 rendered: Tab.dataset.storyGradientRendered === "global-module",
-                boxShadow: getComputedStyle(Tab).boxShadow,
+                coverDisplay: getComputedStyle(Tab, "::before").display,
+                coverBackgroundColor: getComputedStyle(Tab, "::before").backgroundColor,
+                coverTransform: getComputedStyle(Tab, "::before").transform,
+                coverWillChange: getComputedStyle(Tab, "::before").willChange,
                 transform: getComputedStyle(Tab).transform,
                 willChange: getComputedStyle(Tab).willChange
             })),
@@ -363,8 +366,13 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         throw new Error("Auth tabs did not share the same pre-rendered gradient image: " + JSON.stringify(Result.tabs));
     }
     if (Result.tabs.filter(Tab => Tab.active).length !== 1
-        || Result.tabs.some(Tab => Tab.active ? Tab.boxShadow !== "none" : !Tab.boxShadow.includes("inset"))) {
-        throw new Error("Auth tab inactive-cover styling is not stable: " + JSON.stringify(Result.tabs));
+        || Result.tabs.some(Tab => Tab.active
+            ? Tab.coverDisplay !== "none"
+            : (Tab.coverDisplay !== "block"
+                || Tab.coverBackgroundColor !== "rgb(22, 13, 9)"
+                || Tab.coverTransform !== "none"
+                || Tab.coverWillChange !== "auto"))) {
+        throw new Error("Auth static inactive-tab cover is not stable: " + JSON.stringify(Result.tabs));
     }
     if (Result.menuRenderedByGlobalModule
         || Result.menuBeforeBackgroundImage !== "none"
@@ -387,7 +395,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             active: Tab.classList.contains("Active"),
             backgroundImage: getComputedStyle(Tab).backgroundImage,
             rendered: Tab.dataset.storyGradientRendered === "global-module",
-            boxShadow: getComputedStyle(Tab).boxShadow
+            coverDisplay: getComputedStyle(Tab, "::before").display,
+            coverBackgroundColor: getComputedStyle(Tab, "::before").backgroundColor,
+            coverTransform: getComputedStyle(Tab, "::before").transform,
+            coverWillChange: getComputedStyle(Tab, "::before").willChange
         }));
         const Initial = ReadState();
         const CaptureFrames = async () => {
@@ -419,9 +430,13 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             }
             const Active = Frame.filter(Tab => Tab.active);
             const Inactive = Frame.filter(Tab => !Tab.active);
-            if (Active.length !== 1 || Active[0].boxShadow !== "none"
-                || Inactive.length !== 1 || !Inactive[0].boxShadow.includes("inset")) {
-                throw new Error("Auth tab cover did not switch cleanly on " + Direction + " frame " + FrameIndex + ": " + JSON.stringify(Frame));
+            if (Active.length !== 1 || Active[0].coverDisplay !== "none"
+                || Inactive.length !== 1
+                || Inactive[0].coverDisplay !== "block"
+                || Inactive[0].coverBackgroundColor !== "rgb(22, 13, 9)"
+                || Inactive[0].coverTransform !== "none"
+                || Inactive[0].coverWillChange !== "auto") {
+                throw new Error("Auth static tab cover did not switch cleanly on " + Direction + " frame " + FrameIndex + ": " + JSON.stringify(Frame));
             }
         }
     }
@@ -444,7 +459,12 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             tabs: Tabs.map(Tab => ({
                 id: Tab.id,
                 backgroundImage: getComputedStyle(Tab).backgroundImage,
-                rendered: Tab.dataset.storyGradientRendered === "global-module"
+                rendered: Tab.dataset.storyGradientRendered === "global-module",
+                active: Tab.classList.contains("Active"),
+                coverDisplay: getComputedStyle(Tab, "::before").display,
+                coverBackgroundColor: getComputedStyle(Tab, "::before").backgroundColor,
+                coverTransform: getComputedStyle(Tab, "::before").transform,
+                coverWillChange: getComputedStyle(Tab, "::before").willChange
             }))
         };
     });
@@ -457,7 +477,14 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         || AfterResize.menuRendered
         || AfterResize.tabs.length !== 2
         || AfterResize.tabs.some(Tab => !Tab.rendered || !Tab.backgroundImage.startsWith("url("))
-        || AfterResize.tabs[0].backgroundImage !== AfterResize.tabs[1].backgroundImage) {
+        || AfterResize.tabs[0].backgroundImage !== AfterResize.tabs[1].backgroundImage
+        || AfterResize.tabs.filter(Tab => Tab.active).length !== 1
+        || AfterResize.tabs.some(Tab => Tab.active
+            ? Tab.coverDisplay !== "none"
+            : (Tab.coverDisplay !== "block"
+                || Tab.coverBackgroundColor !== "rgb(22, 13, 9)"
+                || Tab.coverTransform !== "none"
+                || Tab.coverWillChange !== "auto"))) {
         throw new Error("Auth backdrop/card changed or dual-tab gradient caching was lost after resize: " + JSON.stringify({ before: Result, after: AfterResize }));
     }
     return { ...Result, tabSwitch: TabSwitch, afterResize: AfterResize };
