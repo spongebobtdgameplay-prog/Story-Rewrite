@@ -275,17 +275,26 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         null,
         { timeout: 10000 }
     );
-    await Page.waitForFunction(
-        () => {
-            const Tabs = [...document.querySelectorAll(".AccountTabs .AccountTab")];
-            return Tabs.length === 2 && Tabs.every(Tab =>
-                Tab.dataset.storyGradientRendered === "global-module"
-                && getComputedStyle(Tab).backgroundImage.startsWith("url(")
-            );
-        },
-        null,
-        { timeout: 10000 }
-    );
+    // DOMContentLoaded runs after the deferred GlobalModule script. Auth's
+    // simple linear-gradient controls must already be cached in that first
+    // observable state, not after a later asynchronous image-decode frame.
+    const InitialAuthCache = await Page.evaluate(() => {
+        const Surfaces = [...document.querySelectorAll(".AccountCard [data-story-gradient]")];
+        return {
+            surfaces: Surfaces.map(Element => ({
+                tag: Element.tagName,
+                id: Element.id || "",
+                className: typeof Element.className === "string" ? Element.className : "",
+                rendered: Element.dataset.storyGradientRendered === "global-module",
+                backgroundImage: getComputedStyle(Element).backgroundImage
+            })),
+            tabs: [...document.querySelectorAll(".AccountTabs .AccountTab")].map(Tab => ({
+                id: Tab.id,
+                rendered: Tab.dataset.storyGradientRendered === "global-module",
+                backgroundImage: getComputedStyle(Tab).backgroundImage
+            }))
+        };
+    });
 
     const Result = await Page.evaluate(() => {
         const Root = document.documentElement;
@@ -327,6 +336,13 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
                 transform: getComputedStyle(Tab).transform,
                 willChange: getComputedStyle(Tab).willChange
             })),
+            accountGradientSurfaces: [...document.querySelectorAll(".AccountCard [data-story-gradient]")].map(Element => ({
+                tag: Element.tagName,
+                id: Element.id || "",
+                className: typeof Element.className === "string" ? Element.className : "",
+                backgroundImage: getComputedStyle(Element).backgroundImage,
+                rendered: Element.dataset.storyGradientRendered === "global-module"
+            })),
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
             inlineThemeVariables: [
                 "--story-gradient-base",
@@ -359,8 +375,20 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     if (Result.cardRenderedByGlobalModule || Result.cardSurfaceReady) {
         throw new Error("Auth outer card was converted into a GlobalModule PNG surface: " + JSON.stringify(Result));
     }
+    if (InitialAuthCache.tabs.length !== 2 || !InitialAuthCache.tabs.every(Tab => Tab.rendered && Tab.backgroundImage.startsWith("url("))) {
+        throw new Error("Auth tab gradients were not cached before DOMContentLoaded: " + JSON.stringify(InitialAuthCache.tabs));
+    }
+    if (!InitialAuthCache.surfaces.length || InitialAuthCache.surfaces.some(Surface =>
+        !Surface.rendered || !Surface.backgroundImage.startsWith("url(")
+    )) {
+        throw new Error("An inner auth gradient surface missed GlobalModule's synchronous first scan: " + JSON.stringify(InitialAuthCache.surfaces));
+    }
+    if (Result.accountGradientSurfaces.length !== InitialAuthCache.surfaces.length
+        || Result.accountGradientSurfaces.some(Surface => !Surface.rendered || !Surface.backgroundImage.startsWith("url("))) {
+        throw new Error("Not every nested auth gradient remained owned by GlobalModule: " + JSON.stringify(Result.accountGradientSurfaces));
+    }
     if (Result.tabs.length !== 2 || !Result.tabs.every(Tab => Tab.rendered && Tab.backgroundImage.startsWith("url("))) {
-        throw new Error("GlobalModule did not pre-cache both auth tab gradients before interaction: " + JSON.stringify(Result.tabs));
+        throw new Error("GlobalModule did not keep both auth tab gradients cached before interaction: " + JSON.stringify(Result.tabs));
     }
     if (Result.tabs[0].backgroundImage !== Result.tabs[1].backgroundImage) {
         throw new Error("Auth tabs did not share the same pre-rendered gradient image: " + JSON.stringify(Result.tabs));
