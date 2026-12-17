@@ -368,6 +368,22 @@ async function InspectShellGradientStability(Page, BaseUrl) {
 
 
 async function InspectAuthGradientStability(Page, BaseUrl) {
+    // Hold the PNG cache handoff exactly as the main-page test does. Auth must
+    // keep native CSS visible until the matching browser-rendered image decodes.
+    await Page.addInitScript(() => {
+        const NativeDecode = HTMLImageElement.prototype.decode;
+        let ReleaseDecode;
+        const DecodeGate = new Promise(resolve => { ReleaseDecode = resolve; });
+        window.__releaseStoryAuthGradientDecode = ReleaseDecode;
+        HTMLImageElement.prototype.decode = function () {
+            const Source = String(this.currentSrc || this.src || "");
+            if (Source.startsWith("data:image/png;base64,")) {
+                return DecodeGate.then(() => NativeDecode.call(this));
+            }
+            return NativeDecode.call(this);
+        };
+    });
+
     await Page.goto(BaseUrl + "/__auth-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
         () => document.body?.classList.contains("AccountPage")
@@ -396,7 +412,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
                 backgroundImage: getComputedStyle(Backdrop).backgroundImage,
                 position: getComputedStyle(Backdrop).position,
                 transform: getComputedStyle(Backdrop).transform,
-                willChange: getComputedStyle(Backdrop).willChange
+                willChange: getComputedStyle(Backdrop).willChange,
+                rendered: Backdrop.dataset.storyGradientRendered === "global-module"
             } : null,
             card: Card ? {
                 ...Inspect(Card),
@@ -406,7 +423,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             tabs: Tabs.map(Tab => ({
                 ...Inspect(Tab),
                 active: Tab.classList.contains("Active"),
-                coverDisplay: getComputedStyle(Tab, "::before").display
+                coverDisplay: getComputedStyle(Tab, "::before").display,
+                coverBackgroundColor: getComputedStyle(Tab, "::before").backgroundColor,
+                coverTransform: getComputedStyle(Tab, "::before").transform,
+                coverWillChange: getComputedStyle(Tab, "::before").willChange
             })),
             surfaces: Surfaces.map(Inspect),
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
@@ -415,40 +435,67 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
                 "--story-global-gradient-image",
                 "--story-global-gradient-size",
                 "--story-global-gradient-position"
-            ].filter(Property => Root.style.getPropertyValue(Property)),
-            allTaggedSurfacesAreNative: [Card, ...Tabs, ...Surfaces].filter(Boolean).every(Element =>
-                !Element.dataset.storyGradientRendered
-                && IsGradient(getComputedStyle(Element).backgroundImage)
-            )
+            ].filter(Property => Root.style.getPropertyValue(Property))
         };
     });
 
-    const Initial = await ReadState();
+    const BeforeDecode = await ReadState();
     const IsGradient = Value => /(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
-    if (Initial.theme !== "account") throw new Error("Auth page did not select its account gradient theme.");
-    if (Initial.backdropCount !== 1 || !Initial.backdrop
-        || !IsGradient(Initial.backdrop.backgroundImage)
-        || Initial.backdrop.position !== "fixed"
-        || Initial.backdrop.transform === "none"
-        || !Initial.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")) {
-        throw new Error("Auth page shared gradient backdrop is missing or unstable: " + JSON.stringify(Initial.backdrop));
+    if (BeforeDecode.theme !== "account") throw new Error("Auth page did not select its account gradient theme.");
+    if (BeforeDecode.backdropCount !== 1 || !BeforeDecode.backdrop
+        || !IsGradient(BeforeDecode.backdrop.backgroundImage)
+        || BeforeDecode.backdrop.position !== "fixed"
+        || BeforeDecode.backdrop.transform === "none"
+        || !BeforeDecode.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")
+        || BeforeDecode.backdrop.rendered) {
+        throw new Error("Auth shared backdrop is missing, unstable, or incorrectly rasterized: " + JSON.stringify(BeforeDecode.backdrop));
     }
-    if (Initial.rootBackgroundImage !== "none" || Initial.inlineThemeVariables.length) {
+    if (BeforeDecode.rootBackgroundImage !== "none" || BeforeDecode.inlineThemeVariables.length) {
         throw new Error("Auth page is painting a second root gradient or rewriting its CSS theme inline.");
     }
-    if (!Initial.card || !IsGradient(Initial.card.backgroundImage)
-        || Initial.card.renderedByGlobalModule || Initial.card.width <= 0 || Initial.card.height <= 0) {
-        throw new Error("Auth card did not retain its native CSS gradient at first paint: " + JSON.stringify(Initial.card));
+    if (!BeforeDecode.card || !IsGradient(BeforeDecode.card.backgroundImage)
+        || BeforeDecode.card.renderedByGlobalModule || BeforeDecode.card.width <= 0 || BeforeDecode.card.height <= 0) {
+        throw new Error("Auth card did not retain its native gradient while the image was decoding: " + JSON.stringify(BeforeDecode.card));
     }
-    if (Initial.tabs.length !== 2 || Initial.tabs.some(Tab =>
+    if (BeforeDecode.tabs.length !== 2 || BeforeDecode.tabs.some(Tab =>
         !IsGradient(Tab.backgroundImage) || Tab.renderedByGlobalModule
     )) {
-        throw new Error("Auth tabs did not retain native CSS gradients at first paint: " + JSON.stringify(Initial.tabs));
+        throw new Error("Auth tabs changed before their cached images decoded: " + JSON.stringify(BeforeDecode.tabs));
     }
-    if (!Initial.surfaces.length || Initial.surfaces.some(Surface =>
+    if (!BeforeDecode.surfaces.length || BeforeDecode.surfaces.some(Surface =>
         !IsGradient(Surface.backgroundImage) || Surface.renderedByGlobalModule
-    ) || !Initial.allTaggedSurfacesAreNative) {
-        throw new Error("An auth control was replaced by a canvas snapshot instead of staying native CSS: " + JSON.stringify(Initial.surfaces));
+    )) {
+        throw new Error("An auth control lost its native gradient during the image handoff: " + JSON.stringify(BeforeDecode.surfaces));
+    }
+
+    await Page.evaluate(() => window.__releaseStoryAuthGradientDecode?.());
+    await Page.waitForFunction(() => {
+        const Card = document.querySelector(".AccountCard");
+        const Surfaces = [...document.querySelectorAll(".AccountCard [data-story-gradient]")];
+        const Targets = [Card, ...Surfaces].filter(Boolean);
+        return Targets.length > 0 && Targets.every(Element =>
+            Element.dataset.storyGradientRendered === "global-module"
+            && getComputedStyle(Element).backgroundImage.startsWith("url(")
+        );
+    }, null, { timeout: 15000 });
+
+    const Initial = await ReadState();
+    if (!Initial.card || !Initial.card.renderedByGlobalModule
+        || !Initial.card.backgroundImage.startsWith("url(")) {
+        throw new Error("Auth card did not switch to its decoded gradient cache: " + JSON.stringify(Initial.card));
+    }
+    if (Initial.tabs.length !== 2 || Initial.tabs.some(Tab =>
+        !Tab.renderedByGlobalModule || !Tab.backgroundImage.startsWith("url(")
+    )) {
+        throw new Error("Auth tabs did not switch to decoded gradient caches: " + JSON.stringify(Initial.tabs));
+    }
+    if (Initial.surfaces.some(Surface =>
+        !Surface.renderedByGlobalModule || !Surface.backgroundImage.startsWith("url(")
+    )) {
+        throw new Error("A nested auth gradient did not stay in GlobalModule's cache: " + JSON.stringify(Initial.surfaces));
+    }
+    if (Initial.tabs[0].backgroundImage !== Initial.tabs[1].backgroundImage) {
+        throw new Error("Auth tabs do not share their pre-rendered gradient image: " + JSON.stringify(Initial.tabs));
     }
 
     const TabSwitch = await Page.evaluate(async () => {
@@ -462,7 +509,11 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
                     id: Tab.id,
                     active: Tab.classList.contains("Active"),
                     rendered: Tab.dataset.storyGradientRendered === "global-module",
-                    backgroundImage: getComputedStyle(Tab).backgroundImage
+                    backgroundImage: getComputedStyle(Tab).backgroundImage,
+                    coverDisplay: getComputedStyle(Tab, "::before").display,
+                    coverBackgroundColor: getComputedStyle(Tab, "::before").backgroundColor,
+                    coverTransform: getComputedStyle(Tab, "::before").transform,
+                    coverWillChange: getComputedStyle(Tab, "::before").willChange
                 })));
             }
             return Frames;
@@ -475,22 +526,30 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         const RegisterFrames = await Capture();
         return { loginFrames: LoginFrames, registerFrames: RegisterFrames };
     });
+    const InitialTabImages = Object.fromEntries(Initial.tabs.map(Tab => [Tab.name, Tab.backgroundImage]));
     for (const [Direction, Frames] of [["login", TabSwitch.loginFrames], ["register", TabSwitch.registerFrames]]) {
         for (const [FrameIndex, Frame] of Frames.entries()) {
             if (Frame.length !== 2 || Frame.some(Tab =>
-                Tab.rendered || !IsGradient(Tab.backgroundImage)
+                !Tab.rendered || !Tab.backgroundImage.startsWith("url(")
+                || Tab.backgroundImage !== InitialTabImages[Tab.id === "RegisterTab" ? "RegisterTab" : "LoginTab"]
             ) || Frame.filter(Tab => Tab.active).length !== 1) {
-                throw new Error("Auth native gradients changed or were rasterized during " + Direction
+                throw new Error("Auth gradient cache changed during " + Direction
                     + " tab switch frame " + FrameIndex + ": " + JSON.stringify(Frame));
+            }
+            const Active = Frame.find(Tab => Tab.active);
+            const Inactive = Frame.find(Tab => !Tab.active);
+            if (Active.coverDisplay !== "none" || Inactive.coverDisplay !== "block"
+                || Inactive.coverBackgroundColor !== "rgb(22, 13, 9)"
+                || Inactive.coverTransform !== "none" || Inactive.coverWillChange !== "auto") {
+                throw new Error("Auth static inactive-tab cover changed during " + Direction
+                    + " switch frame " + FrameIndex + ": " + JSON.stringify(Frame));
             }
         }
     }
 
     const ResizeFrames = await Page.evaluate(async () => {
-        const Details = document.getElementById("RegistrationDetails");
-        const ServerSetup = document.getElementById("ServerSetup");
-        Details?.classList.remove("Hidden");
-        ServerSetup?.classList.remove("Hidden");
+        document.getElementById("RegistrationDetails")?.classList.remove("Hidden");
+        document.getElementById("ServerSetup")?.classList.remove("Hidden");
         const Button = document.createElement("button");
         Button.id = "SmokeSavedAccountButton";
         Button.className = "SecondaryButton SavedAccountButton";
@@ -499,7 +558,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         document.getElementById("SavedAccountsList")?.appendChild(Button);
         const Card = document.querySelector(".AccountCard");
         const Frames = [];
-        for (let Index = 0; Index < 5; Index++) {
+        for (let Index = 0; Index < 6; Index++) {
             await new Promise(resolve => requestAnimationFrame(resolve));
             Frames.push({
                 rendered: Card?.dataset.storyGradientRendered === "global-module",
@@ -511,24 +570,25 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         return Frames;
     });
     if (!ResizeFrames.length || ResizeFrames.some(Frame =>
-        Frame.rendered || !IsGradient(Frame.backgroundImage) || Frame.width <= 0 || Frame.height <= 0
+        !Frame.rendered || !Frame.backgroundImage.startsWith("url(") || Frame.width <= 0 || Frame.height <= 0
     )) {
-        throw new Error("Auth card gradient was rasterized or lost while the form expanded: " + JSON.stringify(ResizeFrames));
+        throw new Error("Auth card dropped its cached gradient while the form expanded: " + JSON.stringify(ResizeFrames));
     }
 
     for (const Selector of ["#RegisterTab", "#LoginTab", "#AccountSubmit", "#SaveServerButton", "#SmokeSavedAccountButton"]) {
         const Target = Page.locator(Selector);
         await Target.hover();
+        await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const HoverState = await Target.evaluate(Element => ({
             rendered: Element.dataset.storyGradientRendered === "global-module",
             backgroundImage: getComputedStyle(Element).backgroundImage
         }));
-        if (HoverState.rendered || !IsGradient(HoverState.backgroundImage)) {
-            throw new Error("Auth control lost its native gradient on hover (" + Selector + "): " + JSON.stringify(HoverState));
+        if (!HoverState.rendered || !HoverState.backgroundImage.startsWith("url(")) {
+            throw new Error("Auth control lost its decoded gradient cache on hover (" + Selector + "): " + JSON.stringify(HoverState));
         }
     }
 
-    return { initial: Initial, tabSwitch: TabSwitch, resizeFrames: ResizeFrames };
+    return { beforeDecode: BeforeDecode, initial: Initial, tabSwitch: TabSwitch, resizeFrames: ResizeFrames };
 }
 
 (async () => {
