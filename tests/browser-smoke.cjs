@@ -377,7 +377,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     );
 
     const ReadState = async () => Page.evaluate(() => {
-        const IsGradient = Value => /(?:linear|radial|conic)-gradient\s*\\(/i.test(String(Value || ""));
+        const IsGradient = Value => /(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
         const Root = document.documentElement;
         const Backdrop = document.querySelector("body > #StoryGlobalGradientBackdrop");
         const Card = document.querySelector(".AccountCard");
@@ -424,7 +424,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     });
 
     const Initial = await ReadState();
-    const IsGradient = Value => /(?:linear|radial|conic)-gradient\s*\\(/i.test(String(Value || ""));
+    const IsGradient = Value => /(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
     if (Initial.theme !== "account") throw new Error("Auth page did not select its account gradient theme.");
     if (Initial.backdropCount !== 1 || !Initial.backdrop
         || !IsGradient(Initial.backdrop.backgroundImage)
