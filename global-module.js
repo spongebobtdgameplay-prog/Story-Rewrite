@@ -518,9 +518,12 @@
             if(State.pendingSignature===Signature)State.pendingSignature="";
         };
 
-        // Non-home routes retain their already-tested synchronous submenu
-        // painter. The main page alone waits for decode to avoid a white frame.
-        if(document.body?.dataset.storyGradientTheme!=="home"){
+        // Keep native CSS visible until the exact browser-rendered snapshot
+        // is decoded on both home and auth pages. On auth this prevents the
+        // colour shift/flicker caused by the first live-CSS-to-image handoff.
+        const NeedsDecodeGate = document.body?.dataset.storyGradientTheme === "home"
+            || document.body?.classList.contains("AccountPage");
+        if(!NeedsDecodeGate){
             CommitDecodedImage();
             return;
         }
@@ -562,24 +565,6 @@
     }
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
-
-        // The auth page already paints its shared backdrop and control gradients
-        // natively from critical CSS. Keep those CSS layers intact instead of
-        // swapping them to canvas PNGs during first paint, resize, or tab changes.
-        const IsAccountPage = document.body?.classList.contains("AccountPage");
-        if (IsAccountPage) {
-            const ExistingState = CssGradientStates.get(Element);
-            if (ExistingState) {
-                ExistingState.request++;
-                RestoreCssGradient(Element,ExistingState);
-                if (ExistingState.observed && CssGradientResizeObserver) {
-                    CssGradientResizeObserver.unobserve(Element);
-                }
-                CssGradientStates.delete(Element);
-            }
-            delete Element.dataset.storyGradientRendered;
-            return;
-        }
 
         // Keep the shared page backdrop native, but let every other main-page
         // surface with a supported gradient use GlobalModule's synchronous cache.
@@ -654,8 +639,8 @@
             return;
         }
 
-        // Main-page surfaces use the browser's CSS gradient rasterizer below;
-        // auth-page elements returned above retain their native CSS gradients.
+        // Home and auth surfaces use the browser's own CSS renderer below.
+        // Auth gradients remain native until their exact image snapshot decodes.
 
         State.pendingSignature=Signature;
         // Keep the previous image on screen until the replacement is ready. This
