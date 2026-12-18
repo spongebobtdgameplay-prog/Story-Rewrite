@@ -731,11 +731,44 @@
             while (Element && Element !== document.body.parentElement) {
                 if (!Seen.has(Element)) {
                     Seen.add(Element);
-                    const State=CssGradientStates.get(Element);
-                    const InteractionState=(Element.matches(":hover")?"hover":"")+"|"+((Element.matches(":focus")||Element.matches(":focus-within"))?"focus":"");
-                    if(!State||State.interactionState!==InteractionState){
-                        if(State)State.interactionState=InteractionState;
-                        ApplyCssGradientToElement(Element,true);
+                    const State = CssGradientStates.get(Element);
+                    const InteractionState = (Element.matches(":hover") ? "hover" : "")
+                        + "|"
+                        + ((Element.matches(":focus") || Element.matches(":focus-within")) ? "focus" : "");
+
+                    if (!State) {
+                        ApplyCssGradientToElement(Element, true);
+                    } else if (State.interactionState !== InteractionState) {
+                        const PreviousCache = State.image && State.signature
+                            ? {
+                                image: State.image,
+                                signature: State.signature,
+                                cacheKey: State.cacheKey
+                            }
+                            : null;
+
+                        // Restore the native CSS in this same event turn before
+                        // reading its signature. If focus/hover only changed a
+                        // border or shadow, reuse the exact cached background
+                        // instead of rebuilding it and flashing the page.
+                        if (State.applied) RestoreCssGradient(Element, State);
+                        const Signature = GetCssGradientSignature(window.getComputedStyle(Element));
+                        State.interactionState = InteractionState;
+
+                        if (PreviousCache && Signature === PreviousCache.signature) {
+                            const Request = ++State.request;
+                            State.pendingSignature = "";
+                            ApplyCssGradientImage(
+                                Element,
+                                State,
+                                PreviousCache.image,
+                                PreviousCache.signature,
+                                PreviousCache.cacheKey,
+                                Request
+                            );
+                        } else if (State.pendingSignature !== Signature) {
+                            ApplyCssGradientToElement(Element, true);
+                        }
                     }
                 }
                 Element = Element.parentElement;
