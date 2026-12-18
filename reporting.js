@@ -211,7 +211,8 @@ function WrapChatReportRenderers() {
         const BaseAppendChat = AppendChat;
         const WrappedAppendChat = function(Message, ...Rest) {
             const Result = BaseAppendChat(Message, ...Rest);
-            AttachChatReportControl(document.getElementById("ChatMessages")?.lastElementChild, Message);
+            const Element = Result?.nodeType === 1 ? Result : document.getElementById("ChatMessages")?.lastElementChild;
+            AttachChatReportControl(Element, Message);
             return Result;
         };
         WrappedAppendChat.ReportWrapped = true;

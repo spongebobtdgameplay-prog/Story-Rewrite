@@ -66,6 +66,7 @@ let SocketClientPromise = null;
 let StartingRoom = false;
 let RoomNoticeFadeTimer = 0;
 let RoomNoticeHideTimer = 0;
+let MultiplayerRenderedRoomCode = "";
 
 const SOCKET_CLIENT_URL = "https://story-rewrite-backend.onrender.com/socket.io/socket.io.js";
 const REQUIRED_MULTIPLAYER_SERVER_VERSION = 8;
@@ -699,57 +700,121 @@ function ToggleLobbyChat() {
     Button.setAttribute("aria-label", Collapsed ? "Show chat" : "Hide chat");
 }
 
+function GetMultiplayerChatMessageKey(Message) {
+    const Id = String(Message?.id || "").trim();
+    if (Id) return "id:" + Id;
+    const Username = String(Message?.username || "Player");
+    const SentAt = String(Message?.sentAt || Message?.createdAt || Message?.timestamp || "");
+    const Text = String(Message?.text || "");
+    return "fallback:" + [Username, SentAt, Text].join("\u001f");
+}
+
+function RenderRoomPlayers(Players, HostUsername) {
+    const PlayerList = ById("PlayerList");
+    if (!PlayerList) return;
+    const ExistingRows = new Map(
+        Array.from(PlayerList.children)
+            .filter(Row => Row.dataset.playerUsername)
+            .map(Row => [Row.dataset.playerUsername, Row])
+    );
+    Players.forEach((Player, Index) => {
+        const Username = String(Player?.username || "Player");
+        let Row = ExistingRows.get(Username);
+        if (!Row) {
+            Row = document.createElement("div");
+            Row.className = "PlayerRow";
+            Row.dataset.playerUsername = Username;
+            const Name = document.createElement("span");
+            Name.className = "PlayerName";
+            const Status = document.createElement("span");
+            Status.className = "PlayerStatus";
+            Row.append(Name, Status);
+        } else {
+            ExistingRows.delete(Username);
+        }
+        const Name = Row.querySelector(".PlayerName");
+        const Status = Row.querySelector(".PlayerStatus");
+        const DisplayName = Username + (Username === HostUsername ? " · HOST" : "");
+        const Ready = Boolean(Player?.ready);
+        if (Name && Name.textContent !== DisplayName) Name.textContent = DisplayName;
+        if (Status) {
+            const StatusText = Ready ? "READY" : "NOT READY";
+            const StatusClass = Ready ? "PlayerStatus Ready" : "PlayerStatus";
+            if (Status.textContent !== StatusText) Status.textContent = StatusText;
+            if (Status.className !== StatusClass) Status.className = StatusClass;
+        }
+        const CurrentAtIndex = PlayerList.children[Index] || null;
+        if (CurrentAtIndex !== Row) PlayerList.insertBefore(Row, CurrentAtIndex);
+    });
+    for (const Row of ExistingRows.values()) Row.remove();
+}
+
+function SyncRoomChatMessages(Messages) {
+    const Container = ById("ChatMessages");
+    if (!Container) return;
+    const WasAtBottom = Container.scrollHeight - Container.scrollTop - Container.clientHeight <= 28;
+    const Existing = new Map(
+        Array.from(Container.children)
+            .filter(Element => Element.dataset.storyChatKey)
+            .map(Element => [Element.dataset.storyChatKey, Element])
+    );
+    const History = Array.isArray(Messages) ? Messages.slice(-CHAT_HISTORY_LIMIT) : [];
+    const KeptKeys = new Set();
+    let Reference = Container.firstElementChild;
+    for (const Message of History) {
+        const Key = GetMultiplayerChatMessageKey(Message);
+        if (!Key || KeptKeys.has(Key)) continue;
+        KeptKeys.add(Key);
+        let Element = Existing.get(Key);
+        if (Element) Existing.delete(Key);
+        else Element = AppendChat(Message, false);
+        if (Element && Element !== Reference) Container.insertBefore(Element, Reference);
+        if (Element) Reference = Element.nextElementSibling;
+    }
+    for (const Element of Existing.values()) Element.remove();
+    if (WasAtBottom || Container.scrollHeight <= Container.clientHeight) {
+        Container.scrollTop = Container.scrollHeight;
+    }
+}
+
 function RenderRoom() {
     if (!MultiplayerState || !CurrentProfile) return;
-
+    const RoomCode = String(MultiplayerState.code || "");
+    if (RoomCode !== MultiplayerRenderedRoomCode) {
+        MultiplayerRenderedRoomCode = RoomCode;
+        ById("PlayerList")?.replaceChildren();
+        ById("ChatMessages")?.replaceChildren();
+        ById("LobbyLives")?.replaceChildren();
+    }
     SetMultiplayerSetupBackVisible(false);
     ById("RoomActions")?.classList.add("Hidden");
     ById("ActiveRoom")?.classList.remove("Hidden");
-    SetText("RoomCodeValue", MultiplayerState.code || "------");
+    SetText("RoomCodeValue", RoomCode || "------");
     RenderLives(MultiplayerState.lives, MultiplayerState.maxLives);
-
     const Players = Array.isArray(MultiplayerState.players) ? MultiplayerState.players : [];
     const MaxPlayers = Number(MultiplayerState.maxPlayers || 5);
     SetText("PlayerCount", `${Players.length} / ${MaxPlayers}`);
-
     const IsHost = MultiplayerState.hostUsername === CurrentProfile.username;
     const HasEnoughPlayers = Players.length >= 2;
     const DestroyRoomOnLeave = IsHost && Players.length === 1;
     const LeaveButton = ById("LeaveButton");
     if (LeaveButton && !LeavingRoom) {
         LeaveButton.dataset.destroyRoom = DestroyRoomOnLeave ? "1" : "0";
-        LeaveButton.textContent = DestroyRoomOnLeave ? "Destroy Room" : "Leave Room";
+        const LeaveText = DestroyRoomOnLeave ? "Destroy Room" : "Leave Room";
+        if (LeaveButton.textContent !== LeaveText) LeaveButton.textContent = LeaveText;
     }
-
     const StartButton = ById("StartButton");
     StartButton?.classList.toggle("Hidden", !IsHost);
     if (StartButton) {
         StartButton.disabled = !HasEnoughPlayers;
         StartButton.title = HasEnoughPlayers ? "" : "Invite at least one other player.";
     }
-
     const LocalPlayer = Players.find(Player => Player.username === CurrentProfile.username);
     LocalReady = Boolean(LocalPlayer?.ready);
     SetText("ReadyButton", LocalReady ? "Not Ready" : "Ready");
-
-    const PlayerList = ById("PlayerList");
-    if (PlayerList) {
-        PlayerList.innerHTML = Players.map(Player => `
-            <div class="PlayerRow">
-                <span class="PlayerName">${EscapeText(Player.username)}${Player.username === MultiplayerState.hostUsername ? " · HOST" : ""}</span>
-                <span class="PlayerStatus ${Player.ready ? "Ready" : ""}">${Player.ready ? "READY" : "NOT READY"}</span>
-            </div>
-        `).join("");
-    }
-
-    const ChatMessages = ById("ChatMessages");
-    if (ChatMessages) {
-        ChatMessages.innerHTML = "";
-        for (const Message of MultiplayerState.messages || []) AppendChat(Message, false);
-        ChatMessages.scrollTop = ChatMessages.scrollHeight;
-    }
+    RenderRoomPlayers(Players, MultiplayerState.hostUsername);
+    SyncRoomChatMessages(MultiplayerState.messages || []);
 }
-
 function MaskChatForDisplayV19(Value) {
     const Filter = globalThis.StoryRewriteChatFilter;
     return Filter && typeof Filter.mask === "function"
@@ -759,47 +824,51 @@ function MaskChatForDisplayV19(Value) {
 
 function AppendChat(Message, Scroll = true) {
     const Container = ById("ChatMessages");
-    if (!Container) return;
-
+    if (!Container) return null;
+    const Key = GetMultiplayerChatMessageKey(Message);
+    const Existing = Array.from(Container.children).find(
+        Element => Element.dataset.storyChatKey === Key
+    );
+    if (Existing) return Existing;
     const Element = document.createElement("div");
     Element.className = "ChatMessage";
-
+    Element.dataset.storyChatKey = Key;
+    if (Message?.id) Element.dataset.messageId = String(Message.id);
     const Name = document.createElement("strong");
     Name.textContent = `${Message?.username || "Player"}: `;
     Element.appendChild(Name);
     Element.style.whiteSpace = "pre-wrap";
     Element.appendChild(document.createTextNode(MaskChatForDisplayV19(Message?.text || "")));
     Container.appendChild(Element);
-
-    while (Container.childElementCount > CHAT_HISTORY_LIMIT) {
-        Container.firstElementChild?.remove();
-    }
-
+    while (Container.childElementCount > CHAT_HISTORY_LIMIT) Container.firstElementChild?.remove();
     if (Scroll) Container.scrollTop = Container.scrollHeight;
+    return Element;
 }
-
 function RenderLives(Lives, Max) {
     EnsureStoryLifeHeartVisuals();
     const Container = ById("LobbyLives");
     if (!Container) return;
-
     const SafeMax = Math.max(0, Number(Max || 3));
     const SafeLives = Math.max(0, Number(Lives || 0));
-    Container.innerHTML = "";
-
     const HeartPath = "M12 20.7 3.5 12.8C.9 10.4 1.1 6.5 3.9 4.5c2.45-1.77 5.73-1.32 8.1.86 2.37-2.18 5.65-2.63 8.1-.86 2.8 2 3 5.9.4 8.3L12 20.7Z";
-
+    while (Container.children.length > SafeMax) Container.lastElementChild?.remove();
     for (let Index = 0; Index < SafeMax; Index += 1) {
+        let Heart = Container.children[Index];
+        if (!Heart) {
+            Heart = document.createElement("span");
+            Heart.setAttribute("aria-hidden", "true");
+            Heart.innerHTML = `<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="${HeartPath}"></path></svg>`;
+            Container.appendChild(Heart);
+        }
         const Active = Index < SafeLives;
-        const Heart = document.createElement("span");
-        Heart.className = `LifeHeart ${Active ? "StoryHeartActive" : "StoryHeartEmpty Empty"}`;
-        Heart.setAttribute("aria-hidden", "true");
-        Heart.style.setProperty("color", Active ? "#ff1738" : "#6d625d", "important");
-        Heart.innerHTML = `<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="${HeartPath}" style="fill:${Active ? "#ff1738" : "#6d625d"}"></path></svg>`;
-        Container.appendChild(Heart);
+        const ClassName = Active ? "LifeHeart StoryHeartActive" : "LifeHeart StoryHeartEmpty Empty";
+        if (Heart.className !== ClassName) Heart.className = ClassName;
+        const Color = Active ? "#ff1738" : "#6d625d";
+        if (Heart.style.getPropertyValue("color") !== Color) Heart.style.setProperty("color", Color, "important");
+        const Path = Heart.querySelector("path");
+        if (Path && Path.style.fill !== Color) Path.style.fill = Color;
     }
 }
-
 function ShowLobbyStatus(Text, Good) {
     const Status = ById("LobbyStatus");
     if (!Status) return;

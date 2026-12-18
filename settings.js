@@ -72,6 +72,7 @@ function RenderSettings() {
 
 let PresenceExpiresAt = 0;
 let PresenceStatus = "online";
+let PresenceExpiryTimer = null;
 let PresenceSaveInFlight = false;
 let PresenceSaveQueued = false;
 let PresenceSettingsTouched = false;
@@ -129,6 +130,31 @@ function RenderPresenceControls(Payload) {
         PresenceDurationSelect.value = String(Duration);
     }
     UpdatePresenceButtonTitles();
+    SchedulePresenceExpiryRefresh();
+}
+
+function SchedulePresenceExpiryRefresh() {
+    if (PresenceExpiryTimer) {
+        clearTimeout(PresenceExpiryTimer);
+        PresenceExpiryTimer = null;
+    }
+    const ExpectedExpiry = PresenceExpiresAt;
+    if (!ExpectedExpiry || ExpectedExpiry <= Date.now()) return;
+
+    PresenceExpiryTimer = window.setTimeout(async () => {
+        PresenceExpiryTimer = null;
+        if (PresenceExpiresAt !== ExpectedExpiry) return;
+        try {
+            const Result = await ApiRequest("/api/social/me");
+            if (PresenceExpiresAt !== ExpectedExpiry) return;
+            RenderPresenceControls(Result);
+            if (PresenceStatus === "online") {
+                SetPresenceStatusLine("Temporary status ended. Online status is active.", "Good");
+            }
+        } catch (Error) {
+            SetPresenceStatusLine(Error.message || "Could not refresh your expired presence status.", "Bad");
+        }
+    }, Math.max(0, ExpectedExpiry - Date.now()) + 150);
 }
 
 function SetPresenceStatusLine(Text, Kind = "") {

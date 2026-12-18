@@ -137,6 +137,9 @@ function RenderJoinRequestList(ListId, SectionId, CountId) {
     const Requests = [...HostPendingRequests.values()];
     Count.textContent = String(Requests.length);
     Section.classList.toggle("Hidden", Requests.length === 0);
+    const RequestSignature = JSON.stringify([GetHostRoomState()?.code || "", Requests.map(Request => String(Request?.username || "")).sort()]);
+    if (List.dataset.storyRenderSignature === RequestSignature) return;
+    List.dataset.storyRenderSignature = RequestSignature;
     List.innerHTML = Requests.map(Request => `
         <div class="HostRequestRow" data-host-request="${HostEscape(Request.username)}">
             <div><strong>${HostEscape(Request.username)}</strong><span> wants to join the running game</span></div>
@@ -197,6 +200,9 @@ function RenderHostPlayers(ListId) {
 
     if (!Players.length) {
         HostSelectedPlayers.delete(ListId);
+        const EmptySignature = JSON.stringify([State?.code || "", "empty"]);
+        if (List.dataset.storyRenderSignature === EmptySignature) return;
+        List.dataset.storyRenderSignature = EmptySignature;
         List.innerHTML = `
             <div class="HostPlayerEmptyState">
                 <span>No players found, except the host.</span>
@@ -207,6 +213,9 @@ function RenderHostPlayers(ListId) {
 
     const SelectedUsername = HostSelectedPlayers.get(ListId) || "";
     const SelectedPlayer = Players.find(Player => Player.username === SelectedUsername) || null;
+    const PlayerSignature = JSON.stringify([State?.code || "", SelectedPlayer?.username || "", Players.map(Player => [String(Player?.username || ""), Boolean(Player?.ready), Boolean(Player?.chatBanned)])]);
+    if (List.dataset.storyRenderSignature === PlayerSignature) return;
+    List.dataset.storyRenderSignature = PlayerSignature;
 
     if (!SelectedPlayer) {
         HostSelectedPlayers.delete(ListId);
