@@ -11,11 +11,11 @@ Module.prototype._compile = function(Content, Filename) {
     if (Filename && path.resolve(Filename) === TargetGeneratedServer) {
         let Source = String(Content);
 
-        const VersionAnchor = "const BackendVersion = 72;";
+        const VersionAnchor = "const BackendVersion = 73;";
         if (Source.split(VersionAnchor).length !== 2) {
-            throw new Error("server-v29 registration fix failed: expected backend version 72 exactly once.");
+            throw new Error("server-v29 authorization patch failed: expected backend version 73 exactly once.");
         }
-        Source = Source.replace(VersionAnchor, "const BackendVersion = 73;");
+        Source = Source.replace(VersionAnchor, "const BackendVersion = 74;");
 
         // Registration is protected by Turnstile and a one-time ticket.
         // A hard IP quota punishes unrelated players behind school gateways,
@@ -51,6 +51,24 @@ Module.prototype._compile = function(Content, Filename) {
         if (SharedIpRegistrationQuotaMarkers.some(Marker => Source.includes(Marker))) {
             throw new Error("server-v29 registration fix failed: a shared-IP registration quota remains in the active backend.");
         }
+
+        const AccountProfileAnchor = '    if (RequestPath === "/api/me" && Request.method === "GET") return SendJson(Response, 200, { profile: PublicProfile(Account) }, Origin);';
+        if (Source.split(AccountProfileAnchor).length !== 2) {
+            throw new Error("server-v29 authorization patch failed: expected one /api/me profile route.");
+        }
+        const AccountProfileReplacement = [
+            '    if (RequestPath === "/api/me" && Request.method === "GET") {',
+            '        const Profile = PublicProfile(Account);',
+            '        Profile.thinkAccess = false;',
+            '        try {',
+            '            Profile.thinkAccess = await GetThinkRuntime().hasAccess(Account.username);',
+            '        } catch (Error) {',
+            '            console.error("Think access hint lookup failed", Error);',
+            '        }',
+            '        return SendJson(Response, 200, { profile: Profile }, Origin);',
+            '    }'
+        ].join("\\n");
+        Source = Source.replace(AccountProfileAnchor, AccountProfileReplacement);
 
         const RegistrationProtectionGuards = [
             "if (!await VerifyRegistrationTurnstileToken(Body.turnstileToken))",
