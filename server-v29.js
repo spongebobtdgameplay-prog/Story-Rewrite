@@ -11,9 +11,9 @@ Module.prototype._compile = function(Content, Filename) {
     if (Filename && path.resolve(Filename) === TargetGeneratedServer) {
         let Source = String(Content);
 
-        const VersionAnchor = "const BackendVersion = 73;";
+        const VersionAnchor = "const BackendVersion = 72;";
         if (Source.split(VersionAnchor).length !== 2) {
-            throw new Error("server-v29 authorization patch failed: expected backend version 73 exactly once.");
+            throw new Error("server-v29 authorization patch failed: expected backend version 72 exactly once.");
         }
         Source = Source.replace(VersionAnchor, "const BackendVersion = 74;");
 
@@ -67,7 +67,7 @@ Module.prototype._compile = function(Content, Filename) {
             '        }',
             '        return SendJson(Response, 200, { profile: Profile }, Origin);',
             '    }'
-        ].join("\\n");
+        ].join("\n");
         Source = Source.replace(AccountProfileAnchor, AccountProfileReplacement);
 
         const RegistrationProtectionGuards = [
