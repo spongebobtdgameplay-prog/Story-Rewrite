@@ -14,6 +14,9 @@ jobs:
         with:
           node-version: 22
       - run: npm install --package-lock=false
+      - run: node --check server-v29.js
+      - run: node --check server-think-runtime.js
+      - run: node scripts/test-multiplayer-preflight.js
       - run: node --check server-v8.js
       - run: node --check server-v9.js
       - run: node --check server-v10.js
