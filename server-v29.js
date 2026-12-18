@@ -17,12 +17,11 @@ Module.prototype._compile = function(Content, Filename) {
         }
         Source = Source.replace(VersionAnchor, "const BackendVersion = 73;");
 
-        // v27 intentionally removed shared-IP registration quotas so players
-        // behind school gateways and shared VPNs are not blocked together.
-        // v22's later Turnstile patch left behind a second creation-limit check
-        // that still referenced the now-removed RegistrationIpKey variable.
-        // Remove only that obsolete IP-based check; keep Turnstile verification
-        // and the registration-ticket validation intact.
+        // Registration is protected by Turnstile and a one-time ticket.
+        // A hard IP quota punishes unrelated players behind school gateways,
+        // libraries, households, and shared VPN exits.
+        // Remove the stale v22 creation check left behind after v27 removed
+        // the shared-IP request and creation quotas.
         const StaleRegistrationCreationLimitBlock = [
             "            const RecentRegistrationCreations = (RegistrationCreationTimes.get(RegistrationIpKey) || [])",
             "                .filter(At => RegistrationNow - Number(At || 0) < RegistrationCreationWindowMs);",
@@ -43,9 +42,24 @@ Module.prototype._compile = function(Content, Filename) {
         }
         Source = Source.replace(StaleRegistrationCreationLimitBlock, "");
 
-        const TurnstileGuard = "if (!await VerifyRegistrationTurnstileToken(Body.turnstileToken))";
-        if (Source.split(TurnstileGuard).length !== 2 || Source.includes("const RecentRegistrationCreations")) {
-            throw new Error("server-v29 registration fix failed: Turnstile guard was missing or stale creation check remains.");
+        const SharedIpRegistrationQuotaMarkers = [
+            "const RegistrationIpKey = GetLoginClientKey(Request);",
+            "const RecentRegistrationCreations",
+            'error: "Too many account creation requests from this network. Please try again later.",',
+            'error: "This network has reached its account creation limit. Please try again later.",'
+        ];
+        if (SharedIpRegistrationQuotaMarkers.some(Marker => Source.includes(Marker))) {
+            throw new Error("server-v29 registration fix failed: a shared-IP registration quota remains in the active backend.");
+        }
+
+        const RegistrationProtectionGuards = [
+            "if (!await VerifyRegistrationTurnstileToken(Body.turnstileToken))",
+            "if (!await ConsumeRegistrationTicket(Body.registrationTicket, Request, Username))"
+        ];
+        for (const Guard of RegistrationProtectionGuards) {
+            if (Source.split(Guard).length !== 2) {
+                throw new Error("server-v29 registration fix failed: Turnstile or one-time registration-ticket protection is missing.");
+            }
         }
 
         RegistrationReferenceFixApplied = true;
