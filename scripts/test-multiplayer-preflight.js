@@ -9,6 +9,7 @@ const MultiplayerHtml = Read("multiplayer.html");
 const ThinkRuntime = Read("server-think-runtime.js");
 const BackendPatch = Read("server-v29.js");
 const BackendSource = Read("server-v8.js");
+const BackendPatchV19 = Read("server-v19.js");
 
 function Assert(Condition, Message) {
     if (!Condition) throw new Error(Message);
@@ -51,5 +52,12 @@ Assert(
     BackendSource.includes('if (RequestPath === "/api/me" && Request.method === "GET")'),
     "The backend profile route must remain present."
 );
+Assert(
+    Multiplayer.includes('MultiplayerSocket.emit("room:chat", { text: Text })')
+        && BackendSource.includes('Socket.on("room:chat", Payload => {')
+        && BackendSource.includes('Io.to(Room.code).emit("room:chat", Message);')
+        && BackendPatchV19.includes('Socket.on("room:chat", async Payload => {'),
+    "Group chat must send over the Socket.IO room:chat event and keep the server handler."
+);
 
-console.log("Multiplayer focus cache and Think authorization preflight checks passed.");
+console.log("Multiplayer focus cache, Think authorization preflight, and chat transport checks passed.");
