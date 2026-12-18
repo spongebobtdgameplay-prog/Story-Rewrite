@@ -1,0 +1,63 @@
+"use strict";
+
+const fs = require("fs");
+
+const Read = Path => fs.readFileSync(Path, "utf8");
+const GlobalModule = Read("global-module.js");
+const Multiplayer = Read("multiplayer.js");
+const MultiplayerHtml = Read("multiplayer.html");
+const ThinkRuntime = Read("server-think-runtime.js");
+const BackendPatch = Read("server-v29.js");
+const BackendSource = Read("server-v8.js");
+const BackendPatchV19 = Read("server-v19.js");
+
+function Assert(Condition, Message) {
+    if (!Condition) throw new Error(Message);
+}
+
+Assert(
+    GlobalModule.includes("PreviousCache && Signature === PreviousCache.signature")
+        && GlobalModule.includes("ApplyCssGradientImage(")
+        && GlobalModule.includes("State.interactionState = InteractionState"),
+    "Gradient focus changes must reuse the prior cached image when the computed background is unchanged."
+);
+
+Assert(
+    !MultiplayerHtml.includes("/api/think/overview"),
+    "The multiplayer document must not probe the private Think overview endpoint."
+);
+Assert(
+    Multiplayer.includes("CachedProfile?.thinkAccess === true")
+        && Multiplayer.includes("Boolean(GetAuthToken())")
+        && Multiplayer.includes("SyncThinkConsoleButton(CurrentProfile)"),
+    "The Think button must use the local auth marker and server-derived profile permission."
+);
+Assert(
+    Multiplayer.includes("const ProfileResult = await RequireAccount();")
+        && Multiplayer.indexOf("const ProfileResult = await RequireAccount();", Multiplayer.indexOf("async function InitializeMultiplayer"))
+            < Multiplayer.indexOf("await Promise.all([EnsureBackendVersion(), LoadSocketClient()])", Multiplayer.indexOf("async function InitializeMultiplayer")),
+    "Multiplayer must check local auth and confirm the cookie session before loading network dependencies."
+);
+Assert(
+    ThinkRuntime.includes("async function hasAccess(Username)")
+        && ThinkRuntime.includes("return Boolean(Staff && canRead(Staff.role))"),
+    "The Think permission hint must come from the server-side staff table."
+);
+Assert(
+    BackendPatch.includes("Profile.thinkAccess = await GetThinkRuntime().hasAccess(Account.username)")
+        && BackendPatch.includes("const BackendVersion = 74;"),
+    "The /api/me server patch must attach the permission hint and advance the backend version."
+);
+Assert(
+    BackendSource.includes('if (RequestPath === "/api/me" && Request.method === "GET")'),
+    "The backend profile route must remain present."
+);
+Assert(
+    Multiplayer.includes('MultiplayerSocket.emit("room:chat", { text: Text })')
+        && BackendSource.includes('Socket.on("room:chat", Payload => {')
+        && BackendSource.includes('Io.to(Room.code).emit("room:chat", Message);')
+        && BackendPatchV19.includes('Socket.on("room:chat", async Payload => {'),
+    "Group chat must send over the Socket.IO room:chat event and keep the server handler."
+);
+
+console.log("Multiplayer focus cache, Think authorization preflight, and chat transport checks passed.");
