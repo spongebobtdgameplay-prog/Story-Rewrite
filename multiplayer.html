@@ -133,8 +133,8 @@
     }
 }
 </style>
-    <link rel="stylesheet" href="global-module.css?v=20261215-compositor-stable1">
-    <script src="global-module.js?v=20261215-compositor-stable1" defer></script>
+    <link rel="stylesheet" href="global-module.css?v=20261218-focus-cache-stability1">
+    <script src="global-module.js?v=20261218-focus-cache-stability1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
 </head>
 <body class="MultiplayerPage">
@@ -247,7 +247,7 @@
 <script src="real-audio.js?v=20261125-marker-renamed1"></script>
 <script src="shell-ui.js?v=20261031-githubfix1"></script>
 <script src="chat-filter.js?v=20261216-obfuscated-chat-filter1"></script>
-<script src="multiplayer.js?v=20261217-incremental-room-render1"></script>
+<script src="multiplayer.js?v=20261218-auth-preflight-focusfix1"></script>
 <script src="multiplayer-polish.js?v=20260930-1"></script>
 <script src="multiplayer-session-ui.js?v=20260930-1"></script>
 <script src="multiplayer-connection.js?v=20261210-chat-sound-queue1"></script>
@@ -257,38 +257,6 @@
 <script src="reporting.js?v=20261217-chat-render-reconcile1"></script>
 <script src="host-moderation-v20.js?v=20261120-gradient-registry1"></script>
 <script src="dev-gui.js?v=20261031-think-console1"></script>
-<script>
-(async () => {
-    const Button = document.getElementById("ThinkConsoleButton");
-    if (!Button || typeof GetServerUrl !== "function") return;
-    const Server = GetServerUrl();
-    if (!Server) return;
 
-    // Multiplayer is preloaded in the shell, so check Think access while the
-    // player is still on the previous page. Retry temporary cold-start errors.
-    for (let Attempt = 0; Attempt < 4; Attempt += 1) {
-        const Controller = new AbortController();
-        const Timeout = window.setTimeout(() => Controller.abort(), 9000);
-        try {
-            const Response = await fetch(Server + "/api/think/overview", {
-                method: "GET",
-                credentials: "include",
-                cache: "no-store",
-                signal: Controller.signal
-            });
-            if (Response.ok) {
-                Button.hidden = false;
-                return;
-            }
-            if (Response.status === 401 || Response.status === 403 || Response.status < 500) return;
-        } catch {
-            // Retry only temporary network or server startup failures.
-        } finally {
-            window.clearTimeout(Timeout);
-        }
-        if (Attempt < 3) await new Promise(Resolve => window.setTimeout(Resolve, 1200));
-    }
-})();
-</script>
 </body>
 </html>
