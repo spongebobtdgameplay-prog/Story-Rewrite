@@ -76,9 +76,9 @@ const CHAT_HISTORY_LIMIT = 100;
 window.addEventListener("DOMContentLoaded", () => {
     EnsureLobbyEnhancements();
     BindUi();
+    SyncThinkConsoleButton();
 
-    // Warm page dependencies while hidden, but do not claim a multiplayer
-    // socket session until the player actually opens this page.
+    // Avoid even the public multiplayer warmup while signed out.
     WarmMultiplayerDependencies().catch(() => {});
 });
 
@@ -87,6 +87,7 @@ window.addEventListener("StoryShellActivate", Event => {
     if (!Route.startsWith("multiplayer.html")) return;
     MultiplayerShellActive = true;
     EnsureMultiplayerReady().then(async () => {
+        SyncThinkConsoleButton(CurrentProfile);
         // The gameplay iframe can replace this persistent lobby socket when a
         // match starts. Rejoin the remembered room when the lobby becomes active.
         if (MultiplayerState?.code && typeof RejoinMultiplayerRoom === "function") {
@@ -112,6 +113,18 @@ function ById(Id) {
     return document.getElementById(Id);
 }
 
+function SyncThinkConsoleButton(Profile = null) {
+    const Button = ById("ThinkConsoleButton");
+    if (!Button) return;
+    const CachedProfile = Profile || GetLastKnownProfileResult()?.profile || null;
+    Button.hidden = !(
+        typeof GetAuthToken === "function"
+        && Boolean(GetAuthToken())
+        && Boolean(CachedProfile?.username)
+        && CachedProfile?.thinkAccess === true
+    );
+}
+
 function On(Id, EventName, Handler) {
     const Element = ById(Id);
     if (!Element) return false;
@@ -125,6 +138,11 @@ function SetText(Id, Text) {
 }
 
 function WarmMultiplayerDependencies() {
+    if (typeof GetAuthToken !== "function" || !GetAuthToken()) {
+        MultiplayerWarmupCompletedAt = 0;
+        return Promise.resolve(null);
+    }
+
     const Now = Date.now();
     if (MultiplayerWarmupPromise && (
         MultiplayerWarmupPending ||
@@ -336,12 +354,15 @@ async function EnsureMultiplayerReady() {
 }
 
 async function InitializeMultiplayer() {
-    ShowLobbyStatus("Connecting to the game server...", null);
-    // Download Socket.IO while the backend wakes/checks its version instead of serializing both waits.
-    await Promise.all([EnsureBackendVersion(), LoadSocketClient()]);
-
+    // Check the local session marker before making any multiplayer request.
+    // RequireAccount then confirms the HttpOnly session and refreshes the
+    // server-derived Think permission hint through /api/me.
     const ProfileResult = await RequireAccount();
     CurrentProfile = ProfileResult.profile;
+    SyncThinkConsoleButton(CurrentProfile);
+
+    ShowLobbyStatus("Connecting to the game server...", null);
+    await Promise.all([EnsureBackendVersion(), LoadSocketClient()]);
 
     if (MultiplayerSocket) {
         MultiplayerSocket.removeAllListeners();
