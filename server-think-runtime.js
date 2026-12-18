@@ -203,6 +203,12 @@ function createThinkRuntime(Dependencies) {
         return Result.rowCount ? Object.assign({}, Result.rows[0], { isOwner: false }) : null;
     }
 
+    async function hasAccess(Username) {
+        await ensureSchema();
+        const Staff = await getStaff(Username);
+        return Boolean(Staff && canRead(Staff.role));
+    }
+
     function canRead(Role) { return ["owner", "top_moderator", "moderator", "developer"].includes(String(Role || "")); }
     function canCreateCase(Role) { return ["owner", "top_moderator", "moderator"].includes(String(Role || "")); }
     function canReview(Role) { return ["owner", "top_moderator"].includes(String(Role || "")); }
@@ -1005,7 +1011,7 @@ function createThinkRuntime(Dependencies) {
         return true;
     }
 
-    return { ensureSchema, isRestricted, handle, enqueueChatReport };
+    return { ensureSchema, isRestricted, handle, enqueueChatReport, hasAccess };
 }
 
 module.exports = { createThinkRuntime };
