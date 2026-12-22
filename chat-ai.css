@@ -816,3 +816,54 @@ html[data-storybot-theme="paper"] {
     align-self: start;
     margin: 0;
 }
+
+
+/* Safe HTML and image content in StoryBot replies. */
+.StoryBotMessageBody figure {
+    max-width: 100%;
+    margin: 8px 0;
+}
+.StoryBotMessageBody img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: 420px;
+    height: auto;
+    object-fit: contain;
+    border: 1px solid rgba(221, 177, 100, .28);
+    border-radius: 10px;
+}
+.StoryBotMessageBody figcaption {
+    margin-top: 5px;
+    color: var(--storybot-name-color);
+    font-size: .8em;
+    line-height: 1.4;
+}
+.StoryBotMessageBody .StoryBotImageUnavailable {
+    display: inline-block;
+    padding: 7px 10px;
+    border: 1px dashed rgba(221, 177, 100, .3);
+    border-radius: 8px;
+    color: var(--storybot-name-color);
+    font-size: .85em;
+}
+.StoryBotMessageBody a {
+    color: var(--storybot-name-color);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.StoryBotMessageBody table {
+    max-width: 100%;
+    border-collapse: collapse;
+    font-size: .9em;
+}
+.StoryBotMessageBody th,
+.StoryBotMessageBody td {
+    padding: 5px 7px;
+    border: 1px solid rgba(221, 177, 100, .25);
+    text-align: left;
+    vertical-align: top;
+}
+.StoryBotMessageBody th {
+    color: var(--storybot-name-color);
+}
