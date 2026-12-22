@@ -730,6 +730,13 @@
         });
     }
     function RefreshCssGradientEventSurfaces(Event) {
+        // Focus/hover events inside chat must not repaint cached ancestor panels.
+        const EventElement = StartElement => StartElement && StartElement.nodeType === 1
+            ? StartElement : StartElement?.parentElement;
+        const ChatInteractionSelector = ".ChatPanelBody, .ChatMessages, .ChatMessage, .ChatForm, .StoryBotComposer, .StoryBotInputSlot";
+        if ([EventElement(Event.target), EventElement(Event.relatedTarget)]
+            .some(Element => Element?.closest?.(ChatInteractionSelector))) return;
+
         const Seen = new Set();
         for (const Start of [Event.target, Event.relatedTarget]) {
             let Element = Start && Start.nodeType === 1 ? Start : Start?.parentElement;
