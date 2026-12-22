@@ -570,7 +570,12 @@
         // surface with a supported gradient use GlobalModule's synchronous cache.
         const IsHomePage = document.body?.dataset.storyGradientTheme === "home";
         const IsHomePageSurface = IsHomePage && Element.id !== "StoryGlobalGradientBackdrop";
-        if (!IsCssGradientCachePage() || (IsHomePage && !IsHomePageSurface)) {
+        // Live chat content changes on every message and while composing. Keep these
+        // surfaces on native CSS so cache restore/rasterize work cannot flash the page.
+        const IsLiveChatSurface = Boolean(Element.closest(
+            ".ChatPanelBody, .ChatMessages, .ChatMessage, .ChatForm, .StoryBotComposer, .StoryBotInputSlot"
+        ));
+        if (!IsCssGradientCachePage() || (IsHomePage && !IsHomePageSurface) || IsLiveChatSurface) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
                 ExistingState.request++;
