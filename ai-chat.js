@@ -181,10 +181,44 @@ function CleanStoryBotDisplayText(Value) {
     return Text.replace(/\n[ \t]+\n/g, "\n\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
 }
 
-function AppendStoryBotInlineMarkdown(Target, Value) {
+const STORY_BOT_SAFE_HTML_TAGS = new Set([
+    "a", "b", "blockquote", "br", "caption", "code", "del", "div", "em",
+    "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+    "i", "li", "mark", "ol", "p", "pre", "s", "section", "small", "span",
+    "strong", "sub", "sup", "table", "tbody", "td", "th", "thead", "tr",
+    "u", "ul"
+]);
+const STORY_BOT_UNSAFE_HTML_TAGS = new Set([
+    "base", "button", "embed", "form", "iframe", "input", "link", "meta",
+    "object", "option", "script", "select", "style", "svg", "template",
+    "textarea", "video", "audio", "math"
+]);
+
+function GetStoryBotSafeUrl(Value, IsImage = false) {
+    const Raw = String(Value || "").trim();
+    if (!Raw || Raw.length > 2000000) return "";
+    if (/^image[\s._*-]*agent[\s._*-]*tag_/i.test(Raw)) return "";
+
+    if (/^data:/i.test(Raw)) {
+        return IsImage && /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(Raw)
+            ? Raw
+            : "";
+    }
+
+    try {
+        const Url = new URL(Raw, document.baseURI);
+        return Url.protocol === "https:" || Url.protocol === "http:"
+            ? Url.href
+            : "";
+    } catch {
+        return "";
+    }
+}
+
+function AppendStoryBotPlainInlineMarkdown(Target, Value) {
     const Text = String(Value || "");
     const Tick = String.fromCharCode(96);
-    const Pattern = new RegExp("(\\*\\*.+?\\*\\*|__.+?__|" + Tick + "[^" + Tick + "\\n]+" + Tick + "|\\*[^*\\n]+\\*|_[^_\\n]+_)", "g");
+    const Pattern = new RegExp("(\\\\*\\\\*.+?\\\\*\\\\*|__.+?__|" + Tick + "[^" + Tick + "\\\\n]+" + Tick + "|\\\\*[^*\\\\n]+\\\\*|_[^_\\\\n]+_)", "g");
     let Position = 0;
     let Match;
 
@@ -216,6 +250,112 @@ function AppendStoryBotInlineMarkdown(Target, Value) {
     }
 }
 
+function AppendStoryBotSafeHtmlNode(Target, SourceNode) {
+    if (SourceNode.nodeType === Node.TEXT_NODE) {
+        AppendStoryBotPlainInlineMarkdown(Target, SourceNode.nodeValue || "");
+        return;
+    }
+    if (SourceNode.nodeType !== Node.ELEMENT_NODE) return;
+
+    const Tag = String(SourceNode.tagName || "").toLowerCase();
+    if (!Tag || STORY_BOT_UNSAFE_HTML_TAGS.has(Tag)) return;
+
+    if (Tag === "image" || Tag === "img") {
+        const Alt = String(SourceNode.getAttribute("alt") || "").slice(0, 500);
+        const Caption = String(SourceNode.getAttribute("caption") || "").slice(0, 500);
+        const SafeSource = GetStoryBotSafeUrl(SourceNode.getAttribute("src"), true);
+
+        if (!SafeSource) {
+            const Fallback = document.createElement("span");
+            Fallback.className = "StoryBotImageUnavailable";
+            Fallback.textContent = Caption || Alt || "Image unavailable: provide a browser-accessible image URL.";
+            Target.appendChild(Fallback);
+            return;
+        }
+
+        const Image = document.createElement("img");
+        Image.src = SafeSource;
+        Image.alt = Alt;
+        Image.loading = "lazy";
+        Image.decoding = "async";
+        Image.referrerPolicy = "no-referrer";
+
+        if (Caption) {
+            const Figure = document.createElement("figure");
+            const CaptionElement = document.createElement("figcaption");
+            CaptionElement.textContent = Caption;
+            Figure.append(Image, CaptionElement);
+            Target.appendChild(Figure);
+        } else {
+            Target.appendChild(Image);
+        }
+        return;
+    }
+
+    if (Tag === "br" || Tag === "hr") {
+        Target.appendChild(document.createElement(Tag));
+        return;
+    }
+
+    if (!STORY_BOT_SAFE_HTML_TAGS.has(Tag)) {
+        for (const Child of Array.from(SourceNode.childNodes)) {
+            AppendStoryBotSafeHtmlNode(Target, Child);
+        }
+        return;
+    }
+
+    const SafeElement = document.createElement(Tag);
+    if (Tag === "a") {
+        const RawHref = String(SourceNode.getAttribute("href") || "").trim();
+        let Href = "";
+        if (/^mailto:[^\s]+$/i.test(RawHref)) Href = RawHref;
+        else Href = GetStoryBotSafeUrl(RawHref);
+        if (Href) {
+            SafeElement.href = Href;
+            SafeElement.target = "_blank";
+            SafeElement.rel = "noopener noreferrer";
+        }
+        const Title = String(SourceNode.getAttribute("title") || "").slice(0, 160);
+        if (Title) SafeElement.title = Title;
+    } else if (Tag === "ol") {
+        const Start = Number.parseInt(SourceNode.getAttribute("start") || "", 10);
+        if (Number.isInteger(Start) && Start > 0 && Start < 10000) SafeElement.start = Start;
+    } else if (Tag === "td" || Tag === "th") {
+        for (const Attribute of ["colspan", "rowspan"]) {
+            const AttributeValue = Number.parseInt(SourceNode.getAttribute(Attribute) || "", 10);
+            if (Number.isInteger(AttributeValue) && AttributeValue > 0 && AttributeValue <= 20) {
+                SafeElement.setAttribute(Attribute, String(AttributeValue));
+            }
+        }
+    }
+
+    if (Tag === "pre" || Tag === "code") {
+        SafeElement.textContent = SourceNode.textContent || "";
+    } else {
+        for (const Child of Array.from(SourceNode.childNodes)) {
+            AppendStoryBotSafeHtmlNode(SafeElement, Child);
+        }
+    }
+    Target.appendChild(SafeElement);
+}
+
+function AppendStoryBotSafeHtml(Target, Value) {
+    const Parser = new DOMParser();
+    const Parsed = Parser.parseFromString(String(Value || ""), "text/html");
+    for (const Child of Array.from(Parsed.body.childNodes)) {
+        AppendStoryBotSafeHtmlNode(Target, Child);
+    }
+}
+
+function AppendStoryBotInlineMarkdown(Target, Value) {
+    const Text = String(Value || "");
+    if (/<\/?[a-z][^>]*>/i.test(Text)) {
+        AppendStoryBotSafeHtml(Target, Text);
+        return;
+    }
+    AppendStoryBotPlainInlineMarkdown(Target, Text);
+}
+
 function RenderStoryBotMarkdown(Body, Value) {
     const Text = String(Value || "").trim();
     if (!Body || !Text) return;
@@ -236,7 +376,8 @@ function RenderStoryBotMarkdown(Body, Value) {
             /^#{1,3}\s+/.test(Trimmed) ||
             /^(?:[-*+])\s+/.test(Trimmed) ||
             /^\d+[.)]\s+/.test(Trimmed) ||
-            /^>\s?/.test(Trimmed);
+            /^>\s?/.test(Trimmed) ||
+            /^<(?:div|p|h[1-6]|ul|ol|li|blockquote|pre|table|thead|tbody|tr|th|td|section|figure|hr|image|img)\b/i.test(Trimmed);
     };
 
     while (Index < Lines.length) {
@@ -246,6 +387,25 @@ function RenderStoryBotMarkdown(Body, Value) {
         if (!Trimmed) {
             FlushList();
             Index += 1;
+            continue;
+        }
+
+        if (/^<(?:image|img)\b/i.test(Trimmed)) {
+            FlushList();
+            AppendStoryBotSafeHtml(Body, Line);
+            Index += 1;
+            continue;
+        }
+
+        if (/^<(?:div|p|h[1-6]|ul|ol|li|blockquote|pre|table|thead|tbody|tr|th|td|section|figure|hr)\b/i.test(Trimmed)) {
+            FlushList();
+            const HtmlLines = [Line];
+            Index += 1;
+            while (Index < Lines.length && Lines[Index].trim()) {
+                HtmlLines.push(Lines[Index]);
+                Index += 1;
+            }
+            AppendStoryBotSafeHtml(Body, HtmlLines.join("\n"));
             continue;
         }
 
@@ -837,11 +997,6 @@ function CreateStoryBotComposer(Input) {
 
     QuestionInput.addEventListener("input", () => {
         UpdateStoryBotDedicatedComposer(Composer);
-        if (QuestionInput.value.trim()) {
-            SetStoryBotComposerStatus(Composer, "Ready to send to StoryBot.");
-        } else {
-            SetStoryBotComposerStatus(Composer, "Your message goes directly to StoryBot.");
-        }
     });
 
     QuestionInput.addEventListener("keydown", Event => {
@@ -897,15 +1052,21 @@ function SetStoryBotComposerStatus(Composer, Message, State = "") {
 
 function UpdateStoryBotDedicatedComposer(Composer) {
     const Input = Composer?.querySelector(".StoryBotQuestionInput");
-    const Count = Composer?.querySelector(".StoryBotComposerCount");
     if (!Input) return;
-    if (Count) Count.textContent = String(Input.value.length) + "/1200";
-    Input.style.height = "auto";
-    Input.style.height = Math.min(110, Math.max(46, Input.scrollHeight)) + "px";
+
+    const PreviousLength = Number(Input.dataset.storyBotPreviousLength || 0);
+    if (Input.value.length < PreviousLength) Input.style.height = "auto";
+
+    const InputHeight = Math.min(110, Math.max(46, Input.scrollHeight)) + "px";
+    if (Input.style.height !== InputHeight) Input.style.height = InputHeight;
+
     const Slot = Input.closest(".StoryBotInputSlot");
     if (Slot) {
-        Slot.style.height = Math.max(58, Math.min(132, Input.scrollHeight + 12)) + "px";
+        const SlotHeight = Math.max(58, Math.min(132, Input.scrollHeight + 12)) + "px";
+        if (Slot.style.height !== SlotHeight) Slot.style.height = SlotHeight;
     }
+
+    Input.dataset.storyBotPreviousLength = String(Input.value.length);
 }
 
 function FocusStoryBotDedicatedComposer(Input, Question = "") {
@@ -1370,11 +1531,6 @@ function ConfigureStoryBotInputs() {
         Composer.dataset.storyBotBound = "1";
         Input.addEventListener("input", () => {
             UpdateStoryBotDedicatedComposer(Composer);
-            if (Input.value.trim()) {
-                SetStoryBotComposerStatus(Composer, "Ready to send to StoryBot.");
-            } else {
-                SetStoryBotComposerStatus(Composer, "Your message goes directly to StoryBot.");
-            }
         });
         Input.addEventListener("keydown", Event => {
             if (Event.key === "Enter" && !Event.shiftKey) {
