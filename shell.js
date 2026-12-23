@@ -5,6 +5,7 @@
     if (!Root || !InitialFrame) return;
 
     const ManagedPages = new Set([
+        "auth.html",
         "main.html",
         "levels.html",
         "dialog.html",
@@ -91,7 +92,7 @@
 
     function GetShellAuthMarker() {
         try {
-            return localStorage.getItem("srw_k9p4x2_r1") === "1" ? "cookie-session" : "";
+            return window.StoryAuthMemory?.isAuthenticated() ? "memory-session" : "";
         } catch {
             return "";
         }
@@ -127,6 +128,7 @@
     }
 
     function RouteFromLocation() {
+        if (!HasAuthenticatedSession()) return "auth.html";
         const Raw = window.location.hash.slice(1);
         if (!Raw) {
             return ReadLastShellState()?.route || "main.html";
@@ -152,7 +154,7 @@
 
     function HasAuthenticatedSession() {
         try {
-            return localStorage.getItem("srw_k9p4x2_r1") === "1";
+            return Boolean(window.StoryAuthMemory?.isAuthenticated());
         } catch {
             return false;
         }
