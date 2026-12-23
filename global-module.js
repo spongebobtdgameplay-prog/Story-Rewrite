@@ -681,6 +681,7 @@
         return Changed;
     }
     function RefreshCssGradientMutationRecords(Records) {
+        if (!IsCssGradientCachePage()) return;
         for(const Record of Records){
             if(Record.type==="childList"){
                 for(const Added of Record.addedNodes){
@@ -704,10 +705,15 @@
         const Body = document.body;
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
         const IsMultiplayerPage = Boolean(Body?.classList.contains("MultiplayerPage"));
-        // Multiplayer chat updates continuously. Keep its real CSS gradients native
-        // instead of rasterizing and swapping page surfaces while a player types.
-        // GlobalModule remains active for theme, backdrop, and non-multiplayer pages.
-        return Boolean(Body) && !IsShellHost && !IsMultiplayerPage;
+        const IsActiveCoopGame = Boolean(
+            Body?.classList.contains("GamePage") &&
+            new URLSearchParams(window.location.search || "").get("room")
+        );
+
+        // The active multiplayer game is dialog.html?stage=...&room=....
+        // Keep GlobalModule, the theme, backdrop, gradient tags, and named
+        // surfaces active, but never rasterize per-child CSS gradients there.
+        return Boolean(Body) && !IsShellHost && !IsMultiplayerPage && !IsActiveCoopGame;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -732,6 +738,7 @@
         });
     }
     function RefreshCssGradientEventSurfaces(Event) {
+        if (!IsCssGradientCachePage()) return;
         // Focus/hover events inside chat must not repaint cached ancestor panels.
         const EventElement = StartElement => StartElement && StartElement.nodeType === 1
             ? StartElement : StartElement?.parentElement;
@@ -1485,12 +1492,12 @@
     }
     Root.dataset.storyGradientTagger = "1";
 
-    if (typeof ResizeObserver === "function") {
+    if (IsCssGradientCachePage() && typeof ResizeObserver === "function") {
         CssGradientResizeObserver = new ResizeObserver(Entries => {
             for (const Entry of Entries) ApplyCssGradientToElement(Entry.target);
         });
     }
-    if (typeof MutationObserver === "function" && document.body) {
+    if (IsCssGradientCachePage() && typeof MutationObserver === "function" && document.body) {
         const CssGradientThemeObserver = new MutationObserver(()=>ScheduleCssGradientCacheScan(true));
         CssGradientThemeObserver.observe(Root, {
             attributes: true,
@@ -1508,8 +1515,8 @@
         document.body.addEventListener("focusout", RefreshCssGradientEventSurfaces, true);
     }
 
-    // Scan only after the observers exist, so first-render surfaces are resize-tracked.
-    ApplyCssGradientCaches();
+    // Rasterize only on pages that opt into the per-element CSS cache.
+    if (IsCssGradientCachePage()) ApplyCssGradientCaches();
 
     if (typeof MutationObserver === "function" && document.body) {
         const SurfaceObserver = new MutationObserver(ApplySurfaces);
@@ -1527,5 +1534,7 @@
     }
 
     window.addEventListener("resize", ApplySurfaces, { passive: true });
-    window.addEventListener("resize", ScheduleCssGradientCacheScan, { passive: true });
+    if (IsCssGradientCachePage()) {
+        window.addEventListener("resize", ScheduleCssGradientCacheScan, { passive: true });
+    }
 })();
