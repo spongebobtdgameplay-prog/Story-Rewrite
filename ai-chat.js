@@ -218,7 +218,7 @@ function GetStoryBotSafeUrl(Value, IsImage = false) {
 function AppendStoryBotPlainInlineMarkdown(Target, Value) {
     const Text = String(Value || "");
     const Tick = String.fromCharCode(96);
-    const Pattern = new RegExp("(\\\\*\\\\*.+?\\\\*\\\\*|__.+?__|" + Tick + "[^" + Tick + "\\\\n]+" + Tick + "|\\\\*[^*\\\\n]+\\\\*|_[^_\\\\n]+_)", "g");
+    const Pattern = /(\*\*.+?\*\*|__.+?__|`[^`\n]+`|\*[^*\n]+\*|_[^_\n]+_)/g;
     let Position = 0;
     let Match;
 
