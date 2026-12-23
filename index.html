@@ -289,8 +289,8 @@ body {
 
 </style>
 <script src="server-config.js?v=20261106-sameorigin1"></script>
-<script src="auth-memory.js?v=20261222-memory-auth1"></script>
-<script src="auth-bootstrap.js?v=20261222-memory-auth1"></script>
+<script src="auth-memory.js?v=20261222-refresh-auth2"></script>
+<script src="auth-bootstrap.js?v=20261222-refresh-auth2"></script>
     <link rel="stylesheet" href="global-module.css?v=20261215-compositor-stable1">
     <script src="global-module.js?v=20261215-compositor-stable1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
@@ -363,11 +363,11 @@ body {
         document.body.appendChild(Script);
     });
 
-    // Credentials stay in this top-level shell's memory module. A full reload
-    // clears them intentionally and starts the player at the sign-in page.
     if (!window.StoryAuthMemory) throw new Error("Story Rewrite authentication module could not load.");
+    // Resolve the HttpOnly browser session before the shell chooses its initial route.
+    await window.StoryAuthMemory.ready;
     await LoadScript("cache-guard.js?v=20261030-cookie1");
-    await LoadScript("shell.js?v=20261222-memory-auth1");
+    await LoadScript("shell.js?v=20261222-refresh-auth2");
 })().catch(Error => {
     console.error("Story Rewrite startup failed", Error);
 });
