@@ -317,31 +317,17 @@ async function RunAccountFlow(Context, BaseUrl) {
     const Username = "srqa" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex");
     const Password = crypto.randomBytes(24).toString("base64url").slice(0, 32);
     const Page = await Context.newPage();
-    const SetCookieMetadata = [];
+    const AuthResponseSetCookieHeaders = [];
     Page.on("response", async Response => {
         if (!/\/api\/(register|login)(?:[?#]|$)/i.test(Response.url())) return;
         const Header = await Response.headerValue("set-cookie").catch(() => "");
-        if (!Header) return;
-        for (const Entry of String(Header).split(/,(?=\s*[^;,=]+=)/)) {
-            const Parts = Entry.split(";");
-            const CookieName = String(Parts.shift() || "").split("=")[0].trim();
-            const Attributes = Parts.map(Part => Part.trim().toLowerCase());
-            const SameSite = Attributes.find(Part => Part.startsWith("samesite=")) || "";
-            SetCookieMetadata.push({
-                name: CookieName,
-                httpOnly: Attributes.includes("httponly"),
-                secure: Attributes.includes("secure"),
-                sameSite: SameSite.split("=")[1] || "",
-                path: (Attributes.find(Part => Part.startsWith("path=")) || "").split("=")[1] || "",
-                domain: (Attributes.find(Part => Part.startsWith("domain=")) || "").split("=")[1] || ""
-            });
-        }
+        if (Header) AuthResponseSetCookieHeaders.push(Header);
     });
     let AccountCreated = false;
     let AccountDeleted = false;
     const Summary = {
         registration: "not_run",
-        cookie: "not_checked",
+        memoryAuth: "not_checked",
         sessionRead: "not_checked",
         logout: "not_run",
         signedOutCheck: "not_run",
@@ -352,11 +338,10 @@ async function RunAccountFlow(Context, BaseUrl) {
 
     async function ReadMe() {
         return Page.evaluate(async () => {
-            const Response = await fetch("/api/me", {
-                method: "GET",
-                credentials: "include",
-                cache: "no-store"
-            });
+            const AuthMemory = window.StoryAuthMemory || window.parent?.StoryAuthMemory || null;
+            const Response = AuthMemory?.fetch
+                ? await AuthMemory.fetch("/api/me", { method: "GET", cache: "no-store" })
+                : await fetch("/api/me", { method: "GET", credentials: "omit", cache: "no-store" });
             let Data = {};
             try { Data = await Response.json(); } catch {}
             return {
@@ -376,7 +361,7 @@ async function RunAccountFlow(Context, BaseUrl) {
         if (Mode === "register") await Page.locator("#ConfirmInput").fill(Password);
         await Page.locator("#AccountSubmit").click();
         try {
-            await Page.waitForURL(Url => Url.pathname.endsWith("/index.html"), { timeout: 45000 });
+            await Page.waitForFunction(() => Boolean(window.StoryAuthMemory?.isAuthenticated()), { timeout: 45000 });
             return { navigated: true, message: "" };
         } catch {
             const Message = await Page.locator("#AccountStatus").innerText().catch(() => "");
@@ -401,23 +386,31 @@ async function RunAccountFlow(Context, BaseUrl) {
         }
         Summary.registration = "passed";
 
+        const MemoryAuthState = await Page.evaluate(() => {
+            const Values = [];
+            for (const Storage of [window.localStorage, window.sessionStorage]) {
+                try {
+                    for (let Index = 0; Index < Storage.length; Index += 1) {
+                        const Key = Storage.key(Index) || "";
+                        Values.push(Key + ":" + String(Storage.getItem(Key) || ""));
+                    }
+                } catch {}
+            }
+            const StoredCredential = Values.some(Value => /\bsrs_[A-Za-z0-9_-]{40,}\b|\bsrb_[A-Za-z0-9_-]{40,}\b/.test(Value));
+            return {
+                authenticated: Boolean(window.StoryAuthMemory?.isAuthenticated()),
+                rawCredentialInWebStorage: StoredCredential
+            };
+        });
         const CookieJar = await Context.cookies();
-        const JarMetadata = CookieJar.map(Entry => ({
-            name: Entry.name,
-            domain: Entry.domain,
-            path: Entry.path,
-            httpOnly: Entry.httpOnly === true,
-            secure: Entry.secure === true,
-            sameSite: Entry.sameSite || "unspecified"
-        }));
-        const SecureSessionCookie = [...SetCookieMetadata, ...JarMetadata].some(Entry =>
-            Entry.httpOnly === true && Entry.secure === true && String(Entry.name || "").length > 0
-        );
+        const LegacyAuthCookieNames = CookieJar
+            .map(Entry => Entry.name)
+            .filter(Name => Name === "__Host-srw_k9p4x2_r1" || Name === "__Host-story_rewrite_session");
         Summary.finalPageUrl = Page.url();
-        Summary.cookie = {
-            setCookie: SetCookieMetadata,
-            browserJar: JarMetadata,
-            secureHttpOnlyCookieObserved: SecureSessionCookie
+        Summary.memoryAuth = {
+            ...MemoryAuthState,
+            authResponseSetCookieCount: AuthResponseSetCookieHeaders.length,
+            legacyAuthCookiesPresent: LegacyAuthCookieNames
         };
 
         const RegisteredSession = await ReadMe();
@@ -427,11 +420,11 @@ async function RunAccountFlow(Context, BaseUrl) {
             : "failed_http_" + RegisteredSession.status;
 
         const Logout = await Page.evaluate(async () => {
-            const Response = await fetch("/api/session", {
-                method: "DELETE",
-                credentials: "include",
-                cache: "no-store"
-            });
+            const AuthMemory = window.StoryAuthMemory || null;
+            const Response = AuthMemory?.fetch
+                ? await AuthMemory.fetch("/api/session", { method: "DELETE", cache: "no-store" })
+                : await fetch("/api/session", { method: "DELETE", credentials: "omit", cache: "no-store" });
+            AuthMemory?.clear();
             return { status: Response.status };
         });
         Summary.logout = Logout.status === 200 ? "passed" : "failed_http_" + Logout.status;
@@ -460,11 +453,11 @@ async function RunAccountFlow(Context, BaseUrl) {
         Summary.gradientRoutesPassed = Summary.gradientRoutes.ok === true;
 
         const DeleteAccount = await Page.evaluate(async () => {
-            const Response = await fetch("/api/account", {
-                method: "DELETE",
-                credentials: "include",
-                cache: "no-store"
-            });
+            const AuthMemory = window.StoryAuthMemory || null;
+            const Response = AuthMemory?.fetch
+                ? await AuthMemory.fetch("/api/account", { method: "DELETE", cache: "no-store" })
+                : await fetch("/api/account", { method: "DELETE", credentials: "omit", cache: "no-store" });
+            AuthMemory?.clear();
             return { status: Response.status };
         });
         Summary.cleanup = DeleteAccount.status === 200 ? "passed" : "failed_http_" + DeleteAccount.status;
@@ -474,7 +467,10 @@ async function RunAccountFlow(Context, BaseUrl) {
             Summary.deletedAccountSignedOut = AfterDelete.status === 401 ? "passed" : "failed_http_" + AfterDelete.status;
         }
         Summary.ok = Summary.registration === "passed"
-            && Summary.cookie?.secureHttpOnlyCookieObserved === true
+            && Summary.memoryAuth?.authenticated === true
+            && Summary.memoryAuth?.rawCredentialInWebStorage === false
+            && Summary.memoryAuth?.authResponseSetCookieCount === 0
+            && Summary.memoryAuth?.legacyAuthCookiesPresent?.length === 0
             && Summary.sessionRead === "passed"
             && Summary.logout === "passed"
             && Summary.signedOutCheck === "passed"
@@ -494,22 +490,25 @@ async function RunAccountFlow(Context, BaseUrl) {
                 let Current = await ReadMe();
                 if (Current.status !== 200 || Current.username.toLowerCase() !== Username.toLowerCase()) {
                     await Page.evaluate(async Credentials => {
-                        await fetch("/api/login", {
+                        const Response = await fetch("/api/login", {
                             method: "POST",
-                            credentials: "include",
+                            credentials: "omit",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify(Credentials)
                         }).catch(() => null);
+                        if (!Response?.ok) return;
+                        const Data = await Response.json().catch(() => ({}));
+                        window.StoryAuthMemory?.install(Data);
                     }, { username: Username, password: Password });
                     Current = await ReadMe();
                 }
                 if (Current.status === 200 && Current.username.toLowerCase() === Username.toLowerCase()) {
                     const Cleanup = await Page.evaluate(async () => {
-                        const Response = await fetch("/api/account", {
-                            method: "DELETE",
-                            credentials: "include",
-                            cache: "no-store"
-                        });
+                        const AuthMemory = window.StoryAuthMemory || null;
+                        const Response = AuthMemory?.fetch
+                            ? await AuthMemory.fetch("/api/account", { method: "DELETE", cache: "no-store" })
+                            : await fetch("/api/account", { method: "DELETE", credentials: "omit", cache: "no-store" });
+                        AuthMemory?.clear();
                         return Response.status;
                     });
                     Summary.cleanup = Cleanup === 200 ? "passed_best_effort" : "failed_http_" + Cleanup;
