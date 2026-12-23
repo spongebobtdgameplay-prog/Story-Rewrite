@@ -42,7 +42,7 @@ The same Node server hosts the frontend, REST API, account database, and Socket.
 
 ## Accounts and saves
 
-Accounts are required for gameplay. Passwords are hashed with Node `crypto.scrypt` using a random salt. Progress is stored server-side.
+Accounts are required for gameplay. Passwords are stored as Argon2id hashes using a random salt. Existing scrypt hashes remain verifiable and are upgraded to Argon2id after the account owner successfully signs in. Progress is stored server-side.
 
 Authentication uses two independent opaque credentials: a session credential and a bearer authorization credential. The backend creates both at sign-in, stores only keyed digests, and requires the pair for API and Socket.IO authentication. The browser holds them only in the top-level shell's closure-backed memory module; they are not placed in cookies, `localStorage`, or `sessionStorage`. Reloading or closing the tab clears the credentials and requires sign-in again. The credentials have a 30-day idle lifetime and a 90-day absolute lifetime.
 
