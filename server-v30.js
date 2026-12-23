@@ -137,7 +137,7 @@ async function GetStoryAccountByCredentials(SessionToken, BearerToken) {
         "SELECT account.account_id, account.username_key, account.username, account.password_hash, account.save_data, account.created_at, " +
         "valid_session.session_id, valid_session.session_token_hash, valid_session.bearer_token_hash " +
         "FROM accounts AS account INNER JOIN valid_session ON valid_session.account_id = account.account_id " +
-        "WHERE account.username_key = valid_session.username_key LIMIT 1",
+        "WHERE account.username_key = valid_session.username_key AND account.deleted_at IS NULL LIMIT 1",
         [
             HashStoryOpaqueCredential("session", SessionValue),
             HashStoryOpaqueCredential("bearer", BearerValue),
@@ -338,7 +338,7 @@ async function RevokeStoryAuthSession(SessionId, SessionTokenHash, BearerTokenHa
             '                        "WITH valid_session AS (" +',
             '                        " SELECT session.session_id FROM story_rewrite_auth_sessions AS session " +',
             '                        " INNER JOIN accounts AS account ON account.account_id = session.account_id " +',
-            '                        " WHERE account.username_key = $1 AND session.session_id = $2::uuid " +',
+            '                        " WHERE account.username_key = $1 AND account.deleted_at IS NULL AND session.session_id = $2::uuid " +',
             '                        " AND session.session_token_hash = $3 AND session.bearer_token_hash = $4 " +',
             '                        " AND session.revoked_at IS NULL AND session.expires_at > NOW() AND session.absolute_expires_at > NOW()" +',
             '                        "), touch_session AS (" +',
