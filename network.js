@@ -92,7 +92,9 @@ function GetLastKnownServerSave() {
 
 function StoreLastKnownProfileResult(Result) {
     if (Result?.profile) {
-        WriteStoryLocalJson(STORY_LAST_PROFILE_KEY, Result);
+        // Only the public profile is persistent. Never copy sign-in responses
+        // or credential-bearing objects into browser storage.
+        WriteStoryLocalJson(STORY_LAST_PROFILE_KEY, { profile: Result.profile });
         ApplyStoryIdentityTitle(Result.profile);
     }
     return Result;
@@ -470,26 +472,18 @@ function GetStorySocketServerUrl() {
 }
 
 function GetStorySocketAuth(Callback) {
-    let Completed = false;
-    const Finish = Payload => {
-        if (Completed) return;
-        Completed = true;
-        try { Callback(Payload); } catch {}
-    };
+    const Auth = GetStoryAuthMemory()?.socketAuth();
     const DeviceSignature = GetStoryDeviceSignature();
     const TabId = GetStoryTabId();
-
-    ApiRequest("/api/socket-ticket", {
-        method: "POST",
-        body: "{}",
-        timeoutMs: 15000
-    }).then(Result => {
-        const Ticket = String(Result?.ticket || "");
-        if (!Ticket) throw new Error("SOCKET_TICKET_UNAVAILABLE");
-        Finish({ ticket: Ticket, deviceSignature: DeviceSignature, tabId: TabId });
-    }).catch(Error => {
-        const AuthError = Error?.status === 401 ? "AUTH_REQUIRED" : "SOCKET_TICKET_UNAVAILABLE";
-        Finish({ ticket: "", socketAuthError: AuthError, deviceSignature: DeviceSignature, tabId: TabId });
+    if (!Auth?.sessionToken || !Auth?.bearerToken) {
+        Callback({ sessionToken: "", bearerToken: "", socketAuthError: "AUTH_REQUIRED", deviceSignature: DeviceSignature, tabId: TabId });
+        return;
+    }
+    Callback({
+        sessionToken: Auth.sessionToken,
+        bearerToken: Auth.bearerToken,
+        deviceSignature: DeviceSignature,
+        tabId: TabId
     });
 }
 
@@ -601,6 +595,12 @@ function ShowOtherSessionFound(Username = "") {
     setTimeout(() => {
         const Token = GetAuthToken();
         if (!Token) {
+            try {
+                if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
+                    window.parent.StoryShell.Navigate("auth.html", { replace: true });
+                    return;
+                }
+            } catch {}
             window.location.replace(BuildStoryUrl("auth.html"));
             return;
         }
@@ -643,6 +643,10 @@ function HandleStorySessionMessage(Message) {
         : "0";
     if (IncomingMarker === StoryTabAuthToken) return;
     StoryTabAuthToken = IncomingMarker;
+    // Another tab changed accounts or signed out. Drop this tab's module-only
+    // credentials too; the storage event contains no credentials itself.
+    GetStoryAuthMemory()?.clear();
+    StopStoryMusicForSignedOutState();
     ShowOtherSessionFound(Message.username || "");
 }
 
@@ -690,12 +694,17 @@ function DispatchStoryAuthState(Authenticated) {
     } catch {}
 }
 
-function GetAuthToken() {
+function GetStoryAuthMemory() {
     try {
-        return localStorage.getItem(STORY_COOKIE_SESSION_MARKER_KEY) === "1" ? "cookie-session" : "";
+        const Host = window.parent && window.parent !== window ? window.parent : window;
+        return Host.StoryAuthMemory || null;
     } catch {
-        return "";
+        return null;
     }
+}
+
+function GetAuthToken() {
+    return GetStoryAuthMemory()?.isAuthenticated() ? "memory-session" : "";
 }
 
 function GetAccountSwitchSourceUsername() {
@@ -712,13 +721,13 @@ async function BeginAccountSwitch(Username) {
     else ClearAccountSwitchSource();
     StopStoryMusicForSignedOutState();
     try {
-        if (GetAuthToken()) await ApiRequest("/api/session", { method: "DELETE", timeoutMs: 4000 });
+        if (GetAuthToken()) await ApiRequest("/api/session", { method: "DELETE", timeoutMs: 4000, preserveAuthOn401: true });
     } catch {}
     SetAuthToken("");
     BroadcastStorySession("");
     try {
         if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
-            window.parent.StoryShell.Exit("auth.html", true);
+            window.parent.StoryShell.Navigate("auth.html", { replace: true });
             return;
         }
     } catch {}
@@ -726,50 +735,50 @@ async function BeginAccountSwitch(Username) {
 }
 
 function SetAuthToken(Token) {
+    const AuthMemory = GetStoryAuthMemory();
     const WasAuthenticated = Boolean(GetAuthToken());
     try {
         localStorage.removeItem(STORY_AUTH_TOKEN_KEY);
         localStorage.removeItem(STORY_LEGACY_AUTH_TOKEN_KEY);
+        localStorage.removeItem(STORY_COOKIE_SESSION_MARKER_KEY);
+        localStorage.removeItem(STORY_AUTH_VALIDATED_AT_KEY);
         sessionStorage.removeItem(STORY_LEGACY_AUTH_TOKEN_KEY);
         localStorage.removeItem(STORY_SAVED_ACCOUNTS_KEY);
     } catch {}
-    if (Token) {
+
+    if (Token && AuthMemory?.isAuthenticated()) {
         if (!WasAuthenticated) ClearLastKnownStoryState();
-        try { localStorage.setItem(STORY_COOKIE_SESSION_MARKER_KEY, "1"); } catch {}
         ClearAccountSwitchSource();
         StoryTabAuthToken = "1:" + String(GetLastKnownProfileResult()?.profile?.username || "").toLowerCase();
         DispatchStoryAuthState(true);
         return;
     }
+
+    AuthMemory?.clear();
     StopStoryMusicForSignedOutState();
     ClearLastKnownStoryState();
-    try {
-        localStorage.removeItem(STORY_COOKIE_SESSION_MARKER_KEY);
-        localStorage.removeItem(STORY_AUTH_VALIDATED_AT_KEY);
-    } catch {}
     StoryTabAuthToken = "0";
     DispatchStoryAuthState(false);
 }
 
 function MarkAuthValidated() {
-    localStorage.setItem(STORY_AUTH_VALIDATED_AT_KEY, String(Date.now()));
+    GetStoryAuthMemory()?.markValidated();
 }
 
 function WasAuthRecentlyValidated() {
-    const ValidatedAt = Number(localStorage.getItem(STORY_AUTH_VALIDATED_AT_KEY) || 0);
-    return ValidatedAt > 0 && Date.now() - ValidatedAt < STORY_AUTH_VALIDATION_WINDOW;
+    return Boolean(GetStoryAuthMemory()?.wasRecentlyValidated(STORY_AUTH_VALIDATION_WINDOW));
 }
 
 async function LogoutAccount() {
     StopStoryMusicForSignedOutState();
     try {
-        if (GetAuthToken()) await ApiRequest("/api/session", { method: "DELETE", timeoutMs: 2500 });
+        if (GetAuthToken()) await ApiRequest("/api/session", { method: "DELETE", timeoutMs: 2500, preserveAuthOn401: true });
     } catch {}
     SetAuthToken("");
     BroadcastStorySession("");
     try {
         if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
-            window.parent.StoryShell.Exit("auth.html", true);
+            window.parent.StoryShell.Navigate("auth.html", { replace: true });
             return;
         }
     } catch {}
@@ -821,9 +830,17 @@ async function ApiRequest(Path, Options = {}) {
         const Timeout = window.setTimeout(() => Controller.abort(), TimeoutMs);
         let Response;
         try {
-            Response = await fetch(`${ServerUrl}${Path}`, {
-                ...RequestOptions, credentials: "include", headers: RequestHeaders, cache: "no-store", signal: Controller.signal
-            });
+            const AuthMemory = GetStoryAuthMemory();
+            const FetchOptions = {
+                ...RequestOptions,
+                credentials: "omit",
+                headers: RequestHeaders,
+                cache: "no-store",
+                signal: Controller.signal
+            };
+            Response = AuthMemory?.fetch
+                ? await AuthMemory.fetch(`${ServerUrl}${Path}`, FetchOptions)
+                : await fetch(`${ServerUrl}${Path}`, FetchOptions);
         } catch (Error) {
             if (Attempt < MaxAttempts - 1) {
                 await new Promise(Resolve => window.setTimeout(Resolve, 250));
@@ -856,16 +873,29 @@ async function ApiRequest(Path, Options = {}) {
     }
     throw new Error("The server request could not be completed.");
 }
-async function CompleteCookieAccountSignIn(Result, Username) {
-    // Do not navigate to the app just because /login or /register returned 200.
-    // Verify that the browser actually received and can use the HttpOnly session.
-    const Session = await ApiRequest("/api/me", { timeoutMs: 12000 });
-    if (!Session?.profile?.username) {
-        throw new Error("The server accepted the sign-in but did not establish a secure browser session. Please try again.");
+async function CompleteMemoryAccountSignIn(Result, Username) {
+    const AuthMemory = GetStoryAuthMemory();
+    if (!AuthMemory?.install({
+        sessionToken: Result?.sessionToken,
+        bearerToken: Result?.bearerToken
+    })) {
+        throw new Error("The server did not return valid session credentials. Please try again.");
     }
 
-    const VerifiedResult = { ...Result, profile: Session.profile };
-    SetAuthToken("cookie-session");
+    let Session;
+    try {
+        Session = await ApiRequest("/api/me", { timeoutMs: 12000 });
+    } catch (Error) {
+        AuthMemory.clear();
+        throw Error;
+    }
+    if (!Session?.profile?.username) {
+        AuthMemory.clear();
+        throw new Error("The server accepted the sign-in but the new session could not be verified. Please try again.");
+    }
+
+    const VerifiedResult = { profile: Session.profile, save: Result?.save || null };
+    SetAuthToken("memory-session");
     StoreLastKnownProfileResult(VerifiedResult);
     if (Result?.save) StoreLastKnownServerSave(Result.save);
     MarkAuthValidated();
@@ -891,7 +921,7 @@ async function RegisterAccount(Username, Password, RegistrationTicket) {
             registrationTicket: RegistrationTicket
         })
     });
-    return CompleteCookieAccountSignIn(Result, Username);
+    return CompleteMemoryAccountSignIn(Result, Username);
 }
 
 async function LoginAccount(Username, Password) {
@@ -900,7 +930,7 @@ async function LoginAccount(Username, Password) {
         method: "POST",
         body: JSON.stringify({ username: Username, password: Password })
     });
-    return CompleteCookieAccountSignIn(Result, Username);
+    return CompleteMemoryAccountSignIn(Result, Username);
 }
 
 async function GetAccountProfile() {

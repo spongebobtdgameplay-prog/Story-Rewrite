@@ -51,8 +51,14 @@ window.StoryTurnstileReady = function() {
     RenderRegistrationTurnstile();
 };
 window.addEventListener("DOMContentLoaded", async () => {
-    const Session = await (window.StoryCookieSessionReady || Promise.resolve({ authenticated: false }));
+    const Session = await (window.StoryMemorySessionReady || Promise.resolve({ authenticated: false }));
     if (Session?.authenticated || GetAuthToken()) {
+        try {
+            if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
+                window.parent.StoryShell.Navigate("main.html", { replace: true });
+                return;
+            }
+        } catch {}
         window.location.replace(BuildStoryUrl("index.html"));
         return;
     }
@@ -309,8 +315,14 @@ async function SubmitAccount(Event) {
             await LoginAccount(Username, Password);
         }
 
+        try {
+            if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
+                window.parent.StoryShell.Navigate("main.html", { replace: true });
+                return;
+            }
+        } catch {}
         const Destination = new URL(BuildStoryUrl("index.html"), window.location.href);
-        if (IsNewRegistration) Destination.hash = "main.html";
+        Destination.hash = "main.html";
         window.location.replace(Destination.href);
     } catch (Error) {
         if (AccountMode === "register" && Error?.status === 428 && Error?.data?.challengeRequired) {

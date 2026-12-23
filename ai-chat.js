@@ -564,9 +564,10 @@ async function RequestStoryBotSpeech(Text, Signal, Button) {
     const Cached = StoryBotSpeechCache.get(Button);
     if (Cached instanceof Blob && Cached.size > 0) return Cached;
 
-    const Response = await fetch(Server + "/api/tts", {
+    const AuthMemory = typeof GetStoryAuthMemory === "function" ? GetStoryAuthMemory() : null;
+    const TtsOptions = {
         method: "POST",
-        credentials: "include",
+        credentials: "omit",
         headers: {
             "Content-Type": "application/json",
             "Accept": "audio/mpeg"
@@ -577,7 +578,10 @@ async function RequestStoryBotSpeech(Text, Signal, Button) {
         }),
         signal: Signal,
         cache: "no-store"
-    });
+    };
+    const Response = AuthMemory?.fetch
+        ? await AuthMemory.fetch(Server + "/api/tts", TtsOptions)
+        : await fetch(Server + "/api/tts", TtsOptions);
 
     if (!Response.ok) {
         let Detail = "";
