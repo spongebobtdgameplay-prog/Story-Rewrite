@@ -21,7 +21,7 @@ function loadAuthMemory(fetchImpl) {
         sessionStorage: { removeItem() {} }
     };
     const Source = fs.readFileSync(require.resolve("../auth-memory.js"), "utf8");
-    vm.runInNewContext(Source, { window, Promise, String, Boolean, Number, Object, Date, Math, RegExp });
+    vm.runInNewContext(Source, { window, Headers, AbortController, Promise, String, Boolean, Number, Object, Date, Math, RegExp });
     return window.StoryAuthMemory;
 }
 
