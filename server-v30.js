@@ -299,14 +299,21 @@ async function RevokeStoryAuthSession(SessionId, SessionTokenHash, BearerTokenHa
     Account.save = NormalizeSave(Account.save);`;
         Source = Source.slice(0, AuthGateIndex) + AuthGateReplacement + Source.slice(AuthGateEndIndex + AuthGateEndAnchor.length);
 
-        const SocketAuthOld = [
-            "        const Username = VerifyToken(Socket.handshake.auth?.token);",
-            "        if (!Username) return Next(new Error(\"AUTH_REQUIRED\"));",
-            "        const Account = await GetAccountByUsername(Username);",
-            "        if (!Account) return Next(new Error(\"AUTH_REQUIRED\"));",
-            "        Socket.data.username = Account.username;"
-        ].join("\n");
-        const SocketAuthNew = [
+        const SocketMiddlewareStart = "Io.use(async (Socket, Next) => {";
+        const SocketMiddlewareEnd = "\n});";
+        const SocketMiddlewareStartIndex = Source.indexOf(SocketMiddlewareStart);
+        const SocketMiddlewareEndIndex = Source.indexOf(SocketMiddlewareEnd, SocketMiddlewareStartIndex);
+        if (
+            SocketMiddlewareStartIndex < 0 ||
+            SocketMiddlewareEndIndex <= SocketMiddlewareStartIndex ||
+            Source.indexOf(SocketMiddlewareStart, SocketMiddlewareStartIndex + SocketMiddlewareStart.length) >= 0
+        ) {
+            throw new Error("server-v30 auth patch failed: Socket.IO middleware boundaries.");
+        }
+        const SocketAuthReplacement = [
+            "Io.use(async (Socket, Next) => {",
+            "    try {",
+            "        if (!Database) return Next(new Error(\"DATABASE_UNAVAILABLE\"));",
             "        const Auth = await GetStoryAccountByCredentials(",
             "            Socket.handshake.auth?.sessionToken,",
             "            Socket.handshake.auth?.bearerToken",
@@ -315,10 +322,18 @@ async function RevokeStoryAuthSession(SessionId, SessionTokenHash, BearerTokenHa
             "        Socket.data.username = Auth.account.username;",
             "        Socket.data.sessionId = Auth.sessionId;",
             "        Socket.data.sessionTokenHash = Auth.sessionTokenHash;",
-            "        Socket.data.bearerTokenHash = Auth.bearerTokenHash;"
+            "        Socket.data.bearerTokenHash = Auth.bearerTokenHash;",
+            "        Socket.data.chatTimes = [];",
+            "        Next();",
+            "    } catch (Error) {",
+            "        console.error(\"Socket authentication failed\", Error);",
+            "        Next(new Error(\"DATABASE_UNAVAILABLE\"));",
+            "    }",
+            "});"
         ].join("\n");
-        if (Source.split(SocketAuthOld).length !== 2) throw new Error("server-v30 auth patch failed: Socket.IO authentication middleware anchor.");
-        Source = Source.replace(SocketAuthOld, SocketAuthNew);
+        Source = Source.slice(0, SocketMiddlewareStartIndex)
+            + SocketAuthReplacement
+            + Source.slice(SocketMiddlewareEndIndex + SocketMiddlewareEnd.length);
 
         const OldSocketGuardQuery = [
             '                        "WITH valid_session AS (" +',
