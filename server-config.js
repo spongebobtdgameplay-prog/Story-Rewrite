@@ -17,6 +17,7 @@ window.STORY_REWRITE_CANONICAL_URL = "https://story-rewrite-iota.vercel.app";
     if (window.top !== window.self) return;
 
     const ManagedPages = new Set([
+        "auth.html",
         "main.html",
         "levels.html",
         "dialog.html",
