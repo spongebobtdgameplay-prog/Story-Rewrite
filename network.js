@@ -593,6 +593,12 @@ function ShowOtherSessionFound(Username = "") {
     setTimeout(() => {
         const Token = GetAuthToken();
         if (!Token) {
+            try {
+                if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
+                    window.parent.StoryShell.Navigate("auth.html", { replace: true });
+                    return;
+                }
+            } catch {}
             window.location.replace(BuildStoryUrl("auth.html"));
             return;
         }
@@ -635,6 +641,10 @@ function HandleStorySessionMessage(Message) {
         : "0";
     if (IncomingMarker === StoryTabAuthToken) return;
     StoryTabAuthToken = IncomingMarker;
+    // Another tab changed accounts or signed out. Drop this tab's module-only
+    // credentials too; the storage event contains no credentials itself.
+    GetStoryAuthMemory()?.clear();
+    StopStoryMusicForSignedOutState();
     ShowOtherSessionFound(Message.username || "");
 }
 
