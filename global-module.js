@@ -703,9 +703,11 @@
     function IsCssGradientCachePage() {
         const Body = document.body;
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        // Scan the home page so each real gradient surface is passed through the
-        // per-element home opt-in above. Keep the separate shell host untouched.
-        return Boolean(Body) && !IsShellHost;
+        const IsMultiplayerPage = Boolean(Body?.classList.contains("MultiplayerPage"));
+        // Multiplayer chat updates continuously. Keep its real CSS gradients native
+        // instead of rasterizing and swapping page surfaces while a player types.
+        // GlobalModule remains active for theme, backdrop, and non-multiplayer pages.
+        return Boolean(Body) && !IsShellHost && !IsMultiplayerPage;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
