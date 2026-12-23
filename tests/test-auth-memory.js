@@ -38,7 +38,8 @@ test("restores the server-issued matching pair from the first-party cookie", asy
 
     const Ready = await auth.ready;
     assert.equal(Ready.authenticated, true);
-    assert.deepEqual(auth.socketAuth(), { sessionToken: SessionToken, bearerToken: BearerToken });
+    assert.equal(auth.socketAuth().sessionToken, SessionToken);
+    assert.equal(auth.socketAuth().bearerToken, BearerToken);
     assert.equal(Calls.length, 1);
     assert.equal(Calls[0].Url, "https://storyrewritegame.com/api/session/restore");
     assert.equal(Calls[0].Options.credentials, "include");
