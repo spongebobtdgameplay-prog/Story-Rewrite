@@ -92,7 +92,9 @@ function GetLastKnownServerSave() {
 
 function StoreLastKnownProfileResult(Result) {
     if (Result?.profile) {
-        WriteStoryLocalJson(STORY_LAST_PROFILE_KEY, Result);
+        // Only the public profile is persistent. Never copy sign-in responses
+        // or credential-bearing objects into browser storage.
+        WriteStoryLocalJson(STORY_LAST_PROFILE_KEY, { profile: Result.profile });
         ApplyStoryIdentityTitle(Result.profile);
     }
     return Result;
@@ -892,7 +894,7 @@ async function CompleteMemoryAccountSignIn(Result, Username) {
         throw new Error("The server accepted the sign-in but the new session could not be verified. Please try again.");
     }
 
-    const VerifiedResult = { ...Result, profile: Session.profile };
+    const VerifiedResult = { profile: Session.profile, save: Result?.save || null };
     SetAuthToken("memory-session");
     StoreLastKnownProfileResult(VerifiedResult);
     if (Result?.save) StoreLastKnownServerSave(Result.save);
