@@ -37,7 +37,7 @@ async function GetStoryDummyPasswordHash() {
 
         Source = Source.replace(
             VersionAnchor,
-            "const BackendVersion = 76;\\n" + PasswordHelpers
+            "const BackendVersion = 76;" + String.fromCharCode(10) + PasswordHelpers
         );
 
         const AccountCreationHashAnchor =
