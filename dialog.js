@@ -399,30 +399,58 @@ function RenderStage() {
 
 function RenderSentences() {
     const SentenceList = document.getElementById("SentenceList");
-    SentenceList.innerHTML = "";
+    if (!SentenceList) return;
+
+    const Existing = new Map(
+        Array.from(SentenceList.children)
+            .filter(Button => Button.dataset.sentenceIndex !== undefined)
+            .map(Button => [Button.dataset.sentenceIndex, Button])
+    );
 
     Stage.sentences.forEach((Text, Index) => {
-        const Button = document.createElement("button");
-        Button.className = `Sentence ${RemovedSentences.has(Index) ? "Crossed" : ""}`;
-        Button.type = "button";
+        const Key = String(Index);
+        let Button = Existing.get(Key);
+        if (Button) Existing.delete(Key);
+        else {
+            Button = document.createElement("button");
+            Button.type = "button";
+            Button.dataset.sentenceIndex = Key;
 
-        const TextNode = document.createElement("span");
-        TextNode.textContent = Text;
-        Button.appendChild(TextNode);
-
-        if (RoomCode) {
-            const VoteCount = document.createElement("span");
-            VoteCount.className = "VoteCount";
-            const Count = Number(MultiplayerState?.votes?.[Index] || 0);
-            VoteCount.textContent = `${Count}/${MultiplayerState?.voteThreshold || 1}`;
-            Button.appendChild(VoteCount);
+            const TextNode = document.createElement("span");
+            TextNode.className = "SentenceText";
+            Button.appendChild(TextNode);
+            Button.addEventListener("click", () => ToggleSentence(Index));
         }
 
-        Button.addEventListener("click", () => ToggleSentence(Index));
-        SentenceList.appendChild(Button);
+        const ClassName = `Sentence ${RemovedSentences.has(Index) ? "Crossed" : ""}`;
+        if (Button.className !== ClassName) Button.className = ClassName;
+
+        const TextNode = Button.querySelector(".SentenceText");
+        if (TextNode && TextNode.textContent !== Text) TextNode.textContent = Text;
+
+        let VoteCount = Button.querySelector(".VoteCount");
+        if (RoomCode) {
+            if (!VoteCount) {
+                VoteCount = document.createElement("span");
+                VoteCount.className = "VoteCount";
+                Button.appendChild(VoteCount);
+            }
+            const VoteText = `${Number(MultiplayerState?.votes?.[Index] || 0)}/${MultiplayerState?.voteThreshold || 1}`;
+            if (VoteCount.textContent !== VoteText) VoteCount.textContent = VoteText;
+        } else if (VoteCount) {
+            VoteCount.remove();
+        }
+
+        const CurrentAtIndex = SentenceList.children[Index] || null;
+        if (CurrentAtIndex !== Button) SentenceList.insertBefore(Button, CurrentAtIndex);
     });
 
-    document.getElementById("CrossedCount").textContent = RemovedSentences.size;
+    for (const Button of Existing.values()) Button.remove();
+
+    const CrossedCount = document.getElementById("CrossedCount");
+    if (CrossedCount && CrossedCount.textContent !== String(RemovedSentences.size)) {
+        CrossedCount.textContent = String(RemovedSentences.size);
+    }
 }
 
 function ToggleSentence(Index) {
@@ -453,40 +481,92 @@ function ToggleSentence(Index) {
 
 function RenderRemainingStory() {
     const Caption = document.getElementById("SceneCaption");
-    const Remaining = Stage.sentences
-        .map((Text, Index) => ({ Text, Index }))
-        .filter(Line => !RemovedSentences.has(Line.Index));
+    if (!Caption) return;
 
-    Caption.innerHTML = Remaining.length
-        ? Remaining.map(Line => `<div class="RemainingLine">${EscapeText(Line.Text)}</div>`).join("")
-        : `<div class="RemainingLine">Nothing remains on the page.</div>`;
+    const Remaining = Stage.sentences
+        .map((Text, Index) => ({ Text, Index, Key: String(Index) }))
+        .filter(Line => !RemovedSentences.has(Line.Index));
+    const Lines = Remaining.length
+        ? Remaining
+        : [{ Text: "Nothing remains on the page.", Index: -1, Key: "empty" }];
+
+    const Existing = new Map(
+        Array.from(Caption.children)
+            .filter(Element => Element.dataset.sentenceIndex !== undefined)
+            .map(Element => [Element.dataset.sentenceIndex, Element])
+    );
+
+    Lines.forEach((Line, Index) => {
+        let Element = Existing.get(Line.Key);
+        if (Element) Existing.delete(Line.Key);
+        else {
+            Element = document.createElement("div");
+            Element.className = "RemainingLine";
+            Element.dataset.sentenceIndex = Line.Key;
+        }
+
+        if (Element.textContent !== Line.Text) Element.textContent = Line.Text;
+        const CurrentAtIndex = Caption.children[Index] || null;
+        if (CurrentAtIndex !== Element) Caption.insertBefore(Element, CurrentAtIndex);
+    });
+
+    for (const Element of Existing.values()) Element.remove();
 }
 
 function RenderLives() {
     EnsureStoryLifeHeartVisuals();
     const Lives = RoomCode ? Number(MultiplayerState?.lives ?? 3) : Number(Save?.lives ?? 3);
-    const MaxLives = RoomCode ? Number(MultiplayerState?.maxLives ?? 3) : Number(Save?.maxLives ?? 3);
-    document.getElementById("LivesLabel").textContent = RoomCode ? "Team lives" : "Lives";
+    const MaxLives = Math.max(0, Number(RoomCode ? MultiplayerState?.maxLives ?? 3 : Save?.maxLives ?? 3));
+    const LivesLabel = document.getElementById("LivesLabel");
+    if (LivesLabel) {
+        const Label = RoomCode ? "Team lives" : "Lives";
+        if (LivesLabel.textContent !== Label) LivesLabel.textContent = Label;
+    }
+
     const Container = document.getElementById("LivesHearts");
-    Container.innerHTML = "";
+    if (!Container) return;
+
+    while (Container.children.length > MaxLives) Container.lastElementChild?.remove();
 
     const HeartPath = "M12 20.7 3.5 12.8C.9 10.4 1.1 6.5 3.9 4.5c2.45-1.77 5.73-1.32 8.1.86 2.37-2.18 5.65-2.63 8.1-.86 2.8 2 3 5.9.4 8.3L12 20.7Z";
 
     for (let Index = 0; Index < MaxLives; Index += 1) {
         const Active = Index < Lives;
-        const Heart = document.createElement("span");
-        Heart.className = `LifeHeart ${Active ? "StoryHeartActive" : "StoryHeartEmpty Empty"}`;
-        Heart.setAttribute("aria-hidden", "true");
-        Heart.style.setProperty("color", Active ? "#ff1738" : "#6d625d", "important");
-        Heart.style.setProperty(
-            "animation",
-            Active ? "LifeHeartBeat .86s cubic-bezier(.34,1.56,.64,1) infinite" : "none",
-            "important"
-        );
-        Heart.style.setProperty("transform-origin", "center", "important");
-        Heart.style.setProperty("will-change", Active ? "transform, filter" : "auto", "important");
-        Heart.innerHTML = `<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="${HeartPath}" style="fill:${Active ? "#ff1738" : "#6d625d"} !important;color:${Active ? "#ff1738" : "#6d625d"} !important"></path></svg>`;
-        Container.appendChild(Heart);
+        const Heart = Container.children[Index] || document.createElement("span");
+
+        if (!Heart.isConnected) {
+            Heart.setAttribute("aria-hidden", "true");
+            Heart.innerHTML = `<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="${HeartPath}"></path></svg>`;
+            Container.appendChild(Heart);
+        }
+
+        const ClassName = `LifeHeart ${Active ? "StoryHeartActive" : "StoryHeartEmpty Empty"}`;
+        if (Heart.className !== ClassName) Heart.className = ClassName;
+
+        const Color = Active ? "#ff1738" : "#6d625d";
+        if (Heart.style.getPropertyValue("color") !== Color) {
+            Heart.style.setProperty("color", Color, "important");
+        }
+
+        const Animation = Active
+            ? "LifeHeartBeat .86s cubic-bezier(.34,1.56,.64,1) infinite"
+            : "none";
+        if (Heart.style.getPropertyValue("animation") !== Animation) {
+            Heart.style.setProperty("animation", Animation, "important");
+        }
+        if (Heart.style.getPropertyValue("transform-origin") !== "center") {
+            Heart.style.setProperty("transform-origin", "center", "important");
+        }
+        const WillChange = Active ? "transform, filter" : "auto";
+        if (Heart.style.getPropertyValue("will-change") !== WillChange) {
+            Heart.style.setProperty("will-change", WillChange, "important");
+        }
+
+        const Path = Heart.querySelector("path");
+        if (Path) {
+            if (Path.style.getPropertyValue("fill") !== Color) Path.style.setProperty("fill", Color, "important");
+            if (Path.style.getPropertyValue("color") !== Color) Path.style.setProperty("color", Color, "important");
+        }
     }
 }
 
@@ -529,8 +609,41 @@ function BuildSceneVisual(Mode = "active") {
     `;
 }
 
+function SetTextIfChanged(Element, Value) {
+    const Text = String(Value ?? "");
+    if (Element && Element.textContent !== Text) Element.textContent = Text;
+}
+
 function RenderIllustration() {
-    document.getElementById("Illustration").innerHTML = BuildSceneVisual(LastCheckFailed ? "failure" : "active");
+    const Container = document.getElementById("Illustration");
+    if (!Container) return;
+
+    const Mode = LastCheckFailed ? "failure" : "active";
+    let Scene = Container.querySelector(".GameScene");
+    if (!Scene) {
+        Container.innerHTML = BuildSceneVisual(Mode);
+        return;
+    }
+
+    const Theme = EscapeText(World.theme || Stage.theme || "fromville");
+    const StateClass = Mode === "failure" ? "SceneMode-failure" : "SceneMode-active";
+    const SceneClass = `GameScene SceneTheme-${Theme} ${StateClass}`;
+    if (Scene.className !== SceneClass) Scene.className = SceneClass;
+
+    const Kicker = `WORLD ${World.number} · LEVEL ${Stage.levelNumber}`;
+    const Title = Stage.name;
+    const FooterRight = Mode === "failure" ? "SURVIVAL FAILED" : `${RemovedSentences.size} CROSSED OUT`;
+    const Top = Scene.querySelector(".SceneHudTop");
+    const Focus = Scene.querySelector(".SceneFocus");
+    const Bottom = Scene.querySelector(".SceneHudBottom");
+
+    SetTextIfChanged(Top?.children[0], Kicker);
+    SetTextIfChanged(Top?.querySelector(".SceneStateBadge"), GetSceneStateLabel(Mode));
+    SetTextIfChanged(Scene.querySelector(".SceneChapter"), World.shortName || World.name);
+    SetTextIfChanged(Focus?.querySelector("h3"), Title);
+    SetTextIfChanged(Focus?.querySelector("p"), GetSceneMessage(Mode));
+    SetTextIfChanged(Bottom?.children[0], World.shortName || World.name);
+    SetTextIfChanged(Bottom?.children[1], FooterRight);
 }
 
 async function CheckStage() {
@@ -855,17 +968,31 @@ function StartMultiplayer() {
 }
 
 function ApplyRoomState(State) {
+    const PreviousSelected = RemovedSentences;
+    const NextSelected = new Set(State.selectedIndexes || []);
+    const SelectionChanged = PreviousSelected.size !== NextSelected.size
+        || Array.from(PreviousSelected).some(Index => !NextSelected.has(Index));
+
     MultiplayerState = State;
-    RemovedSentences = new Set(State.selectedIndexes || []);
+    RemovedSentences = NextSelected;
+
+    // Renderers reconcile against existing nodes. A vote or chat update must
+    // not tear down the sentence list, animated hearts, story lines, or scene.
     RenderLives();
     RenderSentences();
-    RenderRemainingStory();
-    RenderIllustration();
-    document.getElementById("MultiplayerVoteLabel").textContent = `Majority ${State.voteThreshold}`;
+    if (SelectionChanged) {
+        RenderRemainingStory();
+        RenderIllustration();
+    }
 
+    const VoteLabel = document.getElementById("MultiplayerVoteLabel");
+    const VoteText = `Majority ${State.voteThreshold}`;
+    SetTextIfChanged(VoteLabel, VoteText);
+
+    const CheckButton = document.getElementById("CheckButton");
     const IsHost = State.hostUsername === Profile.username;
-    document.getElementById("CheckButton").textContent = IsHost ? "Check Team Survival" : `Host ${State.hostUsername} Checks`;
-    document.getElementById("CheckButton").disabled = !IsHost;
+    SetTextIfChanged(CheckButton, IsHost ? "Check Team Survival" : `Host ${State.hostUsername} Checks`);
+    if (CheckButton && CheckButton.disabled !== !IsHost) CheckButton.disabled = !IsHost;
 
     const Chat = document.getElementById("GameChatMessages");
     if (Chat && Chat.childElementCount === 0 && State.messages) {
