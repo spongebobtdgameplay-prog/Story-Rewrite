@@ -701,19 +701,18 @@
             }
         }
     }
+    function IsLiveMultiplayerPage() {
+        const Body = document.body;
+        return Boolean(Body?.classList.contains("MultiplayerPage"))
+            || Boolean(Body?.classList.contains("GamePage") &&
+                new URLSearchParams(window.location.search || "").get("room"));
+    }
     function IsCssGradientCachePage() {
         const Body = document.body;
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        const IsMultiplayerPage = Boolean(Body?.classList.contains("MultiplayerPage"));
-        const IsActiveCoopGame = Boolean(
-            Body?.classList.contains("GamePage") &&
-            new URLSearchParams(window.location.search || "").get("room")
-        );
-
-        // The active multiplayer game is dialog.html?stage=...&room=....
-        // Keep GlobalModule, the theme, backdrop, gradient tags, and named
-        // surfaces active, but never rasterize per-child CSS gradients there.
-        return Boolean(Body) && !IsShellHost && !IsMultiplayerPage && !IsActiveCoopGame;
+        // GlobalModule's first-pass gradient cache stays enabled on multiplayer.
+        // Stable UI nodes prevent room updates from invalidating these snapshots.
+        return Boolean(Body) && !IsShellHost;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -1459,7 +1458,7 @@
         })
     });
 
-    if (typeof ResizeObserver === "function") {
+    if (!IsLiveMultiplayerPage() && typeof ResizeObserver === "function") {
         SurfaceResizeObserver = new ResizeObserver(Entries => {
             for (const Entry of Entries) {
                 const Element = Entry.target;
@@ -1492,7 +1491,7 @@
     }
     Root.dataset.storyGradientTagger = "1";
 
-    if (IsCssGradientCachePage() && typeof ResizeObserver === "function") {
+    if (IsCssGradientCachePage() && !IsLiveMultiplayerPage() && typeof ResizeObserver === "function") {
         CssGradientResizeObserver = new ResizeObserver(Entries => {
             for (const Entry of Entries) ApplyCssGradientToElement(Entry.target);
         });
