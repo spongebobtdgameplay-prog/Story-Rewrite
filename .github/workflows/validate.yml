@@ -17,6 +17,11 @@ jobs:
       - run: node --check server-v29.js
       - run: node --check server-v30.js
       - run: node --check server-v31.js
+      - run: node --check server-v32.js
+      - run: node --check server-auth-cookie.js
+      - run: node --check auth-memory.js
+      - run: node --check auth-bootstrap.js
+      - run: node --test tests/test-server-auth-cookie.js tests/test-auth-memory.js tests/test-storybot-inline-markdown.js
       - run: node --check password-hashing.js
       - run: node --check server-think-runtime.js
       - run: node scripts/test-multiplayer-preflight.js
