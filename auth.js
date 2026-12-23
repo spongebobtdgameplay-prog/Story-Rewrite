@@ -51,7 +51,7 @@ window.StoryTurnstileReady = function() {
     RenderRegistrationTurnstile();
 };
 window.addEventListener("DOMContentLoaded", async () => {
-    const Session = await (window.StoryMemorySessionReady || window.StoryCookieSessionReady || Promise.resolve({ authenticated: false }));
+    const Session = await (window.StoryMemorySessionReady || Promise.resolve({ authenticated: false }));
     if (Session?.authenticated || GetAuthToken()) {
         try {
             if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
