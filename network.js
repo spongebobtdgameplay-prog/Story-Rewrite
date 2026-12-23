@@ -871,7 +871,7 @@ async function ApiRequest(Path, Options = {}) {
     }
     throw new Error("The server request could not be completed.");
 }
-async function CompleteCookieAccountSignIn(Result, Username) {
+async function CompleteMemoryAccountSignIn(Result, Username) {
     const AuthMemory = GetStoryAuthMemory();
     if (!AuthMemory?.install({
         sessionToken: Result?.sessionToken,
@@ -919,7 +919,7 @@ async function RegisterAccount(Username, Password, RegistrationTicket) {
             registrationTicket: RegistrationTicket
         })
     });
-    return CompleteCookieAccountSignIn(Result, Username);
+    return CompleteMemoryAccountSignIn(Result, Username);
 }
 
 async function LoginAccount(Username, Password) {
@@ -928,7 +928,7 @@ async function LoginAccount(Username, Password) {
         method: "POST",
         body: JSON.stringify({ username: Username, password: Password })
     });
-    return CompleteCookieAccountSignIn(Result, Username);
+    return CompleteMemoryAccountSignIn(Result, Username);
 }
 
 async function GetAccountProfile() {
