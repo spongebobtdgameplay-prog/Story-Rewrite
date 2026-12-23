@@ -15,6 +15,9 @@ jobs:
           node-version: 22
       - run: npm install --package-lock=false
       - run: node --check server-v29.js
+      - run: node --check server-v30.js
+      - run: node --check server-v31.js
+      - run: node --check password-hashing.js
       - run: node --check server-think-runtime.js
       - run: node scripts/test-multiplayer-preflight.js
       - run: node --check server-v8.js
@@ -26,6 +29,7 @@ jobs:
       - run: node --check server-v28.js
       - run: node --check chat-filter.js
       - run: node scripts/test-chat-filter.js
+      - run: node scripts/test-password-hashing.js
       - name: Validate generated backend session patch anchors
         run: PORT=0 node -e "require('./server.js'); process.exit(0)"
       - run: node --check server-config.js
