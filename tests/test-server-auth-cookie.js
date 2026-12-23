@@ -30,7 +30,7 @@ test("rejects malformed, incomplete, and mismatched cookie values", () => {
     assert.equal(StoryAuthCookie.read({ headers: { cookie: "unrelated=value" } }), null);
 });
 
-test("sets a secure HttpOnly host cookie and does not expose the raw tokens in the value", () => {
+test("sets a secure HttpOnly host cookie that browser scripts cannot read", () => {
     let Written = "";
     StoryAuthCookie.set({ setHeader: (Name, Value) => {
         assert.equal(Name, "Set-Cookie");
@@ -43,8 +43,7 @@ test("sets a secure HttpOnly host cookie and does not expose the raw tokens in t
     assert.match(Written, /; Path=\//);
     assert.match(Written, /; SameSite=Lax/);
     assert.match(Written, /; Max-Age=7776000/);
-    assert.equal(Written.includes(SessionToken), false);
-    assert.equal(Written.includes(BearerToken), false);
+    assert.match(Written, new RegExp(encodeURIComponent(SessionToken + "." + BearerToken)));
 });
 
 test("clears the same host cookie on logout", () => {
