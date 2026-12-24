@@ -563,12 +563,19 @@
             delete Element.dataset.storyGradientRendered;
         };
     }
+    function IsLiveMultiplayerPage() {
+        const Body = document.body;
+        return Boolean(Body?.classList.contains("MultiplayerPage"))
+            || Boolean(Body?.classList.contains("GamePage") &&
+                new URLSearchParams(window.location.search || "").get("room"));
+    }
+
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1||!Element.isConnected)return;
-        // Hidden submenu descendants have no layout box. Do not snapshot them
-        // at the 1x1 fallback size; the class observer processes their subtree
-        // when the containing panel becomes visible.
-        if(typeof Element.getClientRects === "function" && Element.getClientRects().length === 0)return;
+        // Only multiplayer/game submenus need deferred snapshots. Preserve the
+        // existing home/auth behavior, including intentionally hidden badges.
+        if(IsLiveMultiplayerPage() && typeof Element.getClientRects === "function"
+            && Element.getClientRects().length === 0)return;
 
         // Keep the shared page backdrop native, but let every other main-page
         // surface with a supported gradient use GlobalModule's synchronous cache.
