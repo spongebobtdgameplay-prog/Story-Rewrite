@@ -16,67 +16,6 @@ if (typeof ToggleSentence === "function" && !ToggleSentence.V11Wrapped) {
     ToggleSentence = WrappedToggleSentence;
 }
 
-if (typeof RenderSentences === "function" && !RenderSentences.V11Wrapped) {
-    const WrappedRenderSentences = function() {
-        const SentenceList = document.getElementById("SentenceList");
-        if (!SentenceList || !Stage) return;
-
-        SentenceList.innerHTML = "";
-
-        Stage.sentences.forEach((Text, Index) => {
-            const Button = document.createElement("button");
-            Button.className = `Sentence NumberedSentence ${RemovedSentences.has(Index) ? "Crossed" : ""}`;
-            Button.type = "button";
-            Button.dataset.option = String(Index + 1);
-
-            const NumberBadge = document.createElement("span");
-            NumberBadge.className = "SentenceOptionNumber";
-            NumberBadge.textContent = String(Index + 1);
-            Button.appendChild(NumberBadge);
-
-            const Content = document.createElement("span");
-            Content.className = "SentenceOptionContent";
-
-            const TextNode = document.createElement("span");
-            TextNode.className = "SentenceOptionText";
-            TextNode.textContent = Text;
-            Content.appendChild(TextNode);
-
-            if (RoomCode) {
-                const VoteUsers = Array.isArray(MultiplayerState?.voteUsers?.[Index])
-                    ? MultiplayerState.voteUsers[Index]
-                    : [];
-                const Count = Number(MultiplayerState?.votes?.[Index] || 0);
-
-                const VoteMeta = document.createElement("span");
-                VoteMeta.className = "SentenceVoteMeta";
-
-                const VoteCount = document.createElement("span");
-                VoteCount.className = "VoteCount";
-                VoteCount.textContent = `${Count}/${MultiplayerState?.voteThreshold || 1}`;
-                VoteMeta.appendChild(VoteCount);
-
-                const Voters = document.createElement("span");
-                Voters.className = "SentenceVoters";
-                Voters.textContent = VoteUsers.length ? VoteUsers.join(", ") : "No votes yet";
-                VoteMeta.appendChild(Voters);
-
-                Content.appendChild(VoteMeta);
-            }
-
-            Button.appendChild(Content);
-            Button.addEventListener("click", () => ToggleSentence(Index));
-            SentenceList.appendChild(Button);
-        });
-
-        const CrossedCount = document.getElementById("CrossedCount");
-        if (CrossedCount) CrossedCount.textContent = String(RemovedSentences.size);
-    };
-
-    WrappedRenderSentences.V11Wrapped = true;
-    RenderSentences = WrappedRenderSentences;
-}
-
 if (typeof CheckStage === "function" && !CheckStage.V11Wrapped) {
     const BaseCheckStage = CheckStage;
 
@@ -234,28 +173,6 @@ async function UseRevive() {
     }
 }
 
-if (typeof RenderLives === "function" && !RenderLives.V11Wrapped) {
-    const BaseRenderLives = RenderLives;
-    const WrappedRenderLives = function(...Arguments) {
-        const Result = BaseRenderLives(...Arguments);
-        SyncReviveUi();
-        return Result;
-    };
-    WrappedRenderLives.V11Wrapped = true;
-    RenderLives = WrappedRenderLives;
-}
-
-if (typeof ApplyRoomState === "function" && !ApplyRoomState.V11Wrapped) {
-    const BaseApplyRoomState = ApplyRoomState;
-    const WrappedApplyRoomState = function(State) {
-        const Result = BaseApplyRoomState(State);
-        SyncReviveUi();
-        return Result;
-    };
-    WrappedApplyRoomState.V11Wrapped = true;
-    ApplyRoomState = WrappedApplyRoomState;
-}
-
 if (typeof HandleMultiplayerOutcome === "function" && !HandleMultiplayerOutcome.V11Wrapped) {
     const BaseHandleMultiplayerOutcome = HandleMultiplayerOutcome;
     const WrappedHandleMultiplayerOutcome = function(Result) {
@@ -411,25 +328,52 @@ function RenderStoryBranchUiV12() {
 
     if (!Panel || !Choices) return;
     Panel.classList.toggle("Hidden", Branches.length < 2);
-    if (Branches.length < 2) return;
+    if (Branches.length < 2) {
+        Choices.replaceChildren();
+        return;
+    }
 
     const Selected = GetSelectedBranchIdV12();
     const IsHost = IsStoryPowerHostV12();
+    const Existing = new Map(
+        Array.from(Choices.children)
+            .filter(Button => Button.dataset.branchId !== undefined)
+            .map(Button => [Button.dataset.branchId, Button])
+    );
 
-    Choices.innerHTML = "";
-    for (const Branch of Branches) {
-        const Button = document.createElement("button");
-        Button.type = "button";
-        Button.className = `BranchChoice ${Branch.id === Selected ? "Selected" : ""}`;
-        Button.disabled = RoomCode && !IsHost;
-        Button.innerHTML = `<strong></strong><span></span>`;
-        Button.querySelector("strong").textContent = String(Branch.label || "Route");
-        Button.querySelector("span").textContent = String(Branch.description || "");
-        Button.addEventListener("click", () => SelectStoryBranchV12(Branch.id));
-        Choices.appendChild(Button);
-    }
+    Branches.forEach((Branch, Index) => {
+        const Key = String(Branch.id || "");
+        let Button = Existing.get(Key);
+        if (Button) Existing.delete(Key);
+        else {
+            Button = document.createElement("button");
+            Button.type = "button";
+            Button.dataset.branchId = Key;
+
+            const Label = document.createElement("strong");
+            const Description = document.createElement("span");
+            Button.append(Label, Description);
+            Button.addEventListener("click", () => SelectStoryBranchV12(Key));
+        }
+
+        const ClassName = `BranchChoice ${Key === Selected ? "Selected" : ""}`;
+        if (Button.className !== ClassName) Button.className = ClassName;
+        const Disabled = Boolean(RoomCode && !IsHost);
+        if (Button.disabled !== Disabled) Button.disabled = Disabled;
+
+        const Label = Button.querySelector("strong");
+        const Description = Button.querySelector("span");
+        const LabelText = String(Branch.label || "Route");
+        const DescriptionText = String(Branch.description || "");
+        if (Label && Label.textContent !== LabelText) Label.textContent = LabelText;
+        if (Description && Description.textContent !== DescriptionText) Description.textContent = DescriptionText;
+
+        const CurrentAtIndex = Choices.children[Index] || null;
+        if (CurrentAtIndex !== Button) Choices.insertBefore(Button, CurrentAtIndex);
+    });
+
+    for (const Button of Existing.values()) Button.remove();
 }
-
 function SelectStoryBranchV12(BranchId) {
     const Branches = Array.isArray(Stage?.branches) ? Stage.branches : [];
     if (!Branches.some(Branch => Branch.id === BranchId)) return;
@@ -772,52 +716,6 @@ if (typeof ToggleSentence === "function" && !ToggleSentence.V12Wrapped) {
     };
     WrappedToggleSentenceV12.V12Wrapped = true;
     ToggleSentence = WrappedToggleSentenceV12;
-}
-
-if (typeof RenderSentences === "function" && !RenderSentences.V12Wrapped) {
-    const BaseRenderSentencesV12 = RenderSentences;
-    const WrappedRenderSentencesV12 = function(...Arguments) {
-        const Result = BaseRenderSentencesV12(...Arguments);
-        RenderStoryPowerUiV12();
-        return Result;
-    };
-    WrappedRenderSentencesV12.V12Wrapped = true;
-    RenderSentences = WrappedRenderSentencesV12;
-}
-
-if (typeof RenderStage === "function" && !RenderStage.V12Wrapped) {
-    const BaseRenderStageV12 = RenderStage;
-    const WrappedRenderStageV12 = function(...Arguments) {
-        const Result = BaseRenderStageV12(...Arguments);
-        EnsureStoryFeatureUiV12();
-        RenderStoryBranchUiV12();
-        RenderTeamClueV12();
-        RenderStoryPowerUiV12();
-
-        if (RoomCode) {
-            RefreshStoryDangerUiV12();
-            EnsureStoryDangerLoopV12();
-        } else StartSingleStoryDangerV12();
-
-        return Result;
-    };
-    WrappedRenderStageV12.V12Wrapped = true;
-    RenderStage = WrappedRenderStageV12;
-}
-
-if (typeof ApplyRoomState === "function" && !ApplyRoomState.V12Wrapped) {
-    const BaseApplyRoomStateV12 = ApplyRoomState;
-    const WrappedApplyRoomStateV12 = function(State) {
-        const Result = BaseApplyRoomStateV12(State);
-        RenderStoryBranchUiV12();
-        RenderTeamClueV12();
-        RenderStoryPowerUiV12();
-        RefreshStoryDangerUiV12();
-        EnsureStoryDangerLoopV12();
-        return Result;
-    };
-    WrappedApplyRoomStateV12.V12Wrapped = true;
-    ApplyRoomState = WrappedApplyRoomStateV12;
 }
 
 if (typeof CheckServerStage === "function" && !CheckServerStage.V12Wrapped) {
