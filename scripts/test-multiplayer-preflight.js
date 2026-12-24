@@ -40,10 +40,11 @@ Assert(
 );
 
 Assert(
-    GlobalModule.includes("Element.getClientRects().length === 0")
+    GlobalModule.includes("IsLiveMultiplayerPage() && typeof Element.getClientRects")
         && GlobalModule.includes("ApplyCssGradientTree(Record.target, true)")
-        && !GlobalModule.includes("IsLiveMultiplayerPage"),
-    "GlobalModule must skip hidden 1x1 snapshots, refresh revealed submenu descendants, and keep its live resize engine enabled."
+        && GlobalModule.includes("function IsLiveMultiplayerPage()")
+        && !GlobalModule.includes("if (!IsLiveMultiplayerPage() && typeof ResizeObserver"),
+    "GlobalModule must skip hidden 1x1 snapshots only on multiplayer/game pages, refresh revealed submenu descendants, and keep its live resize engine enabled."
 );
 
 Assert(
