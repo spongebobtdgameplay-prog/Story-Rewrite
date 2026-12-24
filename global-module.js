@@ -564,7 +564,11 @@
         };
     }
     function ApplyCssGradientToElement(Element, Force = false) {
-        if(!Element||Element.nodeType!==1)return;
+        if(!Element||Element.nodeType!==1||!Element.isConnected)return;
+        // Hidden submenu descendants have no layout box. Do not snapshot them
+        // at the 1x1 fallback size; the class observer processes their subtree
+        // when the containing panel becomes visible.
+        if(typeof Element.getClientRects === "function" && Element.getClientRects().length === 0)return;
 
         // Keep the shared page backdrop native, but let every other main-page
         // surface with a supported gradient use GlobalModule's synchronous cache.
@@ -656,10 +660,10 @@
         }
         GetCssGradientImage(Style,Size.width,Size.height,Signature).then(Image=>ApplyCssGradientImage(Element,State,Image,Signature,Key,Request));
     }
-    function ApplyCssGradientTree(Element) {
+    function ApplyCssGradientTree(Element, Force = false) {
         if(!Element||Element.nodeType!==1)return;
-        ApplyCssGradientToElement(Element);
-        Element.querySelectorAll("*").forEach(Child=>ApplyCssGradientToElement(Child));
+        ApplyCssGradientToElement(Element, Force);
+        Element.querySelectorAll("*").forEach(Child=>ApplyCssGradientToElement(Child, Force));
     }
     function CaptureExternalCssGradientInline(Element,State) {
         if(!Element||!State)return false;
@@ -697,15 +701,16 @@
                         if(State.applied&&!Changed)continue;
                     }
                 }
-                ApplyCssGradientToElement(Record.target,true);
+                if(Record.attributeName==="class") {
+                    // Showing a hidden room panel or game submenu changes the
+                    // geometry of every nested card. Reconcile the complete
+                    // subtree in the GlobalModule engine, not just its parent.
+                    ApplyCssGradientTree(Record.target, true);
+                } else {
+                    ApplyCssGradientToElement(Record.target, true);
+                }
             }
         }
-    }
-    function IsLiveMultiplayerPage() {
-        const Body = document.body;
-        return Boolean(Body?.classList.contains("MultiplayerPage"))
-            || Boolean(Body?.classList.contains("GamePage") &&
-                new URLSearchParams(window.location.search || "").get("room"));
     }
     function IsCssGradientCachePage() {
         const Body = document.body;
@@ -1441,7 +1446,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "1.5.7",
+        version: "1.5.8",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -1458,7 +1463,7 @@
         })
     });
 
-    if (!IsLiveMultiplayerPage() && typeof ResizeObserver === "function") {
+    if (typeof ResizeObserver === "function") {
         SurfaceResizeObserver = new ResizeObserver(Entries => {
             for (const Entry of Entries) {
                 const Element = Entry.target;
@@ -1491,7 +1496,7 @@
     }
     Root.dataset.storyGradientTagger = "1";
 
-    if (IsCssGradientCachePage() && !IsLiveMultiplayerPage() && typeof ResizeObserver === "function") {
+    if (IsCssGradientCachePage() && typeof ResizeObserver === "function") {
         CssGradientResizeObserver = new ResizeObserver(Entries => {
             for (const Entry of Entries) ApplyCssGradientToElement(Entry.target);
         });
