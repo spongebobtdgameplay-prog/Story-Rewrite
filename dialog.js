@@ -375,6 +375,7 @@ function BindActions() {
 }
 
 function RenderStage() {
+    if (typeof EnsureStoryFeatureUiV12 === "function") EnsureStoryFeatureUiV12();
     document.title = `${Stage.name} — Story Rewrite`;
     document.getElementById("ChapterLabel").textContent = `World ${World.number} · Level ${Stage.levelNumber}`;
     document.getElementById("BookDifficulty").textContent = Stage.difficulty;
@@ -395,11 +396,20 @@ function RenderStage() {
     RenderLives();
     RenderIllustration();
     RenderRemainingStory();
+
+    if (typeof RenderStoryBranchUiV12 === "function") RenderStoryBranchUiV12();
+    if (typeof RenderTeamClueV12 === "function") RenderTeamClueV12();
+    if (RoomCode) {
+        if (typeof RefreshStoryDangerUiV12 === "function") RefreshStoryDangerUiV12();
+        if (typeof EnsureStoryDangerLoopV12 === "function") EnsureStoryDangerLoopV12();
+    } else if (typeof StartSingleStoryDangerV12 === "function") {
+        StartSingleStoryDangerV12();
+    }
 }
 
 function RenderSentences() {
     const SentenceList = document.getElementById("SentenceList");
-    if (!SentenceList) return;
+    if (!SentenceList || !Stage) return;
 
     const Existing = new Map(
         Array.from(SentenceList.children)
@@ -415,30 +425,65 @@ function RenderSentences() {
             Button = document.createElement("button");
             Button.type = "button";
             Button.dataset.sentenceIndex = Key;
-
-            const TextNode = document.createElement("span");
-            TextNode.className = "SentenceText";
-            Button.appendChild(TextNode);
             Button.addEventListener("click", () => ToggleSentence(Index));
         }
 
-        const ClassName = `Sentence ${RemovedSentences.has(Index) ? "Crossed" : ""}`;
+        const ClassName = `Sentence NumberedSentence ${RemovedSentences.has(Index) ? "Crossed" : ""}`;
         if (Button.className !== ClassName) Button.className = ClassName;
+        Button.dataset.option = String(Index + 1);
 
-        const TextNode = Button.querySelector(".SentenceText");
-        if (TextNode && TextNode.textContent !== Text) TextNode.textContent = Text;
+        let NumberBadge = Button.querySelector(".SentenceOptionNumber");
+        if (!NumberBadge) {
+            NumberBadge = document.createElement("span");
+            NumberBadge.className = "SentenceOptionNumber";
+            Button.insertBefore(NumberBadge, Button.firstChild);
+        }
+        SetTextIfChanged(NumberBadge, String(Index + 1));
 
-        let VoteCount = Button.querySelector(".VoteCount");
+        let Content = Button.querySelector(".SentenceOptionContent");
+        if (!Content) {
+            Content = document.createElement("span");
+            Content.className = "SentenceOptionContent";
+            Button.appendChild(Content);
+        }
+
+        let TextNode = Content.querySelector(".SentenceOptionText");
+        if (!TextNode) {
+            TextNode = document.createElement("span");
+            TextNode.className = "SentenceOptionText";
+            Content.insertBefore(TextNode, Content.firstChild);
+        }
+        SetTextIfChanged(TextNode, Text);
+
+        let VoteMeta = Content.querySelector(".SentenceVoteMeta");
         if (RoomCode) {
+            if (!VoteMeta) {
+                VoteMeta = document.createElement("span");
+                VoteMeta.className = "SentenceVoteMeta";
+                Content.appendChild(VoteMeta);
+            }
+
+            let VoteCount = VoteMeta.querySelector(".VoteCount");
             if (!VoteCount) {
                 VoteCount = document.createElement("span");
                 VoteCount.className = "VoteCount";
-                Button.appendChild(VoteCount);
+                VoteMeta.appendChild(VoteCount);
             }
             const VoteText = `${Number(MultiplayerState?.votes?.[Index] || 0)}/${MultiplayerState?.voteThreshold || 1}`;
-            if (VoteCount.textContent !== VoteText) VoteCount.textContent = VoteText;
-        } else if (VoteCount) {
-            VoteCount.remove();
+            SetTextIfChanged(VoteCount, VoteText);
+
+            let Voters = VoteMeta.querySelector(".SentenceVoters");
+            if (!Voters) {
+                Voters = document.createElement("span");
+                Voters.className = "SentenceVoters";
+                VoteMeta.appendChild(Voters);
+            }
+            const VoteUsers = Array.isArray(MultiplayerState?.voteUsers?.[Index])
+                ? MultiplayerState.voteUsers[Index]
+                : [];
+            SetTextIfChanged(Voters, VoteUsers.length ? VoteUsers.join(", ") : "No votes yet");
+        } else if (VoteMeta) {
+            VoteMeta.remove();
         }
 
         const CurrentAtIndex = SentenceList.children[Index] || null;
@@ -451,8 +496,9 @@ function RenderSentences() {
     if (CrossedCount && CrossedCount.textContent !== String(RemovedSentences.size)) {
         CrossedCount.textContent = String(RemovedSentences.size);
     }
-}
 
+    if (typeof RenderStoryPowerUiV12 === "function") RenderStoryPowerUiV12();
+}
 function ToggleSentence(Index) {
     LastCheckFailed = false;
     LastFailureResult = null;
@@ -568,6 +614,7 @@ function RenderLives() {
             if (Path.style.getPropertyValue("color") !== Color) Path.style.setProperty("color", Color, "important");
         }
     }
+    if (typeof SyncReviveUi === "function") SyncReviveUi();
 }
 
 function GetSceneMessage(Mode) {
@@ -999,6 +1046,11 @@ function ApplyRoomState(State) {
         for (const Message of State.messages) AppendGameChat(Message, false);
         Chat.scrollTop = Chat.scrollHeight;
     }
+
+    if (typeof RenderStoryBranchUiV12 === "function") RenderStoryBranchUiV12();
+    if (typeof RenderTeamClueV12 === "function") RenderTeamClueV12();
+    if (typeof RefreshStoryDangerUiV12 === "function") RefreshStoryDangerUiV12();
+    if (typeof EnsureStoryDangerLoopV12 === "function") EnsureStoryDangerLoopV12();
 }
 
 function HandleMultiplayerOutcome(Result) {
