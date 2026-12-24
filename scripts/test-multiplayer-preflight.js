@@ -6,6 +6,8 @@ const Read = Path => fs.readFileSync(Path, "utf8");
 const GlobalModule = Read("global-module.js");
 const Multiplayer = Read("multiplayer.js");
 const MultiplayerHtml = Read("multiplayer.html");
+const Dialog = Read("dialog.js");
+const GameEnhancements = Read("game-enhancements.js");
 const ThinkRuntime = Read("server-think-runtime.js");
 const BackendPatch = Read("server-v29.js");
 const BackendSource = Read("server-v8.js");
@@ -20,6 +22,28 @@ Assert(
         && GlobalModule.includes("ApplyCssGradientImage(")
         && GlobalModule.includes("State.interactionState = InteractionState"),
     "Gradient focus changes must reuse the prior cached image when the computed background is unchanged."
+);
+
+Assert(
+    Dialog.includes("SentenceOptionNumber")
+        && Dialog.includes("SentenceList.insertBefore(Button, CurrentAtIndex)")
+        && !GameEnhancements.includes("WrappedRenderSentences")
+        && !GameEnhancements.includes("WrappedRenderStageV12")
+        && !GameEnhancements.includes("WrappedApplyRoomStateV12"),
+    "The gameplay engine must reconcile sentence and submenu nodes directly; enhancement wrappers must not replace its high-frequency renderers."
+);
+
+Assert(
+    GameEnhancements.includes("Choices.insertBefore(Button, CurrentAtIndex)")
+        && !GameEnhancements.includes('Choices.innerHTML = ""'),
+    "Branch submenu choices must be reconciled in place instead of being torn down during room updates."
+);
+
+Assert(
+    GlobalModule.includes("Element.getClientRects().length === 0")
+        && GlobalModule.includes("ApplyCssGradientTree(Record.target, true)")
+        && !GlobalModule.includes("IsLiveMultiplayerPage"),
+    "GlobalModule must skip hidden 1x1 snapshots, refresh revealed submenu descendants, and keep its live resize engine enabled."
 );
 
 Assert(
