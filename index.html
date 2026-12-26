@@ -292,7 +292,7 @@ body {
 <script src="auth-memory.js?v=20261222-refresh-auth2"></script>
 <script src="auth-bootstrap.js?v=20261222-refresh-auth2"></script>
     <link rel="stylesheet" href="global-module.css?v=20261215-compositor-stable1">
-    <script src="global-module.js?v=20261215-compositor-stable1" defer></script>
+    <script src="global-module.js?v=20261226-device-stable1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
 
 <script>
@@ -367,7 +367,7 @@ body {
     // Resolve the HttpOnly browser session before the shell chooses its initial route.
     await window.StoryAuthMemory.ready;
     await LoadScript("cache-guard.js?v=20261030-cookie1");
-    await LoadScript("shell.js?v=20261222-refresh-auth2");
+    await LoadScript("shell.js?v=20261226-device-stable1");
 })().catch(Error => {
     console.error("Story Rewrite startup failed", Error);
 });

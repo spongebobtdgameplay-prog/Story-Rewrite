@@ -577,16 +577,16 @@
         if(IsLiveMultiplayerPage() && typeof Element.getClientRects === "function"
             && Element.getClientRects().length === 0)return;
 
-        // Keep the shared page backdrop native, but let every other main-page
-        // surface with a supported gradient use GlobalModule's synchronous cache.
-        const IsHomePage = document.body?.dataset.storyGradientTheme === "home";
-        const IsHomePageSurface = IsHomePage && Element.id !== "StoryGlobalGradientBackdrop";
+        // Keep the home page and shared page backdrop on native CSS gradients.
+        // Per-element PNG caching is reserved for secondary routes that benefit
+        // from it; the home screen has many visible surfaces and should not swap
+        // renderers after first paint.
         // Live chat content changes on every message and while composing. Keep these
         // surfaces on native CSS so cache restore/rasterize work cannot flash the page.
         const IsLiveChatSurface = Boolean(Element.closest(
             ".ChatPanelBody, .ChatMessages, .ChatMessage, .ChatForm, .StoryBotComposer, .StoryBotInputSlot"
         ));
-        if (!IsCssGradientCachePage() || (IsHomePage && !IsHomePageSurface) || IsLiveChatSurface) {
+        if (!IsCssGradientCachePage() || IsLiveChatSurface) {
             const ExistingState=CssGradientStates.get(Element);
             if (ExistingState) {
                 ExistingState.request++;
@@ -722,9 +722,11 @@
     function IsCssGradientCachePage() {
         const Body = document.body;
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
-        // GlobalModule's first-pass gradient cache stays enabled on multiplayer.
-        // Stable UI nodes prevent room updates from invalidating these snapshots.
-        return Boolean(Body) && !IsShellHost;
+        const IsHomePage = Body?.dataset.storyGradientTheme === "home";
+        // Keep the home screen on native CSS gradients. Its many visible UI
+        // surfaces should not be swapped from CSS to PNGs after first paint.
+        // GlobalModule still owns the theme registry, tags, surfaces, and backdrop.
+        return Boolean(Body) && !IsShellHost && !IsHomePage;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
@@ -1509,7 +1511,31 @@
         });
     }
     if (IsCssGradientCachePage() && typeof MutationObserver === "function" && document.body) {
-        const CssGradientThemeObserver = new MutationObserver(()=>ScheduleCssGradientCacheScan(true));
+        // The responsive shell writes --story-ui-scale and viewport metrics to
+        // :root. Those are layout values, not gradient-theme changes. Watching
+        // every style mutation made a device resize force a rasterization pass
+        // across the entire page, even when no gradient changed.
+        function GetCssGradientRootStyleSignature() {
+            return Array.from(Root.style)
+                .filter(Property =>
+                    Property === "--story-gradient-base"
+                    || Property.startsWith("--story-global-gradient-")
+                    || Property.startsWith("--story-theme-image-")
+                    || Property.startsWith("--story-gradient-token-")
+                )
+                .sort()
+                .map(Property => Property + ":" + Root.style.getPropertyValue(Property)
+                    + "!" + Root.style.getPropertyPriority(Property))
+                .join("\u001f");
+        }
+        let CssGradientRootStyleSignature = GetCssGradientRootStyleSignature();
+        const CssGradientThemeObserver = new MutationObserver(Records => {
+            const ThemeMetadataChanged = Records.some(Record => Record.attributeName !== "style");
+            const NextStyleSignature = GetCssGradientRootStyleSignature();
+            if (!ThemeMetadataChanged && NextStyleSignature === CssGradientRootStyleSignature) return;
+            CssGradientRootStyleSignature = NextStyleSignature;
+            ScheduleCssGradientCacheScan(true);
+        });
         CssGradientThemeObserver.observe(Root, {
             attributes: true,
             attributeFilter: ["style", "data-storybot-theme", "data-story-cosmetic"]
