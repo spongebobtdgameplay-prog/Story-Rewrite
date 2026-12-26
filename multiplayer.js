@@ -72,12 +72,14 @@ let RoomTurnstileWidgetId = null;
 let RoomTurnstilePendingResolve = null;
 let RoomTurnstilePendingReject = null;
 let RoomTurnstileRequestTimer = 0;
+let RoomTurnstileMountedForRequest = false;
 
 function ClearRoomTurnstileRequest() {
     if (RoomTurnstileRequestTimer) window.clearTimeout(RoomTurnstileRequestTimer);
     RoomTurnstileRequestTimer = 0;
     RoomTurnstilePendingResolve = null;
     RoomTurnstilePendingReject = null;
+    RoomTurnstileMountedForRequest = false;
 }
 
 function CompleteRoomTurnstileRequest(Token) {
@@ -103,6 +105,7 @@ function FailRoomTurnstileRequest(Error) {
 
 function MountRoomTurnstile() {
     if (!RoomTurnstilePendingResolve || !window.turnstile) return false;
+    if (RoomTurnstileMountedForRequest) return true;
     const Widget = ById("RoomTurnstileWidget");
     if (!Widget) {
         FailRoomTurnstileRequest(new Error("The room verification panel is missing. Refresh and try again."));
@@ -126,6 +129,7 @@ function MountRoomTurnstile() {
         } else {
             window.turnstile.reset(RoomTurnstileWidgetId);
         }
+        RoomTurnstileMountedForRequest = true;
         return true;
     } catch (Error) {
         FailRoomTurnstileRequest(new Error("Cloudflare verification could not load. Try again."));
@@ -150,6 +154,7 @@ function RequestRoomTurnstileToken() {
 
         RoomTurnstilePendingResolve = Resolve;
         RoomTurnstilePendingReject = Reject;
+        RoomTurnstileMountedForRequest = false;
         RoomTurnstileRequestTimer = window.setTimeout(() => {
             FailRoomTurnstileRequest(new Error("The security check timed out. Try again."));
         }, 180000);
