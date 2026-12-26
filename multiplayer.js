@@ -199,7 +199,12 @@ function ResetRoomTurnstile() {
 }
 
 function ReadRoomTrustPass() {
-    if (RoomTrustPassMemory && RoomTrustPassMemory.expiresAt > Date.now() + 60000) {
+    const Username = String(CurrentProfile?.username || "").trim().toLowerCase();
+    if (
+        RoomTrustPassMemory &&
+        String(RoomTrustPassMemory.username || "").trim().toLowerCase() === Username &&
+        RoomTrustPassMemory.expiresAt > Date.now() + 60000
+    ) {
         return RoomTrustPassMemory;
     }
 
