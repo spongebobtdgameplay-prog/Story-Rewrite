@@ -137,7 +137,7 @@ function MountRoomTurnstile() {
             RoomTurnstileWidgetId = window.turnstile.render(Widget, {
                 sitekey: "0x4AAAAAAGGFz5TIyJ7WoKVe",
                 theme: "auto",
-                action: "create_room",
+                action: "multiplayer",
                 callback: CompleteRoomTurnstileRequest,
                 "expired-callback": () => {
                     FailRoomTurnstileRequest(new Error("The one-time check expired. Try again."));
