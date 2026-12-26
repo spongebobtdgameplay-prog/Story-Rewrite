@@ -156,4 +156,4 @@ SocketServer.prototype.on = function(EventName, Listener) {
     return OriginalServerOn.call(this, EventName, Listener);
 };
 
-require("./server-v33.js");
+require("./server-v34.js");

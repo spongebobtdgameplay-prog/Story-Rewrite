@@ -572,6 +572,20 @@
 
     function ApplyCssGradientToElement(Element, Force = false) {
         if(!Element||Element.nodeType!==1||!Element.isConnected)return;
+        // Cloudflare injects and resizes its challenge iframe after first paint.
+        // Keep the verification overlay on native rendering and out of the
+        // gradient PNG cache so widget updates cannot repaint the lobby card.
+        if(Element.closest(".RoomSecurityOverlay, .RoomSecurityDialog, .RoomSecurityWidget, #RoomTurnstileWidget")) {
+            const ExistingState=CssGradientStates.get(Element);
+            if(ExistingState){
+                ExistingState.request++;
+                RestoreCssGradient(Element,ExistingState);
+                if(ExistingState.observed&&CssGradientResizeObserver)CssGradientResizeObserver.unobserve(Element);
+                CssGradientStates.delete(Element);
+            }
+            delete Element.dataset.storyGradientRendered;
+            return;
+        }
         // Only multiplayer/game submenus need deferred snapshots. Preserve the
         // existing home/auth behavior, including intentionally hidden badges.
         if(IsLiveMultiplayerPage() && typeof Element.getClientRects === "function"

@@ -735,6 +735,9 @@ async function BeginAccountSwitch(Username) {
 }
 
 function SetAuthToken(Token) {
+    if (!Token) {
+        try { localStorage.removeItem("StoryRewriteMultiplayerTrustPassV1"); } catch {}
+    }
     const AuthMemory = GetStoryAuthMemory();
     const WasAuthenticated = Boolean(GetAuthToken());
     try {

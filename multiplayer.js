@@ -73,6 +73,25 @@ let RoomTurnstilePendingResolve = null;
 let RoomTurnstilePendingReject = null;
 let RoomTurnstileRequestTimer = 0;
 let RoomTurnstileMountedForRequest = false;
+let RoomTrustPassPromise = null;
+let RoomTrustPassMemory = null;
+
+const ROOM_TRUST_PASS_STORAGE_KEY = "StoryRewriteMultiplayerTrustPassV1";
+
+function SetRoomSecurityStatus(Text) {
+    const Status = ById("RoomTurnstileStatus");
+    if (Status) Status.textContent = String(Text || "");
+}
+
+function OpenRoomSecurityOverlay() {
+    const Overlay = ById("RoomTurnstileContainer");
+    if (Overlay) Overlay.classList.remove("Hidden");
+    SetRoomSecurityStatus("One-time check: verify this browser once. We'll remember it for 30 days.");
+}
+
+function CloseRoomSecurityOverlay() {
+    ById("RoomTurnstileContainer")?.classList.add("Hidden");
+}
 
 function ClearRoomTurnstileRequest() {
     if (RoomTurnstileRequestTimer) window.clearTimeout(RoomTurnstileRequestTimer);
@@ -100,6 +119,7 @@ function FailRoomTurnstileRequest(Error) {
     RoomTurnstileRequestTimer = 0;
     RoomTurnstilePendingResolve = null;
     RoomTurnstilePendingReject = null;
+    CloseRoomSecurityOverlay();
     Reject(Error instanceof Error ? Error : new Error("The security check could not be completed."));
 }
 
@@ -108,7 +128,7 @@ function MountRoomTurnstile() {
     if (RoomTurnstileMountedForRequest) return true;
     const Widget = ById("RoomTurnstileWidget");
     if (!Widget) {
-        FailRoomTurnstileRequest(new Error("The room verification panel is missing. Refresh and try again."));
+        FailRoomTurnstileRequest(new Error("The verification panel is missing. Refresh and try again."));
         return false;
     }
 
@@ -120,7 +140,7 @@ function MountRoomTurnstile() {
                 action: "create_room",
                 callback: CompleteRoomTurnstileRequest,
                 "expired-callback": () => {
-                    FailRoomTurnstileRequest(new Error("The security check expired. Try again."));
+                    FailRoomTurnstileRequest(new Error("The one-time check expired. Try again."));
                 },
                 "error-callback": () => {
                     FailRoomTurnstileRequest(new Error("Cloudflare verification could not load. Try again."));
@@ -142,13 +162,11 @@ window.StoryRoomTurnstileReady = function() {
 };
 
 function RequestRoomTurnstileToken() {
-    const Container = ById("RoomTurnstileContainer");
-    if (!Container) return Promise.reject(new Error("The room verification panel is missing."));
-    Container.classList.remove("Hidden");
+    OpenRoomSecurityOverlay();
 
     return new Promise((Resolve, Reject) => {
         if (RoomTurnstilePendingResolve) {
-            Reject(new Error("A room verification check is already running."));
+            Reject(new Error("A verification check is already running."));
             return;
         }
 
@@ -177,7 +195,131 @@ function ResetRoomTurnstile() {
     if (RoomTurnstileWidgetId !== null && window.turnstile) {
         try { window.turnstile.reset(RoomTurnstileWidgetId); } catch {}
     }
-    ById("RoomTurnstileContainer")?.classList.add("Hidden");
+    CloseRoomSecurityOverlay();
+}
+
+function ReadRoomTrustPass() {
+    if (RoomTrustPassMemory && RoomTrustPassMemory.expiresAt > Date.now() + 60000) {
+        return RoomTrustPassMemory;
+    }
+
+    try {
+        const Saved = JSON.parse(localStorage.getItem(ROOM_TRUST_PASS_STORAGE_KEY) || "null");
+        const Username = String(CurrentProfile?.username || "").trim().toLowerCase();
+        if (
+            Saved &&
+            String(Saved.username || "").trim().toLowerCase() === Username &&
+            /^srt_[A-Za-z0-9_-]{40,64}$/.test(String(Saved.token || "")) &&
+            Number(Saved.expiresAt) > Date.now() + 60000
+        ) {
+            RoomTrustPassMemory = Saved;
+            return Saved;
+        }
+    } catch {}
+
+    ClearRoomTrustPass();
+    return null;
+}
+
+function SaveRoomTrustPass(Token, ExpiresAt) {
+    const Username = String(CurrentProfile?.username || "").trim();
+    const Expiry = new Date(ExpiresAt).getTime();
+    if (!Username || !/^srt_[A-Za-z0-9_-]{40,64}$/.test(String(Token || "")) || !Number.isFinite(Expiry)) {
+        throw new Error("The server returned an invalid multiplayer verification pass.");
+    }
+
+    RoomTrustPassMemory = { username: Username, token: String(Token), expiresAt: Expiry };
+    try { localStorage.setItem(ROOM_TRUST_PASS_STORAGE_KEY, JSON.stringify(RoomTrustPassMemory)); } catch {}
+    return RoomTrustPassMemory;
+}
+
+function ClearRoomTrustPass() {
+    RoomTrustPassMemory = null;
+    try { localStorage.removeItem(ROOM_TRUST_PASS_STORAGE_KEY); } catch {}
+}
+
+async function CreateRoomTrustPass() {
+    const TurnstileToken = await RequestRoomTurnstileToken();
+    SetRoomSecurityStatus("Checking the one-time verification...");
+
+    const ProofChallenge = await ApiRequest("/api/room/challenge", {
+        method: "POST",
+        body: JSON.stringify({ turnstileToken: TurnstileToken })
+    });
+    if (!ProofChallenge?.ok || !ProofChallenge.challenge) {
+        throw new Error(ProofChallenge?.error || "Could not start the one-time security check.");
+    }
+
+    SetRoomSecurityStatus("Verifying this browser. This usually takes a few seconds...");
+    const Nonce = await SolveRoomProofOfWork(
+        ProofChallenge.challenge,
+        ProofChallenge.difficultyBits
+    );
+
+    SetRoomSecurityStatus("Saving this browser's 30-day verification...");
+    const Issued = await ApiRequest("/api/room/verify", {
+        method: "POST",
+        body: JSON.stringify({
+            challenge: ProofChallenge.challenge,
+            nonce: Nonce
+        })
+    });
+    if (!Issued?.ok || !Issued.trustPass || !Issued.expiresAt) {
+        throw new Error(Issued?.error || "Could not save this browser's verification.");
+    }
+
+    SaveRoomTrustPass(Issued.trustPass, Issued.expiresAt);
+    CloseRoomSecurityOverlay();
+    return Issued.trustPass;
+}
+
+function EnsureRoomTrustPass(ForceRefresh = false) {
+    if (!ForceRefresh) {
+        const Saved = ReadRoomTrustPass();
+        if (Saved) return Promise.resolve(Saved.token);
+    }
+
+    if (RoomTrustPassPromise) return RoomTrustPassPromise;
+    let Wrapped;
+    Wrapped = CreateRoomTrustPass()
+        .catch(Error => {
+            CloseRoomSecurityOverlay();
+            throw Error;
+        })
+        .finally(() => {
+            if (RoomTrustPassPromise === Wrapped) RoomTrustPassPromise = null;
+        });
+    RoomTrustPassPromise = Wrapped;
+    return Wrapped;
+}
+
+async function CreateRoomWithTrustPass() {
+    let TrustPass = await EnsureRoomTrustPass();
+    try {
+        return await ApiRequest("/api/room/create", {
+            method: "POST",
+            body: JSON.stringify({ trustPass: TrustPass })
+        });
+    } catch (Error) {
+        if (Error?.status !== 428 || Error?.data?.code !== "SECURITY_CHECK_REQUIRED") throw Error;
+        ClearRoomTrustPass();
+        TrustPass = await EnsureRoomTrustPass(true);
+        return ApiRequest("/api/room/create", {
+            method: "POST",
+            body: JSON.stringify({ trustPass: TrustPass })
+        });
+    }
+}
+
+async function JoinRoomWithTrustPass(Code) {
+    let TrustPass = await EnsureRoomTrustPass();
+    let Result = await EmitWithAck("room:join", { code: Code, trustPass: TrustPass });
+    if (!Result?.ok && Result?.code === "SECURITY_CHECK_REQUIRED") {
+        ClearRoomTrustPass();
+        TrustPass = await EnsureRoomTrustPass(true);
+        Result = await EmitWithAck("room:join", { code: Code, trustPass: TrustPass });
+    }
+    return Result;
 }
 
 function SolveRoomProofOfWork(Challenge, DifficultyBits) {
@@ -414,6 +556,7 @@ function SetMultiplayerSetupBackVisible(Visible) {
 
 function BindUi() {
     On("CreateRoomButton", "click", CreateRoom);
+    On("RoomTurnstileCancelButton", "click", () => FailRoomTurnstileRequest(new Error("Verification cancelled.")));
     On("JoinRoomButton", "click", JoinRoom);
     On("CopyCodeButton", "click", CopyCode);
     On("ReadyButton", "click", ToggleReady);
@@ -692,47 +835,33 @@ async function CreateRoom() {
     Button.disabled = true;
     Button.textContent = "Creating...";
     StoryAudio?.PlaySound?.("click");
-    ShowLobbyStatus("Complete the security check to create a room.", null);
+    ShowLobbyStatus("Creating your room...", null);
 
     try {
         await EnsureMultiplayerReady();
-
-        const TurnstileToken = await RequestRoomTurnstileToken();
-        ShowLobbyStatus("Checking the security response...", null);
-
-        const ProofChallenge = await ApiRequest("/api/room/challenge", {
-            method: "POST",
-            body: JSON.stringify({ turnstileToken: TurnstileToken })
-        });
-        if (!ProofChallenge?.ok || !ProofChallenge.challenge) {
-            throw new Error(ProofChallenge?.error || "Could not verify this room request.");
-        }
-
-        ResetRoomTurnstile();
-        ShowLobbyStatus("Checking this device's room request...", null);
-        const Nonce = await SolveRoomProofOfWork(
-            ProofChallenge.challenge,
-            ProofChallenge.difficultyBits
-        );
-
-        ShowLobbyStatus("Creating your room...", null);
-        const CreateResult = await ApiRequest("/api/room/create", {
-            method: "POST",
-            body: JSON.stringify({
-                challenge: ProofChallenge.challenge,
-                nonce: Nonce
-            })
-        });
+        const CreateResult = await CreateRoomWithTrustPass();
         if (!CreateResult?.ok || !CreateResult.code) {
             throw new Error(CreateResult?.error || "Could not create the game.");
         }
 
-        const JoinResult = await EmitWithAck("room:join", { code: CreateResult.code });
+        const JoinResult = await EmitWithAck("room:join", {
+            code: CreateResult.code,
+            trustPass: ReadRoomTrustPass()?.token || ""
+        });
         if (!JoinResult?.ok) {
-            throw new Error(ResultError(JoinResult, "The room was created but could not be opened."));
+            if (JoinResult?.code === "SECURITY_CHECK_REQUIRED") {
+                ClearRoomTrustPass();
+                const TrustPass = await EnsureRoomTrustPass(true);
+                const RetryJoin = await EmitWithAck("room:join", { code: CreateResult.code, trustPass: TrustPass });
+                if (!RetryJoin?.ok) throw new Error(ResultError(RetryJoin, "The room was created but could not be opened."));
+                MultiplayerState = RetryJoin.state;
+            } else {
+                throw new Error(ResultError(JoinResult, "The room was created but could not be opened."));
+            }
+        } else {
+            MultiplayerState = JoinResult.state;
         }
 
-        MultiplayerState = JoinResult.state;
         LocalReady = false;
         HideLobbyStatus();
         RenderRoom();
@@ -740,7 +869,7 @@ async function CreateRoom() {
         ShowLobbyStatus(FriendlyConnectionError(Error), false);
     } finally {
         ClearRoomTurnstileRequest();
-        ResetRoomTurnstile();
+        CloseRoomSecurityOverlay();
         Button.disabled = false;
         Button.textContent = "Create Game";
     }
@@ -764,7 +893,7 @@ async function JoinRoom() {
 
     try {
         await EnsureMultiplayerReady();
-        const Result = await EmitWithAck("room:join", { code: Code });
+        const Result = await JoinRoomWithTrustPass(Code);
         if (!Result?.ok) throw new Error(ResultError(Result, "Could not join the game."));
 
         StoryAudio?.PlaySound?.("join");
@@ -775,6 +904,8 @@ async function JoinRoom() {
     } catch (Error) {
         ShowLobbyStatus(FriendlyConnectionError(Error), false);
     } finally {
+        ClearRoomTurnstileRequest();
+        CloseRoomSecurityOverlay();
         Button.disabled = false;
         Button.textContent = "Join";
     }

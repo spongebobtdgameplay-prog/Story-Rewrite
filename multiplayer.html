@@ -132,26 +132,61 @@
         grid-template-columns: 1fr;
     }
 }
-.RoomTurnstileContainer {
+.RoomSecurityOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
     display: grid;
-    justify-items: center;
-    gap: 8px;
-    margin-top: 14px;
-    min-height: 65px;
+    place-items: center;
+    padding: 20px;
+    background: rgba(9, 6, 4, .82);
+    isolation: isolate;
+    contain: layout paint;
 }
-.RoomTurnstileContainer.Hidden {
+.RoomSecurityOverlay.Hidden {
     display: none !important;
 }
-.RoomTurnstileContainer p {
-    margin: 0;
-    color: rgba(255,255,255,.76);
-    font: 600 12px/1.4 system-ui, sans-serif;
+.RoomSecurityDialog {
+    width: min(480px, 100%);
+    display: grid;
+    justify-items: center;
+    gap: 13px;
+    padding: 25px;
+    border: 1px solid #8c6041;
+    border-radius: 17px;
+    background-color: #24170f !important;
+    background-image: none !important;
+    box-shadow: 0 22px 70px rgba(0,0,0,.5);
+    contain: layout paint style;
     text-align: center;
 }
-
+.RoomSecurityDialog h2 {
+    margin: 0;
+    color: #ffe7bc;
+    font-size: 23px;
+}
+.RoomSecurityDialog p {
+    max-width: 390px;
+    margin: 0;
+    color: rgba(255,255,255,.78);
+    font: 600 13px/1.5 system-ui, sans-serif;
+}
+.RoomSecurityWidget {
+    width: 100%;
+    min-height: 66px;
+    display: grid;
+    place-items: center;
+}
+.RoomSecurityStatus {
+    min-height: 20px;
+    color: #f0c88b !important;
+}
+.RoomSecurityDialog .SecondaryButton {
+    min-width: 110px;
+}
 </style>
     <link rel="stylesheet" href="global-module.css?v=20261218-focus-cache-stability1">
-    <script src="global-module.js?v=20261226-device-stable1" defer></script>
+    <script src="global-module.js?v=20261226-room-security-overlay-stable1" defer></script>
     <meta name="story-rewrite-global-module" content="2">
 </head>
 <body class="MultiplayerPage">
@@ -176,10 +211,6 @@
             <h2>Create Game</h2>
             <p>Start a private room for up to five players and get a six-character game code.</p>
             <button class="PrimaryButton" id="CreateRoomButton" type="button">Create Game</button>
-            <div class="RoomTurnstileContainer Hidden" id="RoomTurnstileContainer" aria-live="polite">
-                <p>Verify this request to create a multiplayer room.</p>
-                <div id="RoomTurnstileWidget"></div>
-            </div>
         </div>
         <div class="RoomActionCard">
             <h2>Join Game</h2>
@@ -247,6 +278,17 @@
     </section>
 </div>
 
+<div class="RoomSecurityOverlay Hidden" id="RoomTurnstileContainer" role="dialog" aria-modal="true" aria-labelledby="RoomSecurityTitle">
+    <section class="RoomSecurityDialog">
+        <div class="Kicker">Story Rewrite security</div>
+        <h2 id="RoomSecurityTitle">One-time browser check</h2>
+        <p>Verify this browser once. We'll remember it for 30 days for creating and joining multiplayer rooms. You won't have to repeat this for every game.</p>
+        <div class="RoomSecurityWidget" id="RoomTurnstileWidget"></div>
+        <p class="RoomSecurityStatus" id="RoomTurnstileStatus" aria-live="polite">Complete the check below.</p>
+        <button class="SecondaryButton" id="RoomTurnstileCancelButton" type="button">Cancel</button>
+    </section>
+</div>
+
 <div class="MultiplayerSessionConflict Hidden" id="MultiplayerSessionConflict" role="alertdialog" aria-modal="true" aria-labelledby="MultiplayerSessionConflictTitle">
     <section class="MultiplayerSessionConflictCard">
         <div class="MultiplayerSessionConflictIcon" aria-hidden="true">!</div>
@@ -269,7 +311,7 @@
 <script src="shell-ui.js?v=20261031-githubfix1"></script>
 <script src="chat-filter.js?v=20261216-obfuscated-chat-filter1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=StoryRoomTurnstileReady&render=explicit" defer></script>
-<script src="multiplayer.js?v=20261226-room-turnstile-pow1"></script>
+<script src="multiplayer.js?v=20261226-room-trust-pass30d1"></script>
 <script src="multiplayer-polish.js?v=20260930-1"></script>
 <script src="multiplayer-session-ui.js?v=20260930-1"></script>
 <script src="multiplayer-connection.js?v=20261210-chat-sound-queue1"></script>
