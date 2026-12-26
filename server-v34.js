@@ -11,7 +11,7 @@ Module.prototype._compile = function(Content, Filename) {
     if (Filename && path.resolve(Filename) === TargetGeneratedServer) {
         let Source = String(Content);
 
-        const VersionAnchor = "const BackendVersion = 79;";
+        const VersionAnchor = "const BackendVersion = 78;";
         if (Source.split(VersionAnchor).length !== 2) {
             throw new Error("server-v34 trust-pass patch failed: expected backend version 78 exactly once.");
         }
