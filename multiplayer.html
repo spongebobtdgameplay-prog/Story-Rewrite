@@ -132,6 +132,23 @@
         grid-template-columns: 1fr;
     }
 }
+.RoomTurnstileContainer {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    min-height: 65px;
+}
+.RoomTurnstileContainer.Hidden {
+    display: none !important;
+}
+.RoomTurnstileContainer p {
+    margin: 0;
+    color: rgba(255,255,255,.76);
+    font: 600 12px/1.4 system-ui, sans-serif;
+    text-align: center;
+}
+
 </style>
     <link rel="stylesheet" href="global-module.css?v=20261218-focus-cache-stability1">
     <script src="global-module.js?v=20261226-device-stable1" defer></script>
@@ -159,6 +176,10 @@
             <h2>Create Game</h2>
             <p>Start a private room for up to five players and get a six-character game code.</p>
             <button class="PrimaryButton" id="CreateRoomButton" type="button">Create Game</button>
+            <div class="RoomTurnstileContainer Hidden" id="RoomTurnstileContainer" aria-live="polite">
+                <p>Verify this request to create a multiplayer room.</p>
+                <div id="RoomTurnstileWidget"></div>
+            </div>
         </div>
         <div class="RoomActionCard">
             <h2>Join Game</h2>
@@ -247,7 +268,8 @@
 <script src="real-audio.js?v=20261125-marker-renamed1"></script>
 <script src="shell-ui.js?v=20261031-githubfix1"></script>
 <script src="chat-filter.js?v=20261216-obfuscated-chat-filter1"></script>
-<script src="multiplayer.js?v=20261218-auth-preflight-focusfix1"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=StoryRoomTurnstileReady&render=explicit" defer></script>
+<script src="multiplayer.js?v=20261226-room-turnstile-pow1"></script>
 <script src="multiplayer-polish.js?v=20260930-1"></script>
 <script src="multiplayer-session-ui.js?v=20260930-1"></script>
 <script src="multiplayer-connection.js?v=20261210-chat-sound-queue1"></script>

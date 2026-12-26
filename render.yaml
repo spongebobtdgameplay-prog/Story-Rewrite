@@ -2,7 +2,7 @@ services:
   - type: web
     name: story-rewrite-backend
     runtime: docker
-    plan: free
+    plan: 12c-96g
     branch: main
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health

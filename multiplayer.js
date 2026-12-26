@@ -68,6 +68,159 @@ let RoomNoticeFadeTimer = 0;
 let RoomNoticeHideTimer = 0;
 let MultiplayerRenderedRoomCode = "";
 
+let RoomTurnstileWidgetId = null;
+let RoomTurnstilePendingResolve = null;
+let RoomTurnstilePendingReject = null;
+let RoomTurnstileRequestTimer = 0;
+
+function ClearRoomTurnstileRequest() {
+    if (RoomTurnstileRequestTimer) window.clearTimeout(RoomTurnstileRequestTimer);
+    RoomTurnstileRequestTimer = 0;
+    RoomTurnstilePendingResolve = null;
+    RoomTurnstilePendingReject = null;
+}
+
+function CompleteRoomTurnstileRequest(Token) {
+    const SafeToken = String(Token || "").trim();
+    if (!SafeToken || !RoomTurnstilePendingResolve) return;
+    const Resolve = RoomTurnstilePendingResolve;
+    if (RoomTurnstileRequestTimer) window.clearTimeout(RoomTurnstileRequestTimer);
+    RoomTurnstileRequestTimer = 0;
+    RoomTurnstilePendingResolve = null;
+    RoomTurnstilePendingReject = null;
+    Resolve(SafeToken);
+}
+
+function FailRoomTurnstileRequest(Error) {
+    if (!RoomTurnstilePendingReject) return;
+    const Reject = RoomTurnstilePendingReject;
+    if (RoomTurnstileRequestTimer) window.clearTimeout(RoomTurnstileRequestTimer);
+    RoomTurnstileRequestTimer = 0;
+    RoomTurnstilePendingResolve = null;
+    RoomTurnstilePendingReject = null;
+    Reject(Error instanceof Error ? Error : new Error("The security check could not be completed."));
+}
+
+function MountRoomTurnstile() {
+    if (!RoomTurnstilePendingResolve || !window.turnstile) return false;
+    const Widget = ById("RoomTurnstileWidget");
+    if (!Widget) {
+        FailRoomTurnstileRequest(new Error("The room verification panel is missing. Refresh and try again."));
+        return false;
+    }
+
+    try {
+        if (RoomTurnstileWidgetId === null) {
+            RoomTurnstileWidgetId = window.turnstile.render(Widget, {
+                sitekey: "0x4AAAAAAGGFz5TIyJ7WoKVe",
+                theme: "auto",
+                action: "create_room",
+                callback: CompleteRoomTurnstileRequest,
+                "expired-callback": () => {
+                    FailRoomTurnstileRequest(new Error("The security check expired. Try again."));
+                },
+                "error-callback": () => {
+                    FailRoomTurnstileRequest(new Error("Cloudflare verification could not load. Try again."));
+                }
+            });
+        } else {
+            window.turnstile.reset(RoomTurnstileWidgetId);
+        }
+        return true;
+    } catch (Error) {
+        FailRoomTurnstileRequest(new Error("Cloudflare verification could not load. Try again."));
+        return false;
+    }
+}
+
+window.StoryRoomTurnstileReady = function() {
+    MountRoomTurnstile();
+};
+
+function RequestRoomTurnstileToken() {
+    const Container = ById("RoomTurnstileContainer");
+    if (!Container) return Promise.reject(new Error("The room verification panel is missing."));
+    Container.classList.remove("Hidden");
+
+    return new Promise((Resolve, Reject) => {
+        if (RoomTurnstilePendingResolve) {
+            Reject(new Error("A room verification check is already running."));
+            return;
+        }
+
+        RoomTurnstilePendingResolve = Resolve;
+        RoomTurnstilePendingReject = Reject;
+        RoomTurnstileRequestTimer = window.setTimeout(() => {
+            FailRoomTurnstileRequest(new Error("The security check timed out. Try again."));
+        }, 180000);
+
+        const StartedAt = Date.now();
+        const WaitForTurnstile = () => {
+            if (!RoomTurnstilePendingResolve) return;
+            if (MountRoomTurnstile()) return;
+            if (Date.now() - StartedAt >= 15000) {
+                FailRoomTurnstileRequest(new Error("Cloudflare verification did not load. Check your connection and try again."));
+                return;
+            }
+            window.setTimeout(WaitForTurnstile, 200);
+        };
+        WaitForTurnstile();
+    });
+}
+
+function ResetRoomTurnstile() {
+    if (RoomTurnstileWidgetId !== null && window.turnstile) {
+        try { window.turnstile.reset(RoomTurnstileWidgetId); } catch {}
+    }
+    ById("RoomTurnstileContainer")?.classList.add("Hidden");
+}
+
+function SolveRoomProofOfWork(Challenge, DifficultyBits) {
+    if (typeof window.Worker !== "function") {
+        return Promise.reject(new Error("This browser cannot run the room security check."));
+    }
+
+    return new Promise((Resolve, Reject) => {
+        let ProofWorker;
+        let Finished = false;
+        let Timeout;
+        const Finish = (Error, Nonce) => {
+            if (Finished) return;
+            Finished = true;
+            if (Timeout) window.clearTimeout(Timeout);
+            try { ProofWorker?.terminate(); } catch {}
+            if (Error) Reject(Error);
+            else Resolve(Nonce);
+        };
+
+        Timeout = window.setTimeout(() => {
+            Finish(new Error("The room security check took too long. Please try again."));
+        }, 75000);
+
+        try {
+            ProofWorker = new Worker("room-proof-worker.js?v=20261226-room-proof1");
+            ProofWorker.onmessage = Event => {
+                const Result = Event?.data || {};
+                if (Result.ok && typeof Result.nonce === "string") {
+                    Finish(null, Result.nonce);
+                } else if (Result.error) {
+                    Finish(new Error(String(Result.error)));
+                }
+            };
+            ProofWorker.onerror = () => {
+                Finish(new Error("The room security check could not run. Please try again."));
+            };
+            ProofWorker.postMessage({
+                challenge: String(Challenge || ""),
+                difficultyBits: Math.max(1, Math.min(24, Math.trunc(Number(DifficultyBits) || 16)))
+            });
+        } catch (Error) {
+            Finish(new Error("The room security check could not start. Please try again."));
+        }
+    });
+}
+
+
 const SOCKET_CLIENT_URL = "https://story-rewrite-backend.onrender.com/socket.io/socket.io.js";
 const REQUIRED_MULTIPLAYER_SERVER_VERSION = 8;
 const CHAT_MAX_LENGTH = 180;
@@ -534,11 +687,37 @@ async function CreateRoom() {
     Button.disabled = true;
     Button.textContent = "Creating...";
     StoryAudio?.PlaySound?.("click");
-    ShowLobbyStatus("Creating your room...", null);
+    ShowLobbyStatus("Complete the security check to create a room.", null);
 
     try {
         await EnsureMultiplayerReady();
-        const CreateResult = await ApiRequest("/api/room/create", { method: "POST" });
+
+        const TurnstileToken = await RequestRoomTurnstileToken();
+        ShowLobbyStatus("Checking the security response...", null);
+
+        const ProofChallenge = await ApiRequest("/api/room/challenge", {
+            method: "POST",
+            body: JSON.stringify({ turnstileToken: TurnstileToken })
+        });
+        if (!ProofChallenge?.ok || !ProofChallenge.challenge) {
+            throw new Error(ProofChallenge?.error || "Could not verify this room request.");
+        }
+
+        ResetRoomTurnstile();
+        ShowLobbyStatus("Checking this device's room request...", null);
+        const Nonce = await SolveRoomProofOfWork(
+            ProofChallenge.challenge,
+            ProofChallenge.difficultyBits
+        );
+
+        ShowLobbyStatus("Creating your room...", null);
+        const CreateResult = await ApiRequest("/api/room/create", {
+            method: "POST",
+            body: JSON.stringify({
+                challenge: ProofChallenge.challenge,
+                nonce: Nonce
+            })
+        });
         if (!CreateResult?.ok || !CreateResult.code) {
             throw new Error(CreateResult?.error || "Could not create the game.");
         }
@@ -555,6 +734,8 @@ async function CreateRoom() {
     } catch (Error) {
         ShowLobbyStatus(FriendlyConnectionError(Error), false);
     } finally {
+        ClearRoomTurnstileRequest();
+        ResetRoomTurnstile();
         Button.disabled = false;
         Button.textContent = "Create Game";
     }
