@@ -611,7 +611,8 @@ async function ValidateAccessToken(Token) {
 }
 
 async function HandleOAuthRequest(Request, Response, RequestPath, Url) {
-    const Method = String(Request.method || "GET");
+    try {
+        const Method = String(Request.method || "GET");
 
     if (RequestPath === "/.well-known/oauth-protected-resource" && Method === "GET") {
         SendJson(Response, 200, {
@@ -666,7 +667,16 @@ async function HandleOAuthRequest(Request, Response, RequestPath, Url) {
         SendText(Response, 404, "OAuth route not found.");
         return true;
     }
-    return false;
+        return false;
+    } catch (Error) {
+        console.error("[StoryRewriteOAuth] Request failed:", String(Error?.message || "Unknown error").slice(0, 180));
+        if (!Response.headersSent) {
+            SendJson(Response, 503, { error: "authorization_server_temporarily_unavailable" });
+        } else if (!Response.writableEnded) {
+            Response.end();
+        }
+        return true;
+    }
 }
 
 module.exports = {
