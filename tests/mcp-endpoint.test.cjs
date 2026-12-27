@@ -132,7 +132,6 @@ test("supports legacy initialize clients", async () => {
         }
     }, {
         "MCP-Protocol-Version": "2025-11-25",
-        "Mcp-Method": undefined
     });
     assert.equal(Result.status, 200);
     assert.equal(Result.body.result.protocolVersion, "2025-11-25");
