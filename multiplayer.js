@@ -247,13 +247,32 @@ function ReadRoomTrustPass() {
 function SaveRoomTrustPass(Token, ExpiresAt) {
     const Username = String(CurrentProfile?.username || "").trim();
     const Expiry = new Date(ExpiresAt).getTime();
-    if (!Username || !/^srt_[A-Za-z0-9_-]{40,64}$/.test(String(Token || "")) || !Number.isFinite(Expiry)) {
+    const SafeToken = String(Token || "");
+    if (!Username || !/^srt_[A-Za-z0-9_-]{40,64}$/.test(SafeToken) || !Number.isFinite(Expiry) || Expiry <= Date.now()) {
         throw new Error("The server returned an invalid multiplayer verification pass.");
     }
 
-    RoomTrustPassMemory = { username: Username, token: String(Token), expiresAt: Expiry };
-    try { localStorage.setItem(ROOM_TRUST_PASS_STORAGE_KEY, JSON.stringify(RoomTrustPassMemory)); } catch {}
-    return RoomTrustPassMemory;
+    const Saved = { username: Username, token: SafeToken, expiresAt: Expiry };
+    const Serialized = JSON.stringify(Saved);
+    try {
+        localStorage.setItem(ROOM_TRUST_PASS_STORAGE_KEY, Serialized);
+        const ReadBack = JSON.parse(localStorage.getItem(ROOM_TRUST_PASS_STORAGE_KEY) || "null");
+        if (
+            !ReadBack ||
+            String(ReadBack.username || "").trim().toLowerCase() !== Username.toLowerCase() ||
+            ReadBack.token !== SafeToken ||
+            Number(ReadBack.expiresAt) !== Expiry
+        ) {
+            throw new Error("Storage read-back did not match.");
+        }
+    } catch {
+        RoomTrustPassMemory = null;
+        try { localStorage.removeItem(ROOM_TRUST_PASS_STORAGE_KEY); } catch {}
+        throw new Error("This browser could not save the multiplayer verification. Allow site storage for Story Rewrite and try again.");
+    }
+
+    RoomTrustPassMemory = Saved;
+    return Saved;
 }
 
 function ClearRoomTrustPass() {
@@ -263,10 +282,10 @@ function ClearRoomTrustPass() {
 
 async function CreateRoomTrustPass() {
     const ExistingPass = ReadRoomTrustPass();
-    let ProofChallenge = null;
+    let ExistingPassResult = null;
 
     try {
-        ProofChallenge = await ApiRequest("/api/room/challenge", {
+        ExistingPassResult = await ApiRequest("/api/room/challenge", {
             method: "POST",
             body: JSON.stringify({ trustPass: ExistingPass?.token || "" })
         });
@@ -274,35 +293,20 @@ async function CreateRoomTrustPass() {
         if (Error?.status !== 428 || Error?.data?.challengeRequired !== true) throw Error;
     }
 
-    if (ProofChallenge?.ok && ProofChallenge?.trusted === true) {
+    if (ExistingPassResult?.ok && ExistingPassResult?.trusted === true) {
         CloseRoomSecurityOverlay();
         return ExistingPass?.token || "";
     }
 
     const TurnstileToken = await RequestRoomTurnstileToken();
-    SetRoomSecurityStatus("Checking the one-time verification...");
+    SetRoomSecurityStatus("Turnstile passed. Saving this browser's verification...", "working");
 
-    ProofChallenge = await ApiRequest("/api/room/challenge", {
+    const Issued = await ApiRequest("/api/room/challenge", {
         method: "POST",
         body: JSON.stringify({ turnstileToken: TurnstileToken })
     });
-    if (ProofChallenge?.ok && ProofChallenge?.trusted === true) {
-        CloseRoomSecurityOverlay();
-        return ExistingPass?.token || "";
-    }
-    if (!ProofChallenge?.ok || !ProofChallenge.challenge) {
-        throw new Error(ProofChallenge?.error || "Could not start the one-time security check.");
-    }
-
-    SetRoomSecurityStatus("Turnstile passed. Saving this browser's verification...", "working");
-    const Issued = await ApiRequest("/api/room/verify", {
-        method: "POST",
-        body: JSON.stringify({
-            challenge: ProofChallenge.challenge
-        })
-    });
-    if (!Issued?.ok || !Issued.trustPass || !Issued.expiresAt) {
-        throw new Error(Issued?.error || "Could not save this browser's verification.");
+    if (!Issued?.ok || Issued.trusted !== true || !Issued.trustPass || !Issued.expiresAt) {
+        throw new Error(Issued?.error || "The server did not issue this browser's multiplayer verification.");
     }
 
     SaveRoomTrustPass(Issued.trustPass, Issued.expiresAt);
