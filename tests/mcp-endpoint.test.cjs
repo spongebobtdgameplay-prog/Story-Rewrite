@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const { HandleMcpRequest } = require("../server-chromium-mcp.js");
+const { HandleOAuthRequest } = require("../server-chromium-oauth.js");
 
 process.env.NODE_ENV = "test";
 process.env.STORY_REWRITE_MCP_TOKEN = "srmcp-test-token-012345678901234567890123456789";
@@ -11,8 +12,14 @@ process.env.STORY_REWRITE_MCP_ALLOWED_HOSTS = "story-rewrite-backend.onrender.co
 process.env.STORY_REWRITE_MCP_ORIGINS = "https://chatgpt.com,http://localhost:6274";
 
 const server = http.createServer(async (request, response) => {
-    if (request.url === "/mcp") {
+    const ParsedUrl = new URL(request.url, "http://localhost");
+    const RequestPath = ParsedUrl.pathname;
+    if (RequestPath === "/mcp") {
         await HandleMcpRequest(request, response);
+        return;
+    }
+    if (RequestPath.startsWith("/oauth/") || RequestPath.startsWith("/.well-known/oauth-")) {
+        await HandleOAuthRequest(request, response, RequestPath, ParsedUrl);
         return;
     }
     response.writeHead(404);
@@ -147,4 +154,74 @@ test("returns a 405 response for unsupported GET stream", async () => {
         }
     });
     assert.equal(Response.status, 405);
+});
+
+
+test("allows unauthenticated tools/list and advertises per-tool OAuth scopes", async () => {
+    const Result = await Post({
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/list",
+        params: { _meta: ModernMeta() }
+    }, { Authorization: "" });
+    assert.equal(Result.status, 200);
+    const Tools = Result.body.result.tools;
+    assert.deepEqual(Tools[0]._meta.securitySchemes, [
+        { type: "oauth2", scopes: ["chromium:run"] }
+    ]);
+    assert.deepEqual(Tools[1]._meta.securitySchemes, [
+        { type: "oauth2", scopes: ["chromium:read"] }
+    ]);
+});
+
+test("requires an OAuth or bootstrap bearer token for tool calls", async () => {
+    const Result = await Post({
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: {
+            name: "list_chromium_test_runs",
+            arguments: {},
+            _meta: ModernMeta()
+        }
+    }, {
+        Authorization: "",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "list_chromium_test_runs"
+    });
+    assert.equal(Result.status, 401);
+    assert.match(Result.headers.get("www-authenticate") || "", /oauth-protected-resource/);
+});
+
+test("bootstrap bearer key can call a read-only diagnostic tool", async () => {
+    const Result = await Post({
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: {
+            name: "list_chromium_test_runs",
+            arguments: {},
+            _meta: ModernMeta()
+        }
+    }, {
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "list_chromium_test_runs"
+    });
+    assert.equal(Result.status, 200);
+    assert.equal(Result.body.result.structuredContent.ok, true);
+});
+
+test("publishes protected-resource and authorization-server metadata", async () => {
+    const Protected = await fetch(baseUrl.replace("/mcp", "/.well-known/oauth-protected-resource"));
+    const ProtectedBody = await Protected.json();
+    assert.equal(Protected.status, 200);
+    assert.equal(ProtectedBody.resource, "https://story-rewrite-backend.onrender.com");
+    assert.deepEqual(ProtectedBody.scopes_supported, ["chromium:read", "chromium:run"]);
+
+    const Authorization = await fetch(baseUrl.replace("/mcp", "/.well-known/oauth-authorization-server"));
+    const AuthorizationBody = await Authorization.json();
+    assert.equal(Authorization.status, 200);
+    assert.equal(AuthorizationBody.authorization_endpoint, "https://story-rewrite-backend.onrender.com/oauth/authorize");
+    assert.equal(AuthorizationBody.token_endpoint, "https://story-rewrite-backend.onrender.com/oauth/token");
+    assert.deepEqual(AuthorizationBody.code_challenge_methods_supported, ["S256"]);
 });
