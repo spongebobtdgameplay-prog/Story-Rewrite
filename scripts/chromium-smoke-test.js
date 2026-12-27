@@ -318,7 +318,7 @@ async function EmitScreenshot(Page, Name) {
 
 async function LoginTestAccount(Page, AuthFrame) {
     if (!TEST_USERNAME || !TEST_PASSWORD) {
-        return { status: "skipped_missing_render_environment_credentials" };
+        return { status: "skipped_missing_chromium_test_credentials" };
     }
 
     await AuthFrame.locator("#LoginTab").click();
