@@ -227,6 +227,14 @@
     }
 
     function ApplySurfaces() {
+        // Gameplay surfaces stay on their native CSS gradient tokens. The
+        // automatic canvas-to-PNG surface painter can resize/repaint .GameScene
+        // and .SceneAtmosphere while room state, votes, and viewport layout
+        // update, which flashes the scene and can look like the whole page is
+        // repainting. Keep GlobalModule's theme registry, backdrop, and gradient
+        // tagging active; skip only this per-surface raster pass on gameplay.
+        if (document.body?.classList.contains("GamePage")) return;
+
         const Targets = document.querySelectorAll(
             "[data-story-gradient-surface], .StorySocialChat, .StorySocialChatView, " +
             ".ChapterGameHeader, .StageMapArea, .GameScene, .SceneAtmosphere"
