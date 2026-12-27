@@ -1515,7 +1515,13 @@
     BuildGradientTagRegistry();
     TagGradientTree(Root);
 
-    if (typeof MutationObserver === "function" && document.body) {
+    // The initial scan above tags the static gameplay tree. On GamePage,
+    // live retagging is diagnostic only: walking ancestors and recalculating
+    // computed styles for elements and pseudo-elements on every pointer,
+    // focus, class, and style event adds work to every game interaction.
+    // Keep the live observer on non-game pages; gameplay rendering stays native.
+    if (typeof MutationObserver === "function" && document.body
+        && !document.body.classList.contains("GamePage")) {
         const GradientTagObserver = new MutationObserver(RefreshGradientTagsFromMutation);
         GradientTagObserver.observe(document.body, {
             childList: true,
@@ -1580,7 +1586,8 @@
     // Rasterize only on pages that opt into the per-element CSS cache.
     if (IsCssGradientCachePage()) ApplyCssGradientCaches();
 
-    if (typeof MutationObserver === "function" && document.body) {
+    if (typeof MutationObserver === "function" && document.body
+        && !document.body.classList.contains("GamePage")) {
         const SurfaceObserver = new MutationObserver(ApplySurfaces);
         SurfaceObserver.observe(document.body, {
             childList: true,
@@ -1588,6 +1595,8 @@
             attributes: true,
             attributeFilter: ["data-story-gradient-surface"]
         });
+    }
+    if (typeof MutationObserver === "function" && document.body) {
         const ThemeObserver = new MutationObserver(ApplyTheme);
         ThemeObserver.observe(document.body, {
             attributes: true,
