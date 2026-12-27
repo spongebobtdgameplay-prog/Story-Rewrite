@@ -66,43 +66,43 @@ Without them, the runner can still inspect the public/auth page, but multiplayer
 
 The Render backend exposes a remote MCP Streamable HTTP endpoint:
 
-\`\`\`text
+```text
 https://story-rewrite-backend.onrender.com/mcp
-\`\`\`
+```
 
 ChatGPT uses OAuth 2.1 authorization with PKCE. The authorization server publishes:
 
-- \`/.well-known/oauth-protected-resource\`
-- \`/.well-known/oauth-authorization-server\`
-- \`/oauth/register\`, \`/oauth/authorize\`, \`/oauth/token\`, and \`/oauth/revoke\`
+- `/.well-known/oauth-protected-resource`
+- `/.well-known/oauth-authorization-server`
+- `/oauth/register`, `/oauth/authorize`, `/oauth/token`, and `/oauth/revoke`
 
-Set \`STORY_REWRITE_MCP_TOKEN\` to a high-entropy private access key in Render. It is used only on the same-origin authorization consent page (and for direct MCP Inspector testing); ChatGPT receives time-limited OAuth bearer tokens. The access key is never committed to the repository. The OAuth server stores client registrations, authorization codes, access-token hashes, and refresh-token hashes in PostgreSQL. Access tokens expire after one hour and refresh tokens rotate, with a 30-day lifetime.
+Set `STORY_REWRITE_MCP_TOKEN` to a high-entropy private access key in Render. It is used only on the same-origin authorization consent page (and for direct MCP Inspector testing); ChatGPT receives time-limited OAuth bearer tokens. The access key is never committed to the repository. The OAuth server stores client registrations, authorization codes, access-token hashes, and refresh-token hashes in PostgreSQL. Access tokens expire after one hour and refresh tokens rotate, with a 30-day lifetime.
 
-The authorization screen requires the private access key and explicit consent. OAuth uses authorization-code flow, S256 PKCE, exact ChatGPT callback URL allowlisting, resource/audience checks, rotating refresh tokens, and revocation. Tools advertise their scopes: \`chromium:run\` for starting a test and \`chromium:read\` for listing runs and retrieving reports/screenshots.
+The authorization screen requires the private access key and explicit consent. OAuth uses authorization-code flow, S256 PKCE, exact ChatGPT callback URL allowlisting, resource/audience checks, rotating refresh tokens, and revocation. Tools advertise their scopes: `chromium:run` for starting a test and `chromium:read` for listing runs and retrieving reports/screenshots.
 
 Available MCP tools:
 
-- \`run_chromium_test\` — starts the fixed \`npm run test:browser:chromium\` command and returns a run ID
-- \`list_chromium_test_runs\` — lists recent runs
-- \`get_chromium_test_status\` — checks state, exit code, and screenshot names
-- \`get_chromium_test_report\` — returns the report, browser errors, visual trace, and logs
-- \`get_chromium_test_screenshot\` — returns a stored screenshot as MCP image content
+- `run_chromium_test` — starts the fixed `npm run test:browser:chromium` command and returns a run ID
+- `list_chromium_test_runs` — lists recent runs
+- `get_chromium_test_status` — checks state, exit code, and screenshot names
+- `get_chromium_test_report` — returns the report, browser errors, visual trace, and logs
+- `get_chromium_test_screenshot` — returns a stored screenshot as MCP image content
 
-The runner is launched with a fixed argument list and \`shell: false\`. MCP does not accept shell commands, executable paths, arbitrary URLs, credentials, or environment overrides. It allows one active Chromium run, applies a start cooldown and hourly limit, and retains a bounded number of recent reports/screenshots in process memory. The browser runner also uses a shared filesystem lock, so a manual Render Shell run and an MCP-triggered run cannot overlap. A Render service restart clears in-memory run history; the persistent browser profile and PostgreSQL OAuth records remain.
+The runner is launched with a fixed argument list and `shell: false`. MCP does not accept shell commands, executable paths, arbitrary URLs, credentials, or environment overrides. It allows one active Chromium run, applies a start cooldown and hourly limit, and retains a bounded number of recent reports/screenshots in process memory. The browser runner also uses a shared filesystem lock, so a manual Render Shell run and an MCP-triggered run cannot overlap. A Render service restart clears in-memory run history; the persistent browser profile and PostgreSQL OAuth records remain.
 
 To test the endpoint with MCP Inspector:
 
-\`\`\`bash
+```bash
 npx @modelcontextprotocol/inspector@latest
-\`\`\`
+```
 
-Choose Streamable HTTP, enter the endpoint URL, and configure the bearer access key as an Authorization header. Run \`run_chromium_test\`, then inspect it using the returned run ID with the status, report, and screenshot tools.
+Choose Streamable HTTP, enter the endpoint URL, and configure the bearer access key as an Authorization header. Run `run_chromium_test`, then inspect it using the returned run ID with the status, report, and screenshot tools.
 
 Run MCP endpoint and authorization metadata tests with:
 
-\`\`\`bash
+```bash
 npm run test:mcp:protocol
-\`\`\`
+```
 
 To connect in ChatGPT, create a custom MCP server using the endpoint URL above and choose OAuth authentication. Complete the Story Rewrite authorization page with the private MCP access key and approve the requested diagnostic permissions. Workspace permissions and security settings determine whether custom MCP servers can be added and used.
 
