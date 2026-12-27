@@ -72,13 +72,21 @@ async function Post(Body, ExtraHeaders = {}) {
     };
 }
 
-test("rejects missing bearer authentication", async () => {
+test("rejects unauthenticated diagnostic tool calls", async () => {
     const Result = await Post({
         jsonrpc: "2.0",
         id: 1,
-        method: "tools/list",
-        params: { _meta: ModernMeta() }
-    }, { Authorization: "" });
+        method: "tools/call",
+        params: {
+            name: "list_chromium_test_runs",
+            arguments: {},
+            _meta: ModernMeta()
+        }
+    }, {
+        Authorization: "",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "list_chromium_test_runs"
+    });
     assert.equal(Result.status, 401);
 });
 
