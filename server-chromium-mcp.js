@@ -7,6 +7,7 @@
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
+const OAuth = require("./server-chromium-oauth.js");
 
 const SERVER_INFO = Object.freeze({
     name: "story-rewrite-chromium",
@@ -108,18 +109,28 @@ function GetConfiguredToken() {
     return String(process.env.STORY_REWRITE_MCP_TOKEN || "").trim();
 }
 
-function IsAuthorized(Request) {
-    const Expected = GetConfiguredToken();
+function GetBearerToken(Request) {
     const Authorization = String(Request.headers.authorization || "");
-    const Supplied = Authorization.startsWith("Bearer ")
-        ? Authorization.slice(7).trim()
-        : "";
-    if (!Expected || !Supplied) return false;
+    return Authorization.startsWith("Bearer ") ? Authorization.slice(7).trim() : "";
+}
 
-    const ExpectedBuffer = Buffer.from(Expected, "utf8");
-    const SuppliedBuffer = Buffer.from(Supplied, "utf8");
-    return ExpectedBuffer.length === SuppliedBuffer.length
-        && crypto.timingSafeEqual(ExpectedBuffer, SuppliedBuffer);
+function IsBootstrapToken(Token) {
+    const Expected = GetConfiguredToken();
+    const A = Buffer.from(Expected, "utf8");
+    const B = Buffer.from(String(Token || ""), "utf8");
+    return Boolean(Expected && A.length === B.length && A.length > 0 && crypto.timingSafeEqual(A, B));
+}
+
+async function GetPrincipal(Request) {
+    const Token = GetBearerToken(Request);
+    if (IsBootstrapToken(Token)) {
+        return {
+            subject: "story-rewrite-owner",
+            scope: "chromium:read chromium:run",
+            bootstrap: true
+        };
+    }
+    return OAuth.ValidateAccessToken(Token);
 }
 
 async function ReadJsonBody(Request) {
@@ -395,18 +406,22 @@ function StartChromiumRun() {
 }
 
 function ToolDefinitions() {
+    const ReadAuth = { securitySchemes: [{ type: "oauth2", scopes: ["chromium:read"] }] };
+    const RunAuth = { securitySchemes: [{ type: "oauth2", scopes: ["chromium:run"] }] };
     return [
         {
             name: "run_chromium_test",
             title: "Run Story Rewrite Chromium test",
-            description: "Starts the existing npm run test:browser:chromium script on the Render server. It uses self-hosted Chromium against the live Story Rewrite site. Returns immediately with a run ID; use the status and report tools to inspect it. Only one run can execute at a time.",
-            inputSchema: { type: "object", properties: {}, additionalProperties: false }
+            description: "Use this to start the existing npm run test:browser:chromium script on the Render server. It uses self-hosted Chromium against the live Story Rewrite site. Returns immediately with a run ID; use the status and report tools to inspect it. Only one run can execute at a time.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            _meta: RunAuth
         },
         {
             name: "list_chromium_test_runs",
             title: "List Chromium test runs",
             description: "Lists the most recent Chromium test runs, including their run IDs and current states.",
-            inputSchema: { type: "object", properties: {}, additionalProperties: false }
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            _meta: ReadAuth
         },
         {
             name: "get_chromium_test_status",
@@ -417,7 +432,8 @@ function ToolDefinitions() {
                 properties: { run_id: { type: "string", description: "Run ID returned by run_chromium_test." } },
                 required: ["run_id"],
                 additionalProperties: false
-            }
+            },
+            _meta: ReadAuth
         },
         {
             name: "get_chromium_test_report",
@@ -428,7 +444,8 @@ function ToolDefinitions() {
                 properties: { run_id: { type: "string", description: "Run ID returned by run_chromium_test." } },
                 required: ["run_id"],
                 additionalProperties: false
-            }
+            },
+            _meta: ReadAuth
         },
         {
             name: "get_chromium_test_screenshot",
@@ -442,7 +459,8 @@ function ToolDefinitions() {
                 },
                 required: ["run_id"],
                 additionalProperties: false
-            }
+            },
+            _meta: ReadAuth
         }
     ];
 }
@@ -677,15 +695,6 @@ async function HandleMcpRequest(Request, Response) {
         return true;
     }
 
-    if (!GetConfiguredToken()) {
-        SendJson(Response, 503, { error: "MCP authentication is not configured on this server." }, Origin);
-        return true;
-    }
-    if (!IsAuthorized(Request)) {
-        SendJson(Response, 401, { error: "Bearer token required." }, Origin);
-        return true;
-    }
-
     const ContentType = String(Request.headers["content-type"] || "").toLowerCase();
     if (!ContentType.startsWith("application/json")) {
         SendJson(Response, 415, { error: "MCP requests must use application/json." }, Origin);
@@ -748,6 +757,40 @@ async function HandleMcpRequest(Request, Response) {
                 jsonrpc: "2.0",
                 id: Message?.id ?? null,
                 error: { code: -32020, message: "Mcp-Name header does not match the requested tool name." }
+            }, Origin);
+            return true;
+        }
+    }
+
+    const RpcMethod = String(Message.method || "");
+    if (RpcMethod === "tools/call") {
+        const ToolName = String(Message.params?.name || "");
+        const RequiredScope = ToolName === "run_chromium_test" ? "chromium:run" : "chromium:read";
+        const Principal = await GetPrincipal(Request);
+        if (!Principal) {
+            const Headers = {
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "no-store",
+                "WWW-Authenticate": 'Bearer resource_metadata="' + OAuth.ProtectedResourceMetadata + '", scope="' + RequiredScope + '"',
+                "X-Content-Type-Options": "nosniff"
+            };
+            if (Origin) {
+                Headers["Access-Control-Allow-Origin"] = Origin;
+                Headers["Vary"] = "Origin";
+            }
+            Response.writeHead(401, Headers);
+            Response.end(JSON.stringify({
+                jsonrpc: "2.0",
+                id: Message?.id ?? null,
+                error: { code: -32003, message: "Bearer access token required." }
+            }));
+            return true;
+        }
+        if (!String(Principal.scope || "").split(/\s+/).includes(RequiredScope)) {
+            SendJson(Response, 403, {
+                jsonrpc: "2.0",
+                id: Message?.id ?? null,
+                error: { code: -32003, message: "The access token does not include the required tool scope." }
             }, Origin);
             return true;
         }
