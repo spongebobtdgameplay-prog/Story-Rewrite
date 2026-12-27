@@ -78,8 +78,12 @@ function BuildConflictResult(Session, ExistingSession) {
         code: "OTHER_SESSION_FOUND",
         data: {
             code: "OTHER_SESSION_FOUND",
-            username: Session.username,
-            existingUsername: ExistingSession.username
+            username: ExistingSession.username,
+            sameAccount: ExistingSession.accountKey === Session.accountKey,
+            sameDevice: Boolean(
+                Session.deviceSignature
+                && ExistingSession.deviceSignature === Session.deviceSignature
+            )
         }
     };
 }
