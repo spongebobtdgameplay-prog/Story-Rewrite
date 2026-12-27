@@ -112,7 +112,10 @@ function SafeError(ErrorValue) {
 function SafeUrl(Value) {
     try {
         const Parsed = new URL(String(Value));
-        return Parsed.origin + Parsed.pathname;
+        const SafePath = Parsed.pathname.split("/").map(Segment =>
+            Segment.length >= 16 && /^[A-Za-z0-9_-]+$/.test(Segment) ? "[redacted]" : Segment
+        ).join("/");
+        return Parsed.origin + SafePath;
     } catch {
         return String(Value || "").split("?")[0].slice(0, 300);
     }
