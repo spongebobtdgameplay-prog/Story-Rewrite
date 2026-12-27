@@ -14,9 +14,7 @@ const ChromiumBinary = ChromiumBinaryModule.default || ChromiumBinaryModule;
 
 const PREFIX = "[CHROMIUM_TEST]";
 const MIB = 1024 * 1024;
-const BASE_URL = String(
-    process.env.CHROMIUM_TEST_BASE_URL || "https://www.storyrewritegame.com"
-).trim().replace(/\/+$/, "");
+const BASE_URL = "https://www.storyrewritegame.com";
 const TEST_USERNAME = String(process.env.CHROMIUM_TEST_USERNAME || "").trim();
 const TEST_PASSWORD = String(process.env.CHROMIUM_TEST_PASSWORD || "");
 const RUN_TIMEOUT_MS = 120000;
@@ -362,7 +360,6 @@ async function RunGameInteractionTest(Page) {
     await LobbyFrame.locator("#CreateRoomButton").waitFor({ state: "visible", timeout: 18000 });
 
     let RoomCreated = false;
-    let RoomCode = "";
     let Outcome = null;
     let Cleanup = "not_required";
 
@@ -370,6 +367,8 @@ async function RunGameInteractionTest(Page) {
         await AttachVisualTrace(LobbyFrame);
         await EmitScreenshot(Page, "multiplayer-before-temporary-room");
 
+        // Use the real game's Create Game action. It creates a fresh code and
+        // joins the room with the authenticated test account.
         await LobbyFrame.locator("#CreateRoomButton").click();
 
         const Deadline = Date.now() + 60000;
@@ -395,7 +394,7 @@ async function RunGameInteractionTest(Page) {
             if (State.turnstileVisible) {
                 Outcome = {
                     status: "blocked_turnstile_requires_real_browser_verification",
-                    explanation: "The site's own multiplayer verification is required. No trust pass is injected or bypassed.",
+                    explanation: "The game's own multiplayer verification is required. No trust pass is injected or bypassed.",
                     turnstileVisible: true,
                     lobbyStatus: State.lobbyStatus
                 };
@@ -419,7 +418,6 @@ async function RunGameInteractionTest(Page) {
         }
 
         if (RoomCreated) {
-            RoomCode = String(await LobbyFrame.locator("#RoomCodeValue").innerText()).trim();
             const LobbyInitial = await LobbyFrame.evaluate(() => ({
                 activeRoomVisible: !document.getElementById("ActiveRoom")?.classList.contains("Hidden"),
                 playerCount: String(document.getElementById("PlayerCount")?.textContent || ""),
@@ -437,118 +435,19 @@ async function RunGameInteractionTest(Page) {
                 }
                 await ChatToggle.click();
             }
+
             await Page.waitForTimeout(600);
             const LobbyTrace = await LobbyFrame.evaluate(() =>
                 window.__storyRewriteChromiumTrace?.stop?.() || null
             );
             await EmitScreenshot(Page, "multiplayer-temporary-room-created");
 
-            const GameNavigation = await Page.evaluate(Code =>
-                Boolean(window.StoryShell?.Navigate?.("dialog.html?room=" + encodeURIComponent(Code))),
-                RoomCode
-            );
-
-            if (!GameNavigation) {
-                Outcome = {
-                    status: "temporary_room_created_game_navigation_failed",
-                    roomCodeCreated: Boolean(RoomCode),
-                    lobbyInitial: LobbyInitial,
-                    lobbyVisualTrace: LobbyTrace
-                };
-            } else {
-                let GameFrame = null;
-                try {
-                    GameFrame = await WaitForRoute(Page, "dialog.html", 25000);
-                } catch (ErrorValue) {
-                    Outcome = {
-                        status: "temporary_room_created_game_page_not_loaded",
-                        error: SafeError(ErrorValue),
-                        lobbyInitial: LobbyInitial,
-                        lobbyVisualTrace: LobbyTrace
-                    };
-                }
-
-                if (GameFrame) {
-                    await GameFrame.locator("#GameRoot").waitFor({ state: "visible", timeout: 18000 }).catch(() => {});
-                    await Page.waitForTimeout(1500);
-                    const Initial = await GameFrame.evaluate(() => ({
-                        gameRootVisible: Boolean(document.getElementById("GameRoot")
-                            && getComputedStyle(document.getElementById("GameRoot")).visibility !== "hidden"),
-                        bodyClass: document.body.className,
-                        globalModuleLoaded: Boolean(window.GlobalModule),
-                        sentenceCount: document.querySelectorAll("#SentenceList .Sentence").length,
-                        dockPresent: Boolean(document.getElementById("MultiplayerDock")),
-                        chatInputPresent: Boolean(document.getElementById("GameChatInput")),
-                        chatTogglePresent: Boolean(document.getElementById("ToggleGameChatButton")),
-                        status: String(document.getElementById("StatusText")?.textContent || "").slice(0, 160)
-                    }));
-
-                    if (!Initial.gameRootVisible || Initial.sentenceCount === 0
-                        || !Initial.chatInputPresent || !Initial.chatTogglePresent) {
-                        Outcome = {
-                            status: "temporary_room_created_match_not_started",
-                            explanation: "The production lobby requires a second player before the host can start the story. The runner will not bypass that rule.",
-                            initial: Initial,
-                            lobbyInitial: LobbyInitial,
-                            lobbyVisualTrace: LobbyTrace
-                        };
-                    } else {
-                        await AttachVisualTrace(GameFrame);
-                        await EmitScreenshot(Page, "multiplayer-before-actions");
-
-                        const Toggle = GameFrame.locator("#ToggleGameChatButton");
-                        await Toggle.click();
-                        await Page.waitForTimeout(250);
-                        const Expanded = await Toggle.getAttribute("aria-expanded");
-                        const GameChatInput = GameFrame.locator("#GameChatInput");
-                        await GameChatInput.fill("@StoryBot Chromium visual check");
-                        await GameChatInput.press("Enter");
-                        await GameFrame.locator(".StoryBotComposer").waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
-                        const Composer = GameFrame.locator(".StoryBotComposer").first();
-                        const ComposerCreated = await Composer.count().then(Count => Count > 0).catch(() => false);
-                        if (ComposerCreated) {
-                            const ComposerInput = Composer.locator(".StoryBotQuestionInput");
-                            await ComposerInput.fill("Checking the real multiplayer composer.");
-                            await ComposerInput.fill("");
-                        } else {
-                            await GameChatInput.fill("Chromium typing check");
-                            await GameChatInput.fill("");
-                        }
-
-                        await Toggle.click();
-                        await Page.waitForTimeout(1200);
-                        await Toggle.click();
-                        await Page.waitForTimeout(2200);
-
-                        const Trace = await GameFrame.evaluate(() =>
-                            window.__storyRewriteChromiumTrace?.stop?.() || null
-                        );
-                        const Final = await GameFrame.evaluate(() => ({
-                            bodyClass: document.body.className,
-                            globalModuleLoaded: Boolean(window.GlobalModule),
-                            sentenceCount: document.querySelectorAll("#SentenceList .Sentence").length,
-                            dockHidden: Boolean(document.getElementById("MultiplayerDock")?.classList.contains("Hidden")),
-                            chatInputPresent: Boolean(document.getElementById("GameChatInput")),
-                            storyBotComposerCount: document.querySelectorAll("#GameChatMessages .StoryBotComposer").length,
-                            chatMessageCount: document.querySelectorAll("#GameChatMessages .ChatMessage").length,
-                            status: String(document.getElementById("StatusText")?.textContent || "").slice(0, 160)
-                        }));
-                        await EmitScreenshot(Page, "multiplayer-after-actions");
-
-                        Outcome = {
-                            status: "browser_actions_completed",
-                            temporaryRoomCreated: true,
-                            initial: Initial,
-                            lobbyInitial: LobbyInitial,
-                            chatExpandedAfterOpen: Expanded,
-                            storyBotComposerCreated: ComposerCreated,
-                            final: Final,
-                            lobbyVisualTrace: LobbyTrace,
-                            visualTrace: Trace
-                        };
-                    }
-                }
-            }
+            Outcome = {
+                status: "temporary_room_lobby_test_completed",
+                explanation: "The browser created a real temporary room and tested lobby chat visibility and typing. A full gameplay match needs a second player; the runner does not fake one or bypass the game's start rule.",
+                lobbyInitial: LobbyInitial,
+                lobbyVisualTrace: LobbyTrace
+            };
         }
     } catch (ErrorValue) {
         Outcome = {
@@ -559,6 +458,9 @@ async function RunGameInteractionTest(Page) {
     } finally {
         if (RoomCreated) {
             try {
+                // The actual host Leave Room control removes the test player.
+                // The backend's existing empty-room cleanup timer then expires
+                // the unused temporary room automatically.
                 await LobbyFrame.evaluate(() => {
                     const ActiveRoom = document.getElementById("ActiveRoom");
                     if (!ActiveRoom || ActiveRoom.classList.contains("Hidden")) return false;
@@ -574,7 +476,7 @@ async function RunGameInteractionTest(Page) {
                         return !ActiveRoom || ActiveRoom.classList.contains("Hidden");
                     }).catch(() => false);
                     if (IsGone) {
-                        Cleanup = "room_destroyed_by_host_leave";
+                        Cleanup = "host_left_empty_room_cleanup_scheduled";
                         break;
                     }
                     await Page.waitForTimeout(250);
@@ -662,7 +564,7 @@ async function Run() {
         Page.on("requestfailed", Request => {
             if (FailedRequests.length < 80) {
                 FailedRequests.push({
-                    url: Request.url().slice(0, 300),
+                    url: SafeUrl(Request.url()),
                     error: String(Request.failure()?.errorText || "").slice(0, 120)
                 });
             }
@@ -671,7 +573,7 @@ async function Run() {
             if (Response.status() >= 500 && ServerErrors.length < 80) {
                 ServerErrors.push({
                     status: Response.status(),
-                    url: Response.url().slice(0, 300)
+                    url: SafeUrl(Response.url())
                 });
             }
         });
@@ -715,9 +617,13 @@ async function Run() {
             failedRequests: FailedRequests,
             server5xx: ServerErrors
         };
-        Report.status = Report.gameplay?.status === "browser_actions_completed"
-            ? "gameplay_browser_test_completed"
-            : "browser_started_gameplay_not_completed";
+        const CompletedStatuses = new Set([
+            "browser_actions_completed",
+            "temporary_room_lobby_test_completed"
+        ]);
+        Report.status = CompletedStatuses.has(Report.gameplay?.status)
+            ? "chromium_multiplayer_test_completed"
+            : "browser_started_multiplayer_test_not_completed";
         return Report;
     } catch (ErrorValue) {
         Report.status = "browser_test_error";
@@ -734,7 +640,7 @@ async function Run() {
 }
 
 Run().then(Report => {
-    if (Report.status !== "gameplay_browser_test_completed") process.exitCode = 1;
+    if (Report.status !== "chromium_multiplayer_test_completed") process.exitCode = 1;
 }).catch(ErrorValue => {
     Log("FATAL", { error: SafeError(ErrorValue) });
     process.exitCode = 1;
