@@ -13,6 +13,9 @@ const AUTH_CODE_LIFETIME_SECONDS = 120;
 const AUTH_FLOW_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_PENDING_FLOWS = 100;
+const MAX_AUTH_ATTEMPTS_PER_FLOW = 5;
+const MAX_CLIENT_REGISTRATIONS_PER_HOUR = 30;
+const RegistrationTimes = [];
 
 let Database = null;
 let SchemaPromise = null;
@@ -272,6 +275,15 @@ function RedirectWithError(Response, RedirectUri, State, ErrorCode, Description)
 }
 
 async function RegisterClient(Request, Response) {
+    const Now = Date.now();
+    while (RegistrationTimes.length && Now - RegistrationTimes[0] > 60 * 60 * 1000) {
+        RegistrationTimes.shift();
+    }
+    if (RegistrationTimes.length >= MAX_CLIENT_REGISTRATIONS_PER_HOUR) {
+        return SendJson(Response, 429, { error: "too_many_requests" });
+    }
+    RegistrationTimes.push(Now);
+
     const BodyText = await ReadBody(Request, MAX_BODY_BYTES);
     let Body;
     try { Body = JSON.parse(BodyText); }
@@ -372,6 +384,7 @@ async function BeginAuthorization(Request, Response, Url) {
         scope: Scope,
         codeChallenge: Challenge,
         createdAt: Now,
+        attempts: 0,
         expiresAt: Now + AUTH_FLOW_LIFETIME_MS
     });
 
@@ -389,6 +402,12 @@ async function CompleteAuthorization(Request, Response) {
 
     if (!Flow || Flow.expiresAt <= Date.now() || !ConstantTimeEqual(FlowId, CookieFlowId)) {
         return SendText(Response, 400, "The authorization form expired. Reconnect the MCP server and try again.");
+    }
+
+    Flow.attempts = Number(Flow.attempts || 0) + 1;
+    if (Flow.attempts > MAX_AUTH_ATTEMPTS_PER_FLOW) {
+        PendingFlows.delete(FlowId);
+        return SendText(Response, 429, "Too many authorization attempts. Start a new connection.");
     }
 
     const ExpectedSecret = GetBootstrapSecret();
@@ -435,6 +454,7 @@ function IsValidVerifier(Value) {
 }
 
 async function CreateTokens(Client, ClientId, Resource, Scope, Subject = "story-rewrite-owner") {
+    await Client.query("DELETE FROM story_rewrite_mcp_oauth_codes WHERE expires_at <= NOW()");
     await Client.query(
         "DELETE FROM story_rewrite_mcp_oauth_tokens WHERE expires_at <= NOW() OR revoked_at < NOW() - INTERVAL '1 day'"
     );
