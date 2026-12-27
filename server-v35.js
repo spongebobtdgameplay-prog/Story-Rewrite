@@ -29,15 +29,6 @@ Module.prototype._compile = function(Content, Filename) {
 
         const RequestRouterAnchor =
             '    const Origin = String(Request.headers.origin || "");\n\n' +
-            '    if (RequestPath === "/.well-known/oauth-protected-resource" || RequestPath === "/.well-known/oauth-authorization-server" || RequestPath.startsWith("/oauth/")) {\n' +
-            '        const OAuthUrl = new URL(Request.url, "https://story-rewrite-backend.onrender.com");\n' +
-            '        await StoryRewriteOAuth.HandleOAuthRequest(Request, Response, RequestPath, OAuthUrl);\n' +
-            '        return;\n' +
-            '    }\n\n' +
-            '    if (RequestPath === "/mcp") {\n' +
-            '        await StoryRewriteMcp.HandleMcpRequest(Request, Response);\n' +
-            '        return;\n' +
-            '    }\n\n' +
             '    if (RequestPath.startsWith("/api/")) {';
         if (Source.split(RequestRouterAnchor).length !== 2) {
             throw new Error("server-v35 MCP patch failed: request router anchor.");
@@ -45,6 +36,11 @@ Module.prototype._compile = function(Content, Filename) {
         Source = Source.replace(
             RequestRouterAnchor,
             '    const Origin = String(Request.headers.origin || "");\n\n' +
+            '    if (RequestPath === "/.well-known/oauth-protected-resource" || RequestPath === "/.well-known/oauth-authorization-server" || RequestPath.startsWith("/oauth/")) {\n' +
+            '        const OAuthUrl = new URL(Request.url, "https://story-rewrite-backend.onrender.com");\n' +
+            '        await StoryRewriteOAuth.HandleOAuthRequest(Request, Response, RequestPath, OAuthUrl);\n' +
+            '        return;\n' +
+            '    }\n\n' +
             '    if (RequestPath === "/mcp") {\n' +
             '        await StoryRewriteMcp.HandleMcpRequest(Request, Response);\n' +
             '        return;\n' +
