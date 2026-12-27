@@ -244,13 +244,34 @@ function ClearRoomTrustPass() {
 }
 
 async function CreateRoomTrustPass() {
+    const ExistingPass = ReadRoomTrustPass();
+    let ProofChallenge = null;
+
+    try {
+        ProofChallenge = await ApiRequest("/api/room/challenge", {
+            method: "POST",
+            body: JSON.stringify({ trustPass: ExistingPass?.token || "" })
+        });
+    } catch (Error) {
+        if (Error?.status !== 428 || Error?.data?.challengeRequired !== true) throw Error;
+    }
+
+    if (ProofChallenge?.ok && ProofChallenge?.trusted === true) {
+        CloseRoomSecurityOverlay();
+        return ExistingPass?.token || "";
+    }
+
     const TurnstileToken = await RequestRoomTurnstileToken();
     SetRoomSecurityStatus("Checking the one-time verification...");
 
-    const ProofChallenge = await ApiRequest("/api/room/challenge", {
+    ProofChallenge = await ApiRequest("/api/room/challenge", {
         method: "POST",
         body: JSON.stringify({ turnstileToken: TurnstileToken })
     });
+    if (ProofChallenge?.ok && ProofChallenge?.trusted === true) {
+        CloseRoomSecurityOverlay();
+        return ExistingPass?.token || "";
+    }
     if (!ProofChallenge?.ok || !ProofChallenge.challenge) {
         throw new Error(ProofChallenge?.error || "Could not start the one-time security check.");
     }
