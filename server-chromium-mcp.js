@@ -421,7 +421,8 @@ function ToolDefinitions() {
             title: "List Chromium test runs",
             description: "Lists the most recent Chromium test runs, including their run IDs and current states.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
-            _meta: ReadAuth
+            _meta: ReadAuth,
+            annotations: { readOnlyHint: true }
         },
         {
             name: "get_chromium_test_status",
@@ -433,7 +434,8 @@ function ToolDefinitions() {
                 required: ["run_id"],
                 additionalProperties: false
             },
-            _meta: ReadAuth
+            _meta: ReadAuth,
+            annotations: { readOnlyHint: true }
         },
         {
             name: "get_chromium_test_report",
@@ -445,7 +447,8 @@ function ToolDefinitions() {
                 required: ["run_id"],
                 additionalProperties: false
             },
-            _meta: ReadAuth
+            _meta: ReadAuth,
+            annotations: { readOnlyHint: true }
         },
         {
             name: "get_chromium_test_screenshot",
@@ -460,7 +463,8 @@ function ToolDefinitions() {
                 required: ["run_id"],
                 additionalProperties: false
             },
-            _meta: ReadAuth
+            _meta: ReadAuth,
+            annotations: { readOnlyHint: true }
         }
     ];
 }
