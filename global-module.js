@@ -737,10 +737,13 @@
         const Body = document.body;
         const IsShellHost = Boolean(document.getElementById("StoryShellRoot"));
         const IsHomePage = Body?.dataset.storyGradientTheme === "home";
-        // Keep the home screen on native CSS gradients. Its many visible UI
-        // surfaces should not be swapped from CSS to PNGs after first paint.
-        // GlobalModule still owns the theme registry, tags, surfaces, and backdrop.
-        return Boolean(Body) && !IsShellHost && !IsHomePage;
+        const IsGameplayPage = Body?.classList.contains("GamePage");
+        // Gameplay must keep native CSS gradients. Rasterizing them to PNGs and
+        // swapping cached backgrounds on pointer/focus events caused visible
+        // flashes when players clicked sentences or focused the game chat.
+        // The theme registry, gradient tags, surfaces, and global backdrop
+        // remain active; only the per-element CSS-to-PNG cache is skipped.
+        return Boolean(Body) && !IsShellHost && !IsHomePage && !IsGameplayPage;
     }
     let CssGradientScanForceQueued = false;
     function ApplyCssGradientCaches(Force = false) {
