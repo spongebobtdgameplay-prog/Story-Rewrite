@@ -105,8 +105,17 @@ function BuildResourceReport() {
 
 function SafeError(ErrorValue) {
     return String(ErrorValue?.message || ErrorValue || "Unknown error")
-        .replace(/(?:password|token|authorization|cookie)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+        .replace(/(password|token|authorization|cookie)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
         .slice(0, 600);
+}
+
+function SafeUrl(Value) {
+    try {
+        const Parsed = new URL(String(Value));
+        return Parsed.origin + Parsed.pathname;
+    } catch {
+        return String(Value || "").split("?")[0].slice(0, 300);
+    }
 }
 
 async function WaitForRoute(Page, FileName, TimeoutMs = 20000) {
