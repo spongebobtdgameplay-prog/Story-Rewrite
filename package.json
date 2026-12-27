@@ -1,13 +1,14 @@
 {
     "name": "story-rewrite",
-    "version": "2.11.47",
+    "version": "2.11.48",
     "private": true,
     "description": "Story Rewrite multiplayer story puzzle game",
     "scripts": {
         "start": "node server.js",
         "dev": "node server.js",
         "check:syntax": "node scripts/check-syntax.js",
-        "test:browser:chromium": "node scripts/chromium-smoke-test.js"
+        "test:browser:chromium": "node scripts/chromium-smoke-test.js",
+        "test:mcp:protocol": "node --test tests/mcp-endpoint.test.cjs"
     },
     "engines": {
         "node": ">=20"

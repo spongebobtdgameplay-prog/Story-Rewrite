@@ -7,6 +7,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { statfsSync } = require("node:fs");
 const { chromium: PlaywrightChromium } = require("playwright-core");
 const ChromiumBinaryModule = require("@sparticuz/chromium");
@@ -19,6 +20,87 @@ const TEST_USERNAME = String(process.env.CHROMIUM_TEST_USERNAME || "").trim();
 const TEST_PASSWORD = String(process.env.CHROMIUM_TEST_PASSWORD || "");
 const RUN_TIMEOUT_MS = 120000;
 const CHROMIUM_PROFILE_DIR = path.join(os.tmpdir(), "story-rewrite-chromium-profile");
+
+const CHROMIUM_RUN_LOCK_DIR = path.join(os.tmpdir(), "story-rewrite-chromium-test.lock");
+let CHROMIUM_RUN_LOCK_TOKEN = null;
+
+function IsProcessRunning(Pid) {
+    if (!Number.isInteger(Pid) || Pid <= 0) return false;
+    try {
+        process.kill(Pid, 0);
+        return true;
+    } catch (Error) {
+        return Error.code === "EPERM";
+    }
+}
+
+function AcquireChromiumRunLock() {
+    try {
+        fs.mkdirSync(CHROMIUM_RUN_LOCK_DIR);
+    } catch (Error) {
+        if (Error.code !== "EEXIST") throw Error;
+
+        let Owner;
+        try {
+            Owner = JSON.parse(fs.readFileSync(
+                path.join(CHROMIUM_RUN_LOCK_DIR, "owner.json"),
+                "utf8"
+            ));
+        } catch {
+            return { ok: false, reason: "A Chromium test lock already exists." };
+        }
+
+        if (IsProcessRunning(Number(Owner.pid))) {
+            return {
+                ok: false,
+                reason: "A Chromium test is already running on this Render instance.",
+                startedAt: String(Owner.startedAt || "")
+            };
+        }
+
+        try {
+            fs.rmSync(CHROMIUM_RUN_LOCK_DIR, { recursive: true, force: true });
+            fs.mkdirSync(CHROMIUM_RUN_LOCK_DIR);
+        } catch {
+            return { ok: false, reason: "Another Chromium test acquired the runner lock." };
+        }
+    }
+
+    const Token = crypto.randomUUID();
+    try {
+        fs.writeFileSync(
+            path.join(CHROMIUM_RUN_LOCK_DIR, "owner.json"),
+            JSON.stringify({
+                token: Token,
+                pid: process.pid,
+                startedAt: new Date().toISOString()
+            }),
+            { encoding: "utf8", flag: "wx", mode: 0o600 }
+        );
+    } catch (Error) {
+        fs.rmSync(CHROMIUM_RUN_LOCK_DIR, { recursive: true, force: true });
+        throw Error;
+    }
+
+    CHROMIUM_RUN_LOCK_TOKEN = Token;
+    process.on("exit", ReleaseChromiumRunLock);
+    return { ok: true };
+}
+
+function ReleaseChromiumRunLock() {
+    if (!CHROMIUM_RUN_LOCK_TOKEN) return;
+    try {
+        const Owner = JSON.parse(fs.readFileSync(
+            path.join(CHROMIUM_RUN_LOCK_DIR, "owner.json"),
+            "utf8"
+        ));
+        if (Owner.token === CHROMIUM_RUN_LOCK_TOKEN) {
+            fs.rmSync(CHROMIUM_RUN_LOCK_DIR, { recursive: true, force: true });
+        }
+    } catch {}
+    CHROMIUM_RUN_LOCK_TOKEN = null;
+}
+
 
 function Log(Label, Data = {}) {
     process.stdout.write(PREFIX + " " + Label + " " + JSON.stringify(Data) + "\n");
@@ -519,6 +601,14 @@ async function Run() {
     Timer.unref?.();
 
     try {
+        const Lock = AcquireChromiumRunLock();
+        if (!Lock.ok) {
+            Report.status = "chromium_test_already_running";
+            Report.error = Lock.reason;
+            Report.lock = { startedAt: Lock.startedAt || null };
+            return Report;
+        }
+
         const Resources = BuildResourceReport();
         Report.resources = Resources;
         Log("RESOURCE_PREFLIGHT", Resources);
@@ -630,6 +720,7 @@ async function Run() {
         Report.error = SafeError(ErrorValue);
         return Report;
     } finally {
+        ReleaseChromiumRunLock();
         if (Context) await Context.close().catch(() => {});
         else if (Browser) await Browser.close().catch(() => {});
         Report.durationMs = Date.now() - StartedAt;
