@@ -6,7 +6,8 @@
     "scripts": {
         "start": "node server.js",
         "dev": "node server.js",
-        "check:syntax": "node scripts/check-syntax.js"
+        "check:syntax": "node scripts/check-syntax.js",
+        "test:browser:local": "node scripts/local-chromium-smoke-test.js"
     },
     "engines": {
         "node": ">=20"
@@ -16,7 +17,8 @@
         "socket.io": "4.8.3",
         "node-edge-tts": "1.2.11",
         "@browserbasehq/sdk": "^2.29.0",
-        "playwright-core": "^1.43.1",
+        "@sparticuz/chromium": "158.0.1",
+        "playwright-core": "1.64.1",
         "@node-rs/argon2": "2.2.2"
     }
 }
