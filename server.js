@@ -160,32 +160,32 @@ require("./server-v34.js");
 
 // Optional one-shot diagnostics. The browser runs in its own Node child process,
 // so Chromium crashes or test timeouts cannot take down the multiplayer server.
-if (String(process.env.LOCAL_CHROMIUM_TEST_ON_START || "") === "1") {
+if (String(process.env.CHROMIUM_TEST_ON_START || "") === "1") {
     const { spawn } = require("node:child_process");
-    const TestScript = require("node:path").join(__dirname, "scripts", "local-chromium-smoke-test.js");
+    const TestScript = require("node:path").join(__dirname, "scripts", "chromium-smoke-test.js");
 
     setTimeout(() => {
-        console.log("[LOCAL_CHROMIUM_SMOKE] launching isolated browser-test child process.");
+        console.log("[CHROMIUM_TEST] launching isolated browser-test child process.");
         const Child = spawn(process.execPath, [TestScript], {
             cwd: __dirname,
-            env: { ...process.env, LOCAL_CHROMIUM_TEST_CHILD: "1" },
+            env: { ...process.env, CHROMIUM_TEST_CHILD: "1" },
             stdio: ["ignore", "inherit", "inherit"]
         });
 
         const HardStop = setTimeout(() => {
-            console.error("[LOCAL_CHROMIUM_SMOKE] 180-second parent timeout; stopping test child.");
+            console.error("[CHROMIUM_TEST] 180-second parent timeout; stopping test child.");
             Child.kill("SIGTERM");
         }, 180000);
         HardStop.unref?.();
 
         Child.once("error", ErrorValue => {
             clearTimeout(HardStop);
-            console.error("[LOCAL_CHROMIUM_SMOKE] could not start child: " +
+            console.error("[CHROMIUM_TEST] could not start child: " +
                 String(ErrorValue?.message || ErrorValue).slice(0, 300));
         });
         Child.once("exit", (Code, Signal) => {
             clearTimeout(HardStop);
-            console.log("[LOCAL_CHROMIUM_SMOKE] child finished: code=" +
+            console.log("[CHROMIUM_TEST] child finished: code=" +
                 String(Code) + " signal=" + String(Signal || "none"));
         });
     }, 12000);
