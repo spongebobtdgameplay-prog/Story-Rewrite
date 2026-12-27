@@ -1515,24 +1515,27 @@
     BuildGradientTagRegistry();
     TagGradientTree(Root);
 
-    // The initial scan above tags the static gameplay tree. On GamePage,
-    // live retagging is diagnostic only: walking ancestors and recalculating
-    // computed styles for elements and pseudo-elements on every pointer,
-    // focus, class, and style event adds work to every game interaction.
-    // Keep the live observer on non-game pages; gameplay rendering stays native.
-    if (typeof MutationObserver === "function" && document.body
-        && !document.body.classList.contains("GamePage")) {
+    // Tag every static node on first paint, then tag complete newly inserted
+    // subtrees on all pages. On GamePage the observer is childList-only: a new
+    // chat message (including nested StoryBot content) gets every gradient tag,
+    // while class/style/typing changes never trigger a page-wide style scan.
+    if (typeof MutationObserver === "function" && document.body) {
+        const IsGameplayPage = document.body.classList.contains("GamePage");
         const GradientTagObserver = new MutationObserver(RefreshGradientTagsFromMutation);
-        GradientTagObserver.observe(document.body, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ["class", "style"]
-        });
-        document.body.addEventListener("pointerover", RefreshGradientTagsFromEvent, true);
-        document.body.addEventListener("pointerout", RefreshGradientTagsFromEvent, true);
-        document.body.addEventListener("focusin", RefreshGradientTagsFromEvent, true);
-        document.body.addEventListener("focusout", RefreshGradientTagsFromEvent, true);
+        GradientTagObserver.observe(document.body, IsGameplayPage
+            ? { childList: true, subtree: true }
+            : {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ["class", "style"]
+            });
+        if (!IsGameplayPage) {
+            document.body.addEventListener("pointerover", RefreshGradientTagsFromEvent, true);
+            document.body.addEventListener("pointerout", RefreshGradientTagsFromEvent, true);
+            document.body.addEventListener("focusin", RefreshGradientTagsFromEvent, true);
+            document.body.addEventListener("focusout", RefreshGradientTagsFromEvent, true);
+        }
     }
     Root.dataset.storyGradientTagger = "1";
 
