@@ -15,7 +15,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(VersionAnchor).length !== 2) {
             throw new Error("server-v34 trust-pass patch failed: expected backend version 78 exactly once.");
         }
-        Source = Source.replace(VersionAnchor, "const BackendVersion = 81;");
+        Source = Source.replace(VersionAnchor, "const BackendVersion = 82;");
 
         const HandleApiAnchor = "async function HandleApi(Request, Response, RequestPath, Origin) {";
         if (Source.split(HandleApiAnchor).length !== 2) {
