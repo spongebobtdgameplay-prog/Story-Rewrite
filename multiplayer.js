@@ -73,24 +73,41 @@ let RoomTurnstilePendingResolve = null;
 let RoomTurnstilePendingReject = null;
 let RoomTurnstileRequestTimer = 0;
 let RoomTurnstileMountedForRequest = false;
+let RoomSecurityPreviousFocus = null;
 let RoomTrustPassPromise = null;
 let RoomTrustPassMemory = null;
 
 const ROOM_TRUST_PASS_STORAGE_KEY = "StoryRewriteMultiplayerTrustPassV1";
 
-function SetRoomSecurityStatus(Text) {
+function SetRoomSecurityStatus(Text, State = "info") {
     const Status = ById("RoomTurnstileStatus");
-    if (Status) Status.textContent = String(Text || "");
+    if (!Status) return;
+    Status.textContent = String(Text || "");
+    Status.dataset.state = String(State || "info");
 }
 
 function OpenRoomSecurityOverlay() {
     const Overlay = ById("RoomTurnstileContainer");
-    if (Overlay) Overlay.classList.remove("Hidden");
-    SetRoomSecurityStatus("One-time check: verify this browser once. We'll remember it for 30 days.");
+    if (!Overlay) throw new Error("The browser verification panel is missing. Refresh and try again.");
+    RoomSecurityPreviousFocus = document.activeElement;
+    Overlay.classList.remove("Hidden");
+    Overlay.setAttribute("aria-hidden", "false");
+    Overlay.setAttribute("aria-busy", "true");
+    SetRoomSecurityStatus("Complete the Cloudflare check to continue.", "info");
+    window.requestAnimationFrame(() => ById("RoomTurnstileCloseButton")?.focus({ preventScroll: true }));
 }
 
 function CloseRoomSecurityOverlay() {
-    ById("RoomTurnstileContainer")?.classList.add("Hidden");
+    const Overlay = ById("RoomTurnstileContainer");
+    if (!Overlay || Overlay.classList.contains("Hidden")) return;
+    Overlay.classList.add("Hidden");
+    Overlay.setAttribute("aria-hidden", "true");
+    Overlay.setAttribute("aria-busy", "false");
+    const Previous = RoomSecurityPreviousFocus;
+    RoomSecurityPreviousFocus = null;
+    if (Previous?.isConnected && typeof Previous.focus === "function") {
+        window.requestAnimationFrame(() => Previous.focus({ preventScroll: true }));
+    }
 }
 
 function ClearRoomTurnstileRequest() {
@@ -109,6 +126,7 @@ function CompleteRoomTurnstileRequest(Token) {
     RoomTurnstileRequestTimer = 0;
     RoomTurnstilePendingResolve = null;
     RoomTurnstilePendingReject = null;
+    SetRoomSecurityStatus("Check complete. Securing this browser...", "working");
     Resolve(SafeToken);
 }
 
@@ -276,18 +294,11 @@ async function CreateRoomTrustPass() {
         throw new Error(ProofChallenge?.error || "Could not start the one-time security check.");
     }
 
-    SetRoomSecurityStatus("Verifying this browser. This usually takes a few seconds...");
-    const Nonce = await SolveRoomProofOfWork(
-        ProofChallenge.challenge,
-        ProofChallenge.difficultyBits
-    );
-
-    SetRoomSecurityStatus("Saving this browser's 30-day verification...");
+    SetRoomSecurityStatus("Turnstile passed. Saving this browser's verification...", "working");
     const Issued = await ApiRequest("/api/room/verify", {
         method: "POST",
         body: JSON.stringify({
-            challenge: ProofChallenge.challenge,
-            nonce: Nonce
+            challenge: ProofChallenge.challenge
         })
     });
     if (!Issued?.ok || !Issued.trustPass || !Issued.expiresAt) {
@@ -295,6 +306,7 @@ async function CreateRoomTrustPass() {
     }
 
     SaveRoomTrustPass(Issued.trustPass, Issued.expiresAt);
+    SetRoomSecurityStatus("Verified. This browser is remembered for 30 days.", "success");
     CloseRoomSecurityOverlay();
     return Issued.trustPass;
 }
@@ -583,6 +595,19 @@ function SetMultiplayerSetupBackVisible(Visible) {
 function BindUi() {
     On("CreateRoomButton", "click", CreateRoom);
     On("RoomTurnstileCancelButton", "click", () => FailRoomTurnstileRequest(new Error("Verification cancelled.")));
+    On("RoomTurnstileCloseButton", "click", () => FailRoomTurnstileRequest(new Error("Verification cancelled.")));
+    On("RoomTurnstileContainer", "click", Event => {
+        if (Event.target === ById("RoomTurnstileContainer")) {
+            FailRoomTurnstileRequest(new Error("Verification cancelled."));
+        }
+    });
+    window.addEventListener("keydown", Event => {
+        const Overlay = ById("RoomTurnstileContainer");
+        if (Event.key === "Escape" && Overlay && !Overlay.classList.contains("Hidden")) {
+            Event.preventDefault();
+            FailRoomTurnstileRequest(new Error("Verification cancelled."));
+        }
+    });
     On("JoinRoomButton", "click", JoinRoom);
     On("CopyCodeButton", "click", CopyCode);
     On("ReadyButton", "click", ToggleReady);
