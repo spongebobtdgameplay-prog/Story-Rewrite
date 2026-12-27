@@ -7,7 +7,7 @@
         "start": "node server.js",
         "dev": "node server.js",
         "check:syntax": "node scripts/check-syntax.js",
-        "test:browser:local": "node scripts/local-chromium-smoke-test.js"
+        "test:browser:chromium": "node scripts/chromium-smoke-test.js"
     },
     "engines": {
         "node": ">=20"
