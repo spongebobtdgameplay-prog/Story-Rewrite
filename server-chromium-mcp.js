@@ -766,7 +766,28 @@ async function HandleMcpRequest(Request, Response) {
     if (RpcMethod === "tools/call") {
         const ToolName = String(Message.params?.name || "");
         const RequiredScope = ToolName === "run_chromium_test" ? "chromium:run" : "chromium:read";
-        const Principal = await GetPrincipal(Request);
+        let Principal;
+        try {
+            Principal = await GetPrincipal(Request);
+        } catch (Error) {
+            console.error("[StoryRewriteMCP] Token verification failed:", SafeText(Error.message, 180));
+            const Headers = {
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff"
+            };
+            if (Origin) {
+                Headers["Access-Control-Allow-Origin"] = Origin;
+                Headers["Vary"] = "Origin";
+            }
+            Response.writeHead(503, Headers);
+            Response.end(JSON.stringify({
+                jsonrpc: "2.0",
+                id: Message?.id ?? null,
+                error: { code: -32003, message: "Token verification is temporarily unavailable." }
+            }));
+            return true;
+        }
         if (!Principal) {
             const Headers = {
                 "Content-Type": "application/json; charset=utf-8",
