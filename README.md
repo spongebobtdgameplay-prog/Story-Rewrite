@@ -1,6 +1,6 @@
 # Story Rewrite
 
-Story Rewrite is a browser puzzle game where players cross out sentences to change dangerous stories. The project now includes accounts, server-side progress, limited lives, multiplayer room codes, synchronized sentence voting, group chat, and an audio system.
+Story Rewrite is a browser puzzle game where players cross out sentences to change dangerous stories. The game includes accounts, server-side progress, limited lives, multiplayer room codes, synchronized sentence voting, group chat, and an audio system.
 
 ## Main files
 
@@ -14,6 +14,8 @@ Story Rewrite is a browser puzzle game where players cross out sentences to chan
 - `server-config.js` — deployed backend URL for a separate static frontend
 - `audio.js` — background music and sound engine with a built-in procedural soundtrack
 - `server.js` — Node HTTP, account, save, lives, validation, chat, and Socket.IO multiplayer server
+- `server-chromium-mcp.js` — authenticated remote MCP endpoint and Chromium test job controller
+- `scripts/chromium-smoke-test.js` — self-hosted production-site Chromium diagnostics
 - `stages.json` — five worlds and fifty stages
 - `looks.css` / `game-ui.css` / `multiplayer.css` — UI styling
 - `AUDIO_SOURCES.md` — optional external audio sources and expected filenames
@@ -39,6 +41,67 @@ http://localhost:57410
 ```
 
 The same Node server hosts the frontend, REST API, account database, and Socket.IO connection, so `server-config.js` can stay blank for local testing.
+
+
+## Chromium browser diagnostics
+
+The manual command remains:
+
+```bash
+npm run test:browser:chromium
+```
+
+Run it in the Render Shell to execute the production-site browser test directly. It starts self-hosted Chromium with Playwright, visits the live website, records browser/network errors and visual-trace measurements, and captures screenshots. The test creates a real temporary multiplayer room only after the dedicated test account signs in; it leaves through the game's normal control and relies on the existing empty-room cleanup.
+
+For authenticated login and lobby testing, configure these environment variables once on the Render backend:
+
+```text
+CHROMIUM_TEST_USERNAME=<dedicated Story Rewrite test account username>
+CHROMIUM_TEST_PASSWORD=<dedicated Story Rewrite test account password>
+```
+
+Without them, the runner can still inspect the public/auth page, but multiplayer testing is skipped. The runner does not accept room codes or trust-pass values from the caller.
+
+## Remote Chromium MCP endpoint
+
+The Render backend exposes a remote, stateless MCP Streamable HTTP endpoint:
+
+```text
+https://story-rewrite-backend.onrender.com/mcp
+```
+
+Set `STORY_REWRITE_MCP_TOKEN` to a high-entropy bearer secret in the Render environment. Never commit this token or place it in browser-side JavaScript. Optional allowlists are:
+
+- `STORY_REWRITE_MCP_ALLOWED_HOSTS` — comma-separated hostnames; defaults to `story-rewrite-backend.onrender.com`
+- `STORY_REWRITE_MCP_ORIGINS` — comma-separated exact origins; defaults to ChatGPT web, OpenAI Platform, and local MCP Inspector
+
+The endpoint supports MCP protocol revision `2026-07-28` and legacy Streamable HTTP versions `2025-11-25`, `2025-06-18`, and `2025-03-26`.
+
+Available tools:
+
+- `run_chromium_test` — starts the fixed `npm run test:browser:chromium` command and returns a run ID
+- `list_chromium_test_runs` — lists recent runs
+- `get_chromium_test_status` — checks state, exit code, and screenshot names
+- `get_chromium_test_report` — returns the report, browser errors, visual trace, and logs
+- `get_chromium_test_screenshot` — returns a stored screenshot as MCP image content
+
+The runner is launched with a fixed argument list and `shell: false`. MCP does not accept shell commands, executable paths, arbitrary URLs, credentials, or environment overrides. It allows one active Chromium run, applies a start cooldown and hourly limit, and retains a bounded number of recent reports/screenshots in process memory. A Render service restart clears this in-memory run history.
+
+To test the endpoint with MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Choose Streamable HTTP, enter the endpoint URL, and configure the bearer token as an Authorization header. Run `run_chromium_test`, then inspect it using the returned run ID with the status, report, and screenshot tools.
+
+Run MCP endpoint protocol/authentication tests with:
+
+```bash
+npm run test:mcp:protocol
+```
+
+ChatGPT custom MCP connection availability depends on account and workspace settings. The endpoint can also be tested using other compatible MCP clients.
 
 ## Accounts and saves
 
