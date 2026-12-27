@@ -138,51 +138,163 @@
     z-index: 12000;
     display: grid;
     place-items: center;
-    padding: 20px;
-    background: rgba(9, 6, 4, .82);
+    padding: 22px;
+    background: rgba(7, 9, 14, .78);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     isolation: isolate;
-    contain: layout paint;
 }
-.RoomSecurityOverlay.Hidden {
-    display: none !important;
-}
+.RoomSecurityOverlay.Hidden { display: none !important; }
 .RoomSecurityDialog {
-    width: min(480px, 100%);
+    position: relative;
+    width: min(440px, 100%);
     display: grid;
     justify-items: center;
-    gap: 13px;
-    padding: 25px;
-    border: 1px solid #8c6041;
-    border-radius: 17px;
-    background-color: #24170f !important;
-    background-image: none !important;
-    box-shadow: 0 22px 70px rgba(0,0,0,.5);
-    contain: layout paint style;
+    gap: 14px;
+    padding: 28px;
+    border: 1px solid rgba(221, 164, 93, .46);
+    border-radius: 22px;
+    color: #f4eee6;
+    background:
+        radial-gradient(ellipse at 50% -20%, rgba(183, 119, 58, .2), transparent 62%),
+        linear-gradient(160deg, #24212a 0%, #171820 54%, #11141b 100%) !important;
+    box-shadow: 0 32px 100px rgba(0,0,0,.58), inset 0 1px rgba(255,255,255,.06);
     text-align: center;
+    outline: none;
+    animation: RoomSecurityEnter .2s ease-out both;
+}
+@keyframes RoomSecurityEnter {
+    from { opacity: 0; transform: translateY(8px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.RoomSecurityHeader {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    position: relative;
+}
+.RoomSecurityMark {
+    width: 58px;
+    height: 58px;
+    display: grid;
+    place-items: center;
+    color: #f2c78e;
+    border: 1px solid rgba(228, 177, 112, .4);
+    border-radius: 18px;
+    background: linear-gradient(145deg, rgba(168, 106, 52, .26), rgba(54, 42, 34, .32));
+    box-shadow: inset 0 1px rgba(255,255,255,.07), 0 10px 24px rgba(0,0,0,.2);
+}
+.RoomSecurityMark svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.RoomSecurityCloseButton {
+    position: absolute;
+    top: -9px;
+    right: -9px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 11px;
+    color: #d9d0c5;
+    background: rgba(255,255,255,.045);
+    cursor: pointer;
+    font: 500 22px/1 system-ui, sans-serif;
+}
+.RoomSecurityCloseButton:hover { background: rgba(255,255,255,.1); color: white; }
+.RoomSecurityEyebrow {
+    color: #d7a86e;
+    font: 800 10px/1.2 system-ui, sans-serif;
+    letter-spacing: .16em;
+    text-transform: uppercase;
 }
 .RoomSecurityDialog h2 {
-    margin: 0;
-    color: #ffe7bc;
-    font-size: 23px;
+    margin: -5px 0 0;
+    color: #fff2df;
+    font: 800 25px/1.15 system-ui, sans-serif;
+    letter-spacing: -.025em;
 }
-.RoomSecurityDialog p {
-    max-width: 390px;
+.RoomSecurityDescription {
+    max-width: 350px;
     margin: 0;
-    color: rgba(255,255,255,.78);
-    font: 600 13px/1.5 system-ui, sans-serif;
+    color: #bdb7b0;
+    font: 500 13px/1.6 system-ui, sans-serif;
 }
 .RoomSecurityWidget {
     width: 100%;
-    min-height: 66px;
+    min-height: 82px;
     display: grid;
     place-items: center;
+    padding: 10px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 15px;
+    background: rgba(5,8,13,.54);
+    overflow: hidden;
 }
 .RoomSecurityStatus {
+    width: 100%;
     min-height: 20px;
-    color: #f0c88b !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin: 0;
+    color: #c5b9a9 !important;
+    font: 600 12px/1.45 system-ui, sans-serif;
 }
-.RoomSecurityDialog .SecondaryButton {
-    min-width: 110px;
+.RoomSecurityStatus[data-state="working"]::before {
+    width: 13px;
+    height: 13px;
+    content: "";
+    flex: 0 0 13px;
+    border: 2px solid rgba(236,193,137,.25);
+    border-top-color: #e7b879;
+    border-radius: 50%;
+    animation: RoomSecuritySpin .7s linear infinite;
+}
+.RoomSecurityStatus[data-state="success"] { color: #9bd7b0 !important; }
+.RoomSecurityStatus[data-state="success"]::before {
+    content: "✓";
+    color: #9bd7b0;
+    font-size: 15px;
+    font-weight: 900;
+}
+@keyframes RoomSecuritySpin { to { transform: rotate(360deg); } }
+.RoomSecurityFooter {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 4px;
+}
+.RoomSecurityRemembered {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #a6a09a;
+    font: 600 11px/1.3 system-ui, sans-serif;
+}
+.RoomSecurityRemembered::before {
+    width: 7px;
+    height: 7px;
+    content: "";
+    border-radius: 50%;
+    background: #76c49a;
+    box-shadow: 0 0 0 3px rgba(118,196,154,.12);
+}
+.RoomSecurityFooter .SecondaryButton {
+    min-width: 94px;
+    min-height: 36px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+@media (max-width: 480px) {
+    .RoomSecurityDialog { padding: 23px 18px; border-radius: 19px; }
+    .RoomSecurityDialog h2 { font-size: 23px; }
+    .RoomSecurityFooter { align-items: flex-start; }
 }
 </style>
     <link rel="stylesheet" href="global-module.css?v=20261218-focus-cache-stability1">
@@ -278,14 +390,23 @@
     </section>
 </div>
 
-<div class="RoomSecurityOverlay Hidden" id="RoomTurnstileContainer" role="dialog" aria-modal="true" aria-labelledby="RoomSecurityTitle">
-    <section class="RoomSecurityDialog">
-        <div class="Kicker">Story Rewrite security</div>
-        <h2 id="RoomSecurityTitle">One-time browser check</h2>
-        <p>Verify this browser once. We'll remember it for 30 days for creating and joining multiplayer rooms. You won't have to repeat this for every game.</p>
+<div class="RoomSecurityOverlay Hidden" id="RoomTurnstileContainer" role="dialog" aria-modal="true" aria-hidden="true" aria-busy="false" aria-labelledby="RoomSecurityTitle" aria-describedby="RoomSecurityDescription">
+    <section class="RoomSecurityDialog" id="RoomTurnstileDialog" tabindex="-1">
+        <div class="RoomSecurityHeader">
+            <div class="RoomSecurityMark" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 19 6v5.5c0 4.2-2.8 7.7-7 9.5-4.2-1.8-7-5.3-7-9.5V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <button class="RoomSecurityCloseButton" id="RoomTurnstileCloseButton" type="button" aria-label="Cancel verification">×</button>
+        </div>
+        <div class="RoomSecurityEyebrow">Story Rewrite · Multiplayer</div>
+        <h2 id="RoomSecurityTitle">Verify this browser</h2>
+        <p class="RoomSecurityDescription" id="RoomSecurityDescription">Complete Cloudflare's quick check once. This browser will then be remembered for 30 days.</p>
         <div class="RoomSecurityWidget" id="RoomTurnstileWidget"></div>
-        <p class="RoomSecurityStatus" id="RoomTurnstileStatus" aria-live="polite">Complete the check below.</p>
-        <button class="SecondaryButton" id="RoomTurnstileCancelButton" type="button">Cancel</button>
+        <p class="RoomSecurityStatus" id="RoomTurnstileStatus" data-state="info" aria-live="polite">Complete the check to continue.</p>
+        <div class="RoomSecurityFooter">
+            <span class="RoomSecurityRemembered">One check · 30 days</span>
+            <button class="SecondaryButton" id="RoomTurnstileCancelButton" type="button">Cancel</button>
+        </div>
     </section>
 </div>
 
@@ -311,7 +432,7 @@
 <script src="shell-ui.js?v=20261031-githubfix1"></script>
 <script src="chat-filter.js?v=20261216-obfuscated-chat-filter1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=StoryRoomTurnstileReady&render=explicit" defer></script>
-<script src="multiplayer.js?v=20261226-room-trust-pass30d4"></script>
+<script src="multiplayer.js?v=20261227-room-security1"></script>
 <script src="multiplayer-polish.js?v=20260930-1"></script>
 <script src="multiplayer-session-ui.js?v=20260930-1"></script>
 <script src="multiplayer-connection.js?v=20261210-chat-sound-queue1"></script>
