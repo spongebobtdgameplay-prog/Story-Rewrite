@@ -21,6 +21,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
 const TOOL_MAP = Object.freeze({
     browserbase_start_session: { remoteName: "start", scope: "chromium:run" },
     browserbase_navigate: { remoteName: "navigate", scope: "chromium:run" },
+    browserbase_act: { remoteName: "act", scope: "chromium:run" },
     browserbase_observe: { remoteName: "observe", scope: "chromium:read" },
     browserbase_extract: { remoteName: "extract", scope: "chromium:read" },
     browserbase_end_session: { remoteName: "end", scope: "chromium:run" }
@@ -56,6 +57,21 @@ function ToolDefinitions() {
                     sessionId: { type: "string", minLength: 8, maxLength: 200 }
                 },
                 required: ["url", "sessionId"],
+                additionalProperties: false
+            },
+            _meta: RunAuth
+        },
+        {
+            name: "browserbase_act",
+            title: "Interact with the Story Rewrite browser page",
+            description: "Performs an explicit UI action on the current Story Rewrite page using natural language, such as clicking a named menu item or entering text in a page field. Use only for actions the user requested. Supply the sessionId returned by browserbase_start_session.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    action: { type: "string", minLength: 1, maxLength: 1000 },
+                    sessionId: { type: "string", minLength: 8, maxLength: 200 }
+                },
+                required: ["action", "sessionId"],
                 additionalProperties: false
             },
             _meta: RunAuth
@@ -162,6 +178,7 @@ function ValidateArguments(Name, Value) {
     const AllowedKeys = {
         browserbase_start_session: [],
         browserbase_navigate: ["url", "sessionId"],
+        browserbase_act: ["action", "sessionId"],
         browserbase_observe: ["instruction", "sessionId"],
         browserbase_extract: ["instruction", "sessionId"],
         browserbase_end_session: ["sessionId"]
@@ -177,6 +194,11 @@ function ValidateArguments(Name, Value) {
         const Url = ValidateAllowedUrl(Args.url);
         if (!Url.ok) return Url;
         Args.url = Url.url;
+    }
+    if (Name === "browserbase_act") {
+        if (typeof Args.action !== "string" || !Args.action.trim() || Args.action.length > 1000) {
+            return { ok: false, error: "A non-empty browser action of at most 1000 characters is required." };
+        }
     }
     if (Name === "browserbase_observe") {
         if (typeof Args.instruction !== "string" || !Args.instruction.trim() || Args.instruction.length > 1000) {
