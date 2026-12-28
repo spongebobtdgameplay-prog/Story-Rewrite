@@ -18,6 +18,7 @@ jobs:
           node-version: 22
       - run: npm install --package-lock=false
       - run: node --check server-chromium-mcp.js
+      - run: node --check server-browserbase-mcp.js
       - run: node --check server-chromium-oauth.js
       - run: node --check server-v35.js
       - run: node --check tests/mcp-endpoint.test.cjs
