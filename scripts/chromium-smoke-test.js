@@ -219,7 +219,7 @@ function AttachVisualTrace(Frame) {
             "html", "body", "#StoryGlobalGradientBackdrop", "#App",
             ".TopBar", ".BrandMark", ".HomeHero", ".HomeHeroGlow", ".StatCard",
             ".GameSelectHeader", ".WorldStripPanel", ".ChapterGameHeader",
-            ".StageMapArea", ".StageBriefing", "#GameRoot", ".GameLayout",
+            ".StageMapArea", ".StageBriefing", ".WorldTab", ".StageNode", "#GameRoot", ".GameLayout",
             "#Book", "#Illustration", ".GameScene",
             "#CompleteOverlay .OverlayCard", "#GameOverOverlay .OverlayCard",
             "#ChapterOverlay .OverlayCard", "#TravelOverlay .OverlayCard",
@@ -368,17 +368,17 @@ function AttachVisualTrace(Frame) {
                 const GradientElements = Array.from(document.querySelectorAll("*"));
                 const GradientInventory = {
                     nativeElementGradients: GradientElements.filter(Element =>
-                        /(?:repeating-)?(?:linear|radial|conic)-gradient\\s*\\(/i.test(getComputedStyle(Element).backgroundImage)
+                        /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(getComputedStyle(Element).backgroundImage)
                     ).length,
                     decodedElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="ready"]').length,
-                    cachedSceneBeforeLayers: document.querySelectorAll('.GameScene[data-story-gradient-before-cache="global-module"]').length,
-                    cachedSceneAfterLayers: document.querySelectorAll('.GameScene[data-story-gradient-after-cache="global-module"]').length,
+                    cachedBeforePseudoLayers: document.querySelectorAll('[data-story-gradient-before-cache="global-module"]').length,
+                    cachedAfterPseudoLayers: document.querySelectorAll('[data-story-gradient-after-cache="global-module"]').length,
                     nativeScenePseudoGradients: GradientElements.reduce((Count, Element) => {
                         const Before = getComputedStyle(Element, "::before").backgroundImage;
                         const After = getComputedStyle(Element, "::after").backgroundImage;
                         return Count
-                            + Number(/(?:repeating-)?(?:linear|radial|conic)-gradient\\s*\\(/i.test(Before))
-                            + Number(/(?:repeating-)?(?:linear|radial|conic)-gradient\\s*\\(/i.test(After));
+                            + Number(/(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(Before))
+                            + Number(/(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(After));
                     }, 0),
                     moduleVersion: window.GlobalModule?.version || "",
                     moduleTagger: document.documentElement.dataset.storyGradientTagger || ""
@@ -534,8 +534,8 @@ async function RunGradientCoverageAudit(Page) {
                 moduleTagger: document.documentElement.dataset.storyGradientTagger || "",
                 decodedElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="ready"]').length,
                 pendingElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="pending"]').length,
-                cachedSceneBeforeLayers: document.querySelectorAll('.GameScene[data-story-gradient-before-cache="global-module"]').length,
-                cachedSceneAfterLayers: document.querySelectorAll('.GameScene[data-story-gradient-after-cache="global-module"]').length,
+                cachedBeforePseudoLayers: document.querySelectorAll('[data-story-gradient-before-cache="global-module"]').length,
+                cachedAfterPseudoLayers: document.querySelectorAll('[data-story-gradient-after-cache="global-module"]').length,
                 nativeElementGradients: NativeElementGradients,
                 nativePseudoGradients: NativePseudoGradients,
                 moduleReportedSnapshots: window.GlobalModule?.gradients?.rasterizedElements?.() ?? null
@@ -563,7 +563,9 @@ async function RunGradientCoverageAudit(Page) {
         [".GameSelectHeader", "chapter-map-header"],
         [".WorldStripPanel", "world-strip"],
         [".StageMapArea", "chapter-route-map"],
-        [".StageBriefing", "stage-briefing"]
+        [".StageBriefing", "stage-briefing"],
+        [".WorldTab", "chapter-world-tab"],
+        [".StageNode", "chapter-stage-node"]
     ]);
     if (LevelsFrame) {
         StageId = await LevelsFrame.locator("[data-stage-node]:not([disabled])")
