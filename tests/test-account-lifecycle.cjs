@@ -11,7 +11,7 @@ function makeDatabase({ deletedRows = 1, failOn = "" } = {}) {
     let released = false;
     const client = {
         async query(sql, parameters = []) {
-            const normalized = String(sql).replace(/\\s+/g, " ").trim();
+            const normalized = String(sql).replace(/\s+/g, " ").trim();
             calls.push({ sql: normalized, parameters });
             if (failOn && normalized.includes(failOn)) throw new Error("simulated database failure");
             if (normalized.startsWith("UPDATE accounts")) {
@@ -51,7 +51,7 @@ test("account deletion is a transactional soft delete and revokes all account cr
     assert.match(fake.calls[1].sql, /SET deleted_at = COALESCE\(deleted_at, NOW\(\)\)/);
     assert.match(fake.calls[2].sql, /UPDATE story_rewrite_auth_sessions SET revoked_at/);
     assert.match(fake.calls[3].sql, /UPDATE story_rewrite_trust_passes SET revoked_at/);
-    assert.ok(fake.calls.every(call => !/^DELETE FROM accounts\\b/i.test(call.sql)));
+    assert.ok(fake.calls.every(call => !/^DELETE FROM accounts\b/i.test(call.sql)));
 });
 
 test("already-deleted accounts do not revoke anything or report success", async () => {
