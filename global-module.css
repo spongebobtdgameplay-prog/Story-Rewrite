@@ -399,10 +399,8 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
-/* Optional gradient tags are diagnostics only. The engine renders registered
-   surfaces and page themes as native CSS gradients, never rasterized images. */
-
-/* Gradient tags are descriptive only; do not force transformed layers. */
+/* Native gradients are discovered at runtime and registered with compositor hints;
+   the source gradient declarations remain untouched. */
 
 
 /* GlobalModule compositor layer registration.
