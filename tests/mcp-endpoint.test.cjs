@@ -230,7 +230,7 @@ test("publishes protected-resource and authorization-server metadata", async () 
     const ProtectedBody = await Protected.json();
     assert.equal(Protected.status, 200);
     assert.equal(ProtectedBody.resource, "https://story-rewrite-backend.onrender.com");
-    assert.deepEqual(ProtectedBody.scopes_supported, ["chromium:read", "chromium:run"]);
+    assert.deepEqual(ProtectedBody.scopes_supported, ["chromium:read", "chromium:run", "offline_access"]);
 
     const Authorization = await fetch(baseUrl.replace("/mcp", "/.well-known/oauth-authorization-server"));
     const AuthorizationBody = await Authorization.json();
@@ -238,6 +238,8 @@ test("publishes protected-resource and authorization-server metadata", async () 
     assert.equal(AuthorizationBody.authorization_endpoint, "https://story-rewrite-backend.onrender.com/oauth/authorize");
     assert.equal(AuthorizationBody.token_endpoint, "https://story-rewrite-backend.onrender.com/oauth/token");
     assert.deepEqual(AuthorizationBody.code_challenge_methods_supported, ["S256"]);
+    assert.deepEqual(AuthorizationBody.scopes_supported, ["chromium:read", "chromium:run", "offline_access"]);
+    assert.ok(AuthorizationBody.grant_types_supported.includes("refresh_token"));
 });
 
 
