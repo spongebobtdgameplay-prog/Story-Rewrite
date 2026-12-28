@@ -107,7 +107,7 @@ test("social search exposes only an exact-match account-deleted tombstone", () =
 
     assert.match(backend, /SearchStorySocialUsers\(CurrentUsername, QueryValue\)/);
     assert.match(backend, /SELECT username FROM accounts WHERE username_key = \$1 AND deleted_at IS NOT NULL LIMIT 1/);
-    assert.match(backend, /A-Za-z0-9_\]\{3,20\}/);
+    assert.ok(backend.includes("[A-Za-z0-9_]{3,20}"));
     assert.match(backend, /username: String\(DeletedResult\.rows\[0\]\.username \|\| RawQuery\),\s+deleted: true/);
     assert.match(backend, /WHERE username_key LIKE \$1 AND deleted_at IS NULL/);
     assert.match(social, /if \(User\.deleted\)/);
