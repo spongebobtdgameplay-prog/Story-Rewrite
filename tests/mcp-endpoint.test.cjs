@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const { HandleMcpRequest } = require("../server-chromium-mcp.js");
-const { HandleOAuthRequest } = require("../server-chromium-oauth.js");
+const { HandleOAuthRequest, IsAuthorizationFlowBound } = require("../server-chromium-oauth.js");
 
 process.env.NODE_ENV = "test";
 process.env.STORY_REWRITE_MCP_TOKEN = "srmcp-test-token-012345678901234567890123456789";
@@ -227,6 +227,27 @@ test("bootstrap bearer key can call a read-only diagnostic tool", async () => {
     });
     assert.equal(Result.status, 200);
     assert.equal(Result.body.result.structuredContent.ok, true);
+});
+
+test("accepts the OAuth form when the browser omits Origin but preserves the per-flow cookie", () => {
+    const FlowId = "A".repeat(43);
+    const Request = {
+        headers: {
+            cookie: "story_rewrite_mcp_oauth_flow=" + FlowId
+        }
+    };
+    assert.equal(IsAuthorizationFlowBound(Request, FlowId), true);
+});
+
+test("rejects OAuth form submissions without the matching per-flow cookie", () => {
+    const FlowId = "A".repeat(43);
+    assert.equal(IsAuthorizationFlowBound({ headers: {} }, FlowId), false);
+    assert.equal(IsAuthorizationFlowBound({
+        headers: { cookie: "story_rewrite_mcp_oauth_flow=" + "B".repeat(43) }
+    }, FlowId), false);
+    assert.equal(IsAuthorizationFlowBound({
+        headers: { cookie: "story_rewrite_mcp_oauth_flow=" + FlowId }
+    }, "invalid-flow"), false);
 });
 
 test("publishes protected-resource and authorization-server metadata", async () => {
