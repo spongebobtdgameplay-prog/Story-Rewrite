@@ -36,6 +36,11 @@ async function softDeleteAccount(Database, Account, EnsureTrustPassSchema, Norma
             TransactionOpen = false;
             return { rowCount: 0 };
         }
+        await Client.query(
+            "DELETE FROM story_rewrite_sessions WHERE username_key = $1",
+            [UsernameKey]
+        );
+
 
         const AccountId = String(Deleted.rows?.[0]?.account_id || Account.accountId || "").trim();
         if (!AccountId) throw new Error("The account ID is unavailable for session revocation.");
