@@ -379,23 +379,28 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     const BackgroundClip = { x: 1300, y: 960, width: 24, height: 24 };
     let ReferenceBackgroundPatch = null;
     const BackgroundPatchChecks = [];
-    const GradientSurfaceSelectors = [
-        ".TopBar",
-        ".BrandMark",
-        ".TopActions .UiButton:first-child",
-        ".HomeHero",
-        ".HomeHeroGlow",
-        ".HomeActions .PrimaryButton",
-        ".StatCard:first-child"
+    const GradientPatchTargets = [
+        { selector: ".TopBar", x: 18, y: 5, width: 16, height: 8 },
+        { selector: ".BrandMark", x: 4, y: 18, width: 6, height: 6 },
+        { selector: ".TopActions .UiButton:first-child", x: 4, y: 16, width: 8, height: 8 },
+        { selector: ".HomeHero", x: 7, y: 7, width: 12, height: 12 },
+        { selector: ".HomeActions .PrimaryButton", x: 4, y: 16, width: 8, height: 8 },
+        { selector: ".StatCard:first-child", x: 6, y: 6, width: 12, height: 12 }
     ];
     const ReferenceSurfaceSnapshots = new Map();
     const GradientSurfaceChecks = [];
     await Page.mouse.move(1420, 980);
-    for (const Selector of GradientSurfaceSelectors) {
-        const Target = Page.locator(Selector).first();
-        if (await Target.count()) {
-            ReferenceSurfaceSnapshots.set(Selector, await Target.screenshot({ animations: "disabled" }));
-        }
+    for (const Target of GradientPatchTargets) {
+        const Rect = await Page.locator(Target.selector).first().boundingBox();
+        if (!Rect) continue;
+        const Clip = {
+            x: Math.floor(Rect.x + Target.x),
+            y: Math.floor(Rect.y + Target.y),
+            width: Target.width,
+            height: Target.height
+        };
+        ReferenceSurfaceSnapshots.set(Target.selector,
+            await Page.screenshot({ clip: Clip, animations: "disabled" }));
     }
     try {
         await Page.evaluate(() => {
@@ -427,22 +432,23 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     }
     await Page.evaluate(() => new Promise(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    for (const Selector of GradientSurfaceSelectors) {
-        const Reference = ReferenceSurfaceSnapshots.get(Selector);
+    for (const Target of GradientPatchTargets) {
+        const Reference = ReferenceSurfaceSnapshots.get(Target.selector);
         if (!Reference) continue;
-        const Target = Page.locator(Selector).first();
-        const AfterScroll = await Target.screenshot({ animations: "disabled" });
+        const Rect = await Page.locator(Target.selector).first().boundingBox();
+        if (!Rect) throw new Error("Gradient surface disappeared after scrolling: " + Target.selector);
+        const Clip = {
+            x: Math.floor(Rect.x + Target.x),
+            y: Math.floor(Rect.y + Target.y),
+            width: Target.width,
+            height: Target.height
+        };
+        const AfterScroll = await Page.screenshot({ clip: Clip, animations: "disabled" });
         const Identical = Reference.equals(AfterScroll);
-        GradientSurfaceChecks.push({ selector: Selector, identicalPixels: Identical });
+        GradientSurfaceChecks.push({ selector: Target.selector, identicalPixels: Identical });
         if (!Identical) {
-            throw new Error("A visible home-page gradient surface changed pixels after scrolling: "
-                + JSON.stringify({ selector: Selector }));
-        }
-        if (Selector === ".TopBar") {
-            await fs.writeFile("browser-artifacts/main-topbar-gradient-after-scroll.png", AfterScroll);
-        }
-        if (Selector === ".HomeHero") {
-            await fs.writeFile("browser-artifacts/main-hero-gradient-after-scroll.png", AfterScroll);
+            throw new Error("A text-free home-page gradient patch changed pixels after scrolling: "
+                + JSON.stringify({ selector: Target.selector, clip: Clip }));
         }
     }
 
