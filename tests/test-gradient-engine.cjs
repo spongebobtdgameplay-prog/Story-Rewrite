@@ -28,6 +28,16 @@ assert.match(Source, /function ApplyRegisteredSurface\(/);
 assert.match(Source, /function ApplySurfaceTree\(/);
 assert.match(Source, /function HandleGradientMutations\(Records\)/);
 assert.match(Source, /function RepairGradients\(\)/);
+assert.match(Source, /function TagGradientElement\(Element\)/);
+assert.match(Source, /function TagGradientTree\(Element = document\.body \|\| Root\)/);
+assert.match(Source, /TagGradientTree\(document\.body\);/);
+assert.match(Source, /attributeFilter: \["class", "style", "data-story-gradient-theme"/);
+assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
+assert.match(Source, /version: "2\.1\.0"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "2"/);
+assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
+    "The engine must not overwrite authored data-story-gradient surface tokens.");
+
 assert.match(Source, /rasterizedElements: \(\) => 0/);
 assert.match(Source, /attributeFilter: \["class", "data-story-gradient-theme", "data-story-gradient-surface"\]/);
 assert.match(Source, /data-story-gradient-root/);
@@ -37,4 +47,9 @@ const RegisteredThemeCount = Source.split('RegisterTheme("').length - 1;
 assert.ok(RegisteredSurfaceCount >= 30, "All named surface definitions should remain registered.");
 assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain registered.");
 
-console.log("Unified native-CSS gradient engine contract passed.");
+const Css = fs.readFileSync("global-module.css", "utf8");
+assert.match(Css, /data-story-gradient-compositor="global-module"\)\s*\{\s*will-change:\s*opacity;/);
+assert.match(Css, /data-story-gradient-before="native"\]\)::before/);
+assert.match(Css, /data-story-gradient-after="native"\]\)::after/);
+
+console.log("Universal native-CSS gradient discovery and compositor contract passed.");
