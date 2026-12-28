@@ -799,7 +799,6 @@
         "background-clip", "background-blend-mode", "background-attachment"
     ];
     const GradientSnapshotExclusions = [
-        "#StoryGlobalGradientBackdrop",
         ".ChatPanelBody", ".ChatMessages", ".ChatMessage", ".ChatForm",
         ".StoryBotComposer", ".StoryBotInputSlot", ".GameChatMessages",
         ".GameChatBody", ".LifeHeart", ".DangerTimerTrack", ".DangerTimerFill",
@@ -898,7 +897,6 @@
         if (!Element || Element.nodeType !== 1 || Element === Root || !Element.isConnected) return false;
         const IsStableChapterMapControl = Element.matches(".WorldTab, .StageNode");
         if (Element.closest(GradientSnapshotExclusions) && !IsStableChapterMapControl) return false;
-        if (Element.id === "StoryGlobalGradientBackdrop") return false;
         if (typeof Element.getClientRects === "function" && Element.getClientRects().length === 0) return false;
         return true;
     }
