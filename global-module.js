@@ -30,9 +30,10 @@
             const X = Math.max(0, Math.min(1, Number(Layer.x ?? 0.5)));
             const Y = Math.max(0, Math.min(1, Number(Layer.y ?? 0.5)));
             return "radial-gradient(circle farthest-corner at "
-                + FormatCssPercent(X) + " " + FormatCssPercent(Y) + ", " + Stops + ")";
+                + FormatCssPercent(X) + " " + FormatCssPercent(Y) + " in srgb, " + Stops + ")";
         }
-        return "linear-gradient(" + (Number(Layer.angle) || 180) + "deg, " + Stops + ")";
+        const Angle = Number.isFinite(Number(Layer.angle)) ? Number(Layer.angle) : 180;
+        return "linear-gradient(" + Angle + "deg in srgb, " + Stops + ")";
     }
 
     function BuildSurfaceImage(Definition) {
