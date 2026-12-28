@@ -887,25 +887,36 @@ async function Run() {
             waitUntil: "domcontentloaded",
             timeout: 45000
         });
-        const AuthFrame = await WaitForRoute(Page, "auth.html", 25000);
-        await AuthFrame.locator("#AccountForm").waitFor({ state: "visible", timeout: 15000 });
         await Page.waitForTimeout(1200);
+        const InitialRoute = await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || ""));
+        let AuthFrame = null;
+        if (InitialRoute.split("?")[0] === "auth.html") {
+            AuthFrame = await WaitForRoute(Page, "auth.html", 25000);
+            await AuthFrame.locator("#AccountForm").waitFor({ state: "visible", timeout: 15000 });
+        }
         Report.publicPage = {
             requested: AuthUrl,
             responseStatus: AuthResponse?.status() ?? null,
             finalUrl: Page.url(),
-            shellRoute: await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || "")),
-            title: await Page.title()
+            shellRoute: InitialRoute.slice(0, 100),
+            title: await Page.title(),
+            activeFrame: InitialRoute.split("?")[0]
         };
         await EmitScreenshot(Page, "production-auth-page");
 
         const Login = await LoginTestAccount(Page, AuthFrame);
         Report.testAccount = Login;
-        if (Login.status === "logged_in") {
+        if (["logged_in", "already_authenticated"].includes(Login.status)) {
+            Report.gradientCoverage = await RunGradientCoverageAudit(Page);
             Report.gameplay = await RunGameInteractionTest(Page);
         } else {
+            Report.gradientCoverage = {
+                status: "blocked_until_active_account_route",
+                reason: Login.status
+            };
             Report.gameplay = {
                 status: "blocked_until_test_account_login",
+                reason: Login.status,
                 requiredEnvironment: [
                     "CHROMIUM_TEST_USERNAME",
                     "CHROMIUM_TEST_PASSWORD"
