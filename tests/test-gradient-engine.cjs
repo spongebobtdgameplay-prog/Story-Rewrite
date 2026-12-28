@@ -4,58 +4,77 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const Source = fs.readFileSync("global-module.js", "utf8");
+const Css = fs.readFileSync("global-module.css", "utf8");
 
 assert.equal(
     Source.split("new MutationObserver").length - 1,
     1,
-    "GlobalModule should have one mutation observer for theme/surface reconciliation."
+    "GlobalModule must keep one mutation observer."
 );
 assert.doesNotMatch(
     Source,
-    /new ResizeObserver|ApplyCssGradient|RenderCssGradient|GetCssGradientImage|toDataURL|createElement\(["']canvas["']\)/,
-    "The old resize/canvas/PNG renderers must not remain in the gradient engine."
+    /new ResizeObserver|HandleGradientViewportChange|window\.addEventListener\(["']resize["'],\s*HandleGradientViewportChange/,
+    "Gradient snapshots must not trigger resize-wide repaint scans."
 );
 assert.doesNotMatch(
     Source,
     /pointerover|pointerout|focusin|focusout/,
-    "Gradient rendering must not be driven by hover/focus event handlers."
+    "Gradient snapshots must not be driven by pointer or focus event handlers."
 );
-assert.match(Source, /function SerializeSurfaceLayer\(/);
-assert.match(Source, /function BuildSurfaceImage\(/);
-assert.match(Source, /return "linear-gradient\("/);
-assert.match(Source, /return "radial-gradient\(circle farthest-corner at "/);
-assert.match(Source, /function ApplyRegisteredSurface\(/);
-assert.match(Source, /function ApplySurfaceTree\(/);
-assert.match(Source, /function HandleGradientMutations\(Records\)/);
-assert.match(Source, /function RepairGradients\(\)/);
-assert.match(Source, /function TagGradientElement\(Element\)/);
-assert.match(Source, /function TagGradientTree\(Element = document\.body \|\| Root\)/);
-assert.match(Source, /TagGradientTree\(document\.body\);/);
-assert.match(Source, /function GetCssGradientRootStyleSignature\(\)/);
-assert.match(Source, /const IsGameplayPage = Boolean\(document\.body\?\.classList\.contains\("GamePage"\)\)/);
-assert.match(Source, /if \(!IsGameplayPage\) \{/);
-assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
-assert.match(Source, /version: "2\\.3\\.0"/);
-assert.match(Source, /Root\\.dataset\\.storyGradientTagger = "4"/);
-assert.doesNotMatch(Source, /data-story-gradient-compositor|compositedElements/);
-assert.match(Source, /TagGradientElement\(Element\);/);
-assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
-assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
-    "The engine must not overwrite authored data-story-gradient surface tokens.");
 
-assert.match(Source, /rasterizedElements: \(\) => 0/);
-assert.match(Source, /ObserverOptions\\.attributeFilter = IsGameplayPage/);
-assert.match(Source, /data-story-gradient-root/);
-assert.match(Source, /CacheGameScenePseudo\\(Element, "::before"\\)/);
-assert.match(Source, /CacheGameScenePseudo\\(Element, "::after"\\)/);
+for (const Pattern of [
+    /function SerializeSurfaceLayer\(/,
+    /function BuildSurfaceImage\(/,
+    /function ApplyRegisteredSurface\(/,
+    /function ApplySurfaceTree\(/,
+    /function HandleGradientMutations\(Records\)/,
+    /function RepairGradients\(\)/,
+    /function TagGradientElement\(Element\)/,
+    /function TagGradientTree\(Element = document\.body \|\| Root\)/,
+    /function RenderGradientSnapshot\(/,
+    /function ApplyGradientSnapshotTree\(/,
+    /function CacheGameScenePseudoTree\(/,
+    /function GetCssGradientRootStyleSignature\(\)/,
+    /data-story-gradient-before-cache/,
+    /data-story-gradient-after-cache/,
+    /data-story-gradient-cache/,
+    /Root\.dataset\.storyGradientTagger = "4"/,
+    /version: "2\.3\.0"/,
+    /ObserverOptions\.attributeFilter = IsGameplayPage/,
+    /GradientSnapshotExclusions/
+]) {
+    assert.match(Source, Pattern, `Missing gradient stability contract: ${Pattern}`);
+}
+
+assert.doesNotMatch(
+    Source,
+    /data-story-gradient-compositor|compositedElements|will-change:\\s*opacity/,
+    "The fix must not promote each gradient into an individual compositor layer."
+);
+assert.match(
+    Source,
+    /rasterizedElements: \(\) => document\.querySelectorAll\('\[data-story-gradient-cache="ready"\]'\)\.length/,
+    "GlobalModule must report the real count of decoded gradient snapshots."
+);
+assert.match(Source, /CacheGameScenePseudo\(Element, "::before"\)/);
+assert.match(Source, /CacheGameScenePseudo\(Element, "::after"\)/);
+assert.match(Source, /if \(DetectTheme\(\) !== String\(Root\.dataset\.storyGradient \|\| ""\)\)/);
+assert.match(Source, /SnapshotState\?\.applied && !CaptureGradientSnapshotInline/);
 
 const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
 const RegisteredThemeCount = Source.split('RegisterTheme("').length - 1;
 assert.ok(RegisteredSurfaceCount >= 30, "All named surface definitions should remain registered.");
 assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain registered.");
 
-const Css = fs.readFileSync("global-module.css", "utf8");
 assert.doesNotMatch(Css, /will-change:\s*opacity/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
+assert.match(Css, /\.GameScene\[data-story-gradient-before-cache="global-module"\]::before/);
+assert.match(Css, /\.GameScene\[data-story-gradient-after-cache="global-module"\]::after/);
 
-console.log("Universal native-CSS gradient discovery and compositor contract passed.");
+for (const Page of ["main.html", "levels.html", "dialog.html", "multiplayer.html"]) {
+    const Html = fs.readFileSync(Page, "utf8");
+    assert.match(Html, /global-module\.js\?v=/, `${Page} must load GlobalModule.`);
+    assert.match(Html, /global-module\.css\?v=/, `${Page} must load GlobalModule CSS.`);
+}
+
+console.log("Full-page gradient snapshot and gameplay pseudo-layer contract passed.");
