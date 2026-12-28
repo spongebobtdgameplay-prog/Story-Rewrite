@@ -142,6 +142,18 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         if (!Hero) throw new Error("Home hero is missing.");
 
         const BackdropStyle = getComputedStyle(Backdrop);
+        const GlobalCssCount = [...document.querySelectorAll('link[rel="stylesheet"]')]
+            .filter(Link => /(?:^|\/)global-module\.css(?:\?|$)/.test(Link.href)).length;
+        const GlobalScriptCount = [...document.querySelectorAll("script[src]")]
+            .filter(Script => /(?:^|\/)global-module\.js(?:\?|$)/.test(Script.src)).length;
+        const GlobalModuleRuntime = {
+            version: window.GlobalModule?.version || "",
+            startupMarker: document.documentElement.dataset.storyGradientTagger || "",
+            cssImports: GlobalCssCount,
+            scriptImports: GlobalScriptCount,
+            backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
+            repairAvailable: typeof window.GlobalModule?.gradients?.repair === "function"
+        };
         const InitialRect = Backdrop.getBoundingClientRect();
         const Root = document.documentElement;
         const Body = document.body;
@@ -221,6 +233,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
 
         return {
             theme: Body.dataset.storyGradientTheme || "",
+            globalModule: GlobalModuleRuntime,
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements(),
             backdrop: {
                 position: BackdropStyle.position,
@@ -241,6 +254,15 @@ async function InspectMainGradientStability(Page, BaseUrl) {
 
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
+    }
+    if (Result.globalModule.version !== "2.0.0"
+        || Result.globalModule.startupMarker !== "1"
+        || Result.globalModule.cssImports !== 1
+        || Result.globalModule.scriptImports !== 1
+        || Result.globalModule.backdropCount !== 1
+        || !Result.globalModule.repairAvailable) {
+        throw new Error("GlobalModule did not load and initialize exactly once on the Home page: "
+            + JSON.stringify(Result.globalModule));
     }
     if (Result.rasterizedElements !== 0 || !Result.surfaces.length) {
         throw new Error("Home surfaces must stay on native CSS gradients: " + JSON.stringify({
@@ -270,6 +292,42 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
     }
 
+    const OriginalScrollState = await Page.evaluate(() => ({
+        scrollBehavior: document.documentElement.style.scrollBehavior,
+        minHeight: document.body.style.minHeight
+    }));
+    const BackgroundClip = { x: 1300, y: 960, width: 24, height: 24 };
+    let ReferenceBackgroundPatch = null;
+    const BackgroundPatchChecks = [];
+    try {
+        await Page.evaluate(() => {
+            document.documentElement.style.scrollBehavior = "auto";
+            document.body.style.minHeight = "1800px";
+            window.scrollTo(0, 0);
+        });
+        await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        ReferenceBackgroundPatch = await Page.screenshot({ clip: BackgroundClip, animations: "disabled" });
+        for (const Offset of [80, 160, 240, 320, 400, 480, 560]) {
+            await Page.evaluate(async ScrollOffset => {
+                window.scrollTo(0, ScrollOffset);
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }, Offset);
+            const Patch = await Page.screenshot({ clip: BackgroundClip, animations: "disabled" });
+            const Stable = Patch.equals(ReferenceBackgroundPatch);
+            BackgroundPatchChecks.push({ scrollY: Offset, identicalPixels: Stable });
+            if (!Stable) {
+                throw new Error("The fixed home gradient changed visually while scrolling at "
+                    + Offset + "px (background patch at viewport " + JSON.stringify(BackgroundClip) + ").");
+            }
+        }
+    } finally {
+        await Page.evaluate(Original => {
+            window.scrollTo(0, 0);
+            document.body.style.minHeight = Original.minHeight;
+            document.documentElement.style.scrollBehavior = Original.scrollBehavior;
+        }, OriginalScrollState);
+    }
+
     // Hover is a common source of page flashes. Home controls must retain their
     // native hover-state gradients rather than switching renderers.
     for (const Selector of [".TopActions .UiButton", ".HomeActions .PrimaryButton", ".HomeActions .SecondaryButton"]) {
@@ -284,7 +342,85 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             throw new Error("Home native gradient changed during hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
-    return Result;
+    return { ...Result, backgroundPatchChecks: BackgroundPatchChecks };
+}
+
+async function InspectMainHeaderLayout(Page, BaseUrl) {
+    await Page.setViewportSize({ width: 1280, height: 820 });
+    await Page.goto(BaseUrl + "/__main-first-paint", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => typeof window.GlobalModule?.gradients?.repair === "function",
+        null,
+        { timeout: 10000 }
+    );
+
+    const Layout = await Page.evaluate(() => {
+        const Header = document.querySelector("#App > .TopBar");
+        const Brand = Header?.querySelector(":scope > .Brand");
+        const Tagline = Brand?.querySelector(".BrandSub");
+        const Nav = Header?.querySelector(":scope > .TopActions");
+        if (!Header || !Brand || !Tagline || !Nav) {
+            return { ok: false, error: "A required header element is missing." };
+        }
+        const Rect = Element => {
+            const Value = Element.getBoundingClientRect();
+            return {
+                left: Value.left,
+                right: Value.right,
+                top: Value.top,
+                bottom: Value.bottom,
+                width: Value.width,
+                height: Value.height
+            };
+        };
+        const TaglineStyle = getComputedStyle(Tagline);
+        const BrandRect = Rect(Brand);
+        const TaglineRect = Rect(Tagline);
+        const NavRect = Rect(Nav);
+        const Buttons = [...Nav.querySelectorAll(":scope > .UiButton")].map(Button => ({
+            text: (Button.innerText || "").trim().replace(/\s+/g, " "),
+            rect: Rect(Button)
+        }));
+        return {
+            ok: true,
+            viewportWidth: window.innerWidth,
+            taglineText: Tagline.textContent.trim(),
+            taglineDisplay: TaglineStyle.display,
+            taglineWhiteSpace: TaglineStyle.whiteSpace,
+            taglineClientWidth: Tagline.clientWidth,
+            taglineScrollWidth: Tagline.scrollWidth,
+            brand: BrandRect,
+            tagline: TaglineRect,
+            nav: NavRect,
+            navButtons: Buttons,
+            documentScrollWidth: document.documentElement.scrollWidth,
+            documentClientWidth: document.documentElement.clientWidth
+        };
+    });
+
+    if (!Layout.ok) throw new Error("Home header layout probe failed: " + Layout.error);
+    const ExpectedTagline = "Cross out the sentence. Rewrite what happens.";
+    if (Layout.taglineText !== ExpectedTagline
+        || Layout.taglineDisplay === "none"
+        || Layout.tagline.width < 250
+        || Layout.taglineScrollWidth > Layout.taglineClientWidth + 1
+        || Layout.tagline.right > Layout.brand.right + 1
+        || Layout.tagline.top < Layout.brand.top) {
+        throw new Error("The 1280px header tagline is hidden or clipped: " + JSON.stringify(Layout));
+    }
+    if (Layout.nav.top < Layout.brand.bottom - 1) {
+        throw new Error("The 1280px navigation row overlaps the full brand/tagline row: " + JSON.stringify(Layout));
+    }
+    if (Layout.documentScrollWidth > Layout.documentClientWidth + 1
+        || Layout.navButtons.some(Button =>
+            Button.rect.left < Layout.nav.left - 1
+            || Button.rect.right > Layout.nav.right + 1
+        )) {
+        throw new Error("The 1280px navigation overflows its available row: " + JSON.stringify(Layout));
+    }
+
+    await Page.screenshot({ path: "browser-artifacts/main-header-1280.png", fullPage: true });
+    return Layout;
 }
 
 async function InspectShellGradientStability(Page, BaseUrl) {
@@ -627,6 +763,12 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
             throw new Error((CaughtError?.message || String(CaughtError)) + " | gradient diagnostics: " + JSON.stringify(Diagnostics));
         }
 
+        const HeaderLayoutPage = await Browser.newPage({
+            viewport: { width: 1280, height: 820 },
+            deviceScaleFactor: 1
+        });
+        const MainHeaderLayout = await InspectMainHeaderLayout(HeaderLayoutPage, PreviewUrl);
+
         const ShellStabilityPage = await Browser.newPage({
             viewport: { width: 1440, height: 1000 },
             deviceScaleFactor: 1
@@ -672,6 +814,7 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
 
         const Results = {
             mainFirstPaint: PaintState,
+            mainHeaderLayout: MainHeaderLayout,
             mainGradientStability: GradientStability,
             shellGradientStability: ShellGradientStability,
             authGradientStability: AuthGradientStability,

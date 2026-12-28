@@ -345,7 +345,7 @@ body {
     text-overflow: clip;
     white-space: nowrap;
 }
-@media (min-width: 761px) and (max-width: 1250px) {
+@media (min-width: 761px) and (max-width: 1350px) {
     #App > .TopBar {
         padding: 12px 10px;
         gap: 8px;
@@ -356,7 +356,9 @@ body {
         gap: 8px;
     }
     #App > .TopBar .BrandSub {
-        display: none;
+        display: block;
+        font-size: 0.6875rem;
+        letter-spacing: .1em;
     }
     #App > .TopBar .BrandTitle {
         font-size: 1.125rem;
