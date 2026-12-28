@@ -7,6 +7,7 @@ const GlobalModule = Read("global-module.js");
 const Multiplayer = Read("multiplayer.js");
 const MultiplayerHtml = Read("multiplayer.html");
 const Dialog = Read("dialog.js");
+const Levels = Read("levels.js");
 const GameEnhancements = Read("game-enhancements.js");
 const ThinkRuntime = Read("server-think-runtime.js");
 const BackendPatch = Read("server-v29.js");
@@ -53,6 +54,60 @@ Assert(
         && GlobalModule.includes('rasterizedElements: () => 0'),
     "GlobalModule must use one observer and one native CSS repair path, with no canvas/PNG conversion or interaction-triggered background replacement."
 );
+
+
+const MapRendererStart = Levels.indexOf("function RenderSelectedWorld()");
+const MapRendererEnd = Levels.indexOf("\nfunction SetChapterMapText", MapRendererStart);
+const MapRenderer = Levels.slice(MapRendererStart, MapRendererEnd);
+Assert(
+    MapRendererStart >= 0
+        && MapRendererEnd > MapRendererStart
+        && (MapRenderer.match(/Mount\.innerHTML\s*=/g) || []).length === 1
+        && MapRenderer.includes('if (!Mount.querySelector(".ChapterGamePanel"))')
+        && MapRenderer.includes("Route.insertBefore(Wrap, TargetPosition)")
+        && MapRenderer.includes("UpdateStageNodeElement(Wrap, Stage, Index + 1)")
+        && MapRenderer.includes("UpdateStageBriefingElement(Briefing, SelectedStage)")
+        && MapRenderer.includes('Mount.addEventListener("click"'),
+    "Chapter-map stage selection must update keyed nodes in place instead of replacing its gradient-bearing panel."
+);
+
+const ChapterEndStart = Dialog.indexOf("async function ShowChapterComplete()");
+const ChapterEndEnd = Dialog.indexOf("\nasync function NextStage", ChapterEndStart);
+const ChapterEnd = Dialog.slice(ChapterEndStart, ChapterEndEnd);
+const ChapterSceneStart = Dialog.indexOf("function RenderChapterEndingScene()");
+const ChapterSceneEnd = Dialog.indexOf("\nasync function CheckStage", ChapterSceneStart);
+const ChapterScene = Dialog.slice(ChapterSceneStart, ChapterSceneEnd);
+Assert(
+    ChapterEndStart >= 0
+        && ChapterEndEnd > ChapterEndStart
+        && ChapterEnd.includes("RenderChapterEndingScene();")
+        && !ChapterEnd.includes("innerHTML")
+        && ChapterScene.includes("if (!Scene)")
+        && ChapterScene.includes('Container.innerHTML = BuildSceneVisual("chapter")')
+        && ChapterScene.includes('UpdateSceneVisual(Scene, "chapter")'),
+    "Chapter-ending artwork must stay mounted and update its native gradient scene in place."
+);
+
+
+
+const WorldRailStart = Levels.indexOf("function RenderWorldRail()");
+const WorldRailEnd = Levels.indexOf("\nfunction RenderSelectedWorld", WorldRailStart);
+const WorldRail = Levels.slice(WorldRailStart, WorldRailEnd);
+const OverviewStart = Levels.indexOf("function RenderOverviewStats()");
+const OverviewEnd = Levels.indexOf("\nfunction RenderWorldRail", OverviewStart);
+const Overview = Levels.slice(OverviewStart, OverviewEnd);
+Assert(
+    WorldRailStart >= 0
+        && WorldRailEnd > WorldRailStart
+        && !WorldRail.includes("Rail.innerHTML")
+        && WorldRail.includes("const ExistingTabs = new Map")
+        && WorldRail.includes("Rail.insertBefore(Button, CurrentPosition)")
+        && WorldRail.includes('Rail.addEventListener("click"')
+        && Overview.includes("const RetainedKeys = new Set()")
+        && !Overview.includes("Container.innerHTML"),
+    "Returning to the chapter map must preserve existing world-tab and overview gradient surfaces."
+);
+
 
 Assert(
     !MultiplayerHtml.includes("/api/think/overview"),

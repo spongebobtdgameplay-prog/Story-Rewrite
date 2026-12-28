@@ -22,14 +22,14 @@ async function StartStaticPreviewServer() {
     const Server = http.createServer(async (Request, Response) => {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
-            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture" || Url.pathname === "/__game-gradient-fixture") {
-                const FixtureFile = Url.pathname === "/__shell-gradient-fixture"
-                    ? "index.html"
-                    : (Url.pathname === "/__auth-gradient-fixture"
-                        ? "auth.html"
-                        : (Url.pathname === "/__surface-gradient-fixture"
-                            ? "social.html"
-                            : (Url.pathname === "/__game-gradient-fixture" ? "dialog.html" : "main.html")));
+            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture" || Url.pathname === "/__game-gradient-fixture" || Url.pathname === "/__levels-gradient-fixture") {
+                const FixtureFile = ({
+                    "/__shell-gradient-fixture": "index.html",
+                    "/__auth-gradient-fixture": "auth.html",
+                    "/__surface-gradient-fixture": "social.html",
+                    "/__game-gradient-fixture": "dialog.html",
+                    "/__levels-gradient-fixture": "levels.html"
+                })[Url.pathname] || "main.html";
                 let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
@@ -817,6 +817,181 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
     return Result;
 }
 
+async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__levels-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => typeof window.GlobalModule?.gradients?.applySurfaces === "function",
+        null,
+        { timeout: 10000 }
+    );
+    await Page.addScriptTag({ path: path.join(Root, "levels.js") });
+
+    const Result = await Page.evaluate(async () => {
+        window.GetWorld = (Data, WorldId) => Data.worlds.find(World => World.id === WorldId);
+        window.GetWorldStages = (Data, WorldId) => Object.values(Data.stages)
+            .filter(Stage => Stage.worldId === WorldId)
+            .sort((A, B) => A.levelNumber - B.levelNumber);
+        window.IsWorldUnlocked = (Save, WorldId) => Save.unlockedWorlds.includes(WorldId);
+        window.IsStageUnlocked = (Save, StageId) => Save.unlockedStages.includes(StageId);
+        window.GetStageStars = (Save, StageId) => Number(Save.stars[StageId] || 0);
+        window.EscapeText = Value => String(Value ?? "").replace(/[&<>"']/g, Character => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[Character]);
+        window.StoryNavigate = () => {};
+
+        LevelPageState.Data = {
+            worlds: [
+                { id: "world-one", number: 1, name: "World One", shortName: "ONE", theme: "fromville", description: "First test world." },
+                { id: "world-two", number: 2, name: "World Two", shortName: "TWO", theme: "anime", description: "Second test world." }
+            ],
+            stages: {
+                "stage-1": { id: "stage-1", worldId: "world-one", levelNumber: 1, name: "First stage", difficulty: "Normal", par: 3, objective: "Objective one", threat: "Threat one", survivalRule: "Survival one" },
+                "stage-2": { id: "stage-2", worldId: "world-one", levelNumber: 2, name: "Second stage", difficulty: "Hard", par: 4, objective: "Objective two", threat: "Threat two", survivalRule: "Survival two" },
+                "stage-3": { id: "stage-3", worldId: "world-one", levelNumber: 3, name: "Third stage", difficulty: "Normal", par: 3, objective: "Objective three", threat: "Threat three", survivalRule: "Survival three" },
+                "stage-11": { id: "stage-11", worldId: "world-two", levelNumber: 11, name: "Fourth stage", difficulty: "Hard", par: 5, objective: "Objective four", threat: "Threat four", survivalRule: "Survival four" },
+                "stage-12": { id: "stage-12", worldId: "world-two", levelNumber: 12, name: "Fifth stage", difficulty: "Normal", par: 3, objective: "Objective five", threat: "Threat five", survivalRule: "Survival five" }
+            }
+        };
+        LevelPageState.Save = {
+            unlockedWorlds: ["world-one", "world-two"],
+            unlockedStages: ["stage-1", "stage-2", "stage-3", "stage-11", "stage-12"],
+            stars: {},
+            currentStage: "stage-1"
+        };
+        LevelPageState.SelectedWorldId = "world-one";
+        LevelPageState.SelectedStageId = "stage-1";
+        RenderWorldRail();
+        RenderSelectedWorld();
+
+        const Root = document.getElementById("SelectedWorld");
+        const InitialNodes = {
+            panel: Root.querySelector(".ChapterGamePanel"),
+            route: Root.querySelector("[data-stage-route]"),
+            mapArea: Root.querySelector(".StageMapArea"),
+            briefing: Root.querySelector("#StageBriefing"),
+            firstNode: Root.querySelector('[data-stage-node="stage-1"]'),
+            secondNode: Root.querySelector('[data-stage-node="stage-2"]'),
+            firstTab: document.querySelector('[data-world-id="world-one"]'),
+            secondTab: document.querySelector('[data-world-id="world-two"]')
+        };
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Same = (Selector, Node) => Boolean(Node && Root.querySelector(Selector) === Node);
+        const InitialGradient = getComputedStyle(InitialNodes.firstNode).backgroundImage;
+
+        Root.querySelector('[data-stage-node="stage-2"]').click();
+        await WaitForPaint();
+        const AfterStageSelect = {
+            selectedId: LevelPageState.SelectedStageId,
+            panelStable: Same(".ChapterGamePanel", InitialNodes.panel),
+            routeStable: Same("[data-stage-route]", InitialNodes.route),
+            mapAreaStable: Same(".StageMapArea", InitialNodes.mapArea),
+            briefingStable: Same("#StageBriefing", InitialNodes.briefing),
+            firstNodeStable: Same('[data-stage-node="stage-1"]', InitialNodes.firstNode),
+            secondNodeStable: Same('[data-stage-node="stage-2"]', InitialNodes.secondNode),
+            nativeGradientUnchanged: getComputedStyle(InitialNodes.firstNode).backgroundImage === InitialGradient
+        };
+
+        Root.querySelector('[data-stage-node="stage-3"]').click();
+        await WaitForPaint();
+        const ThirdStageSelectKeepsNodes = Same('[data-stage-node="stage-1"]', InitialNodes.firstNode)
+            && Same('[data-stage-node="stage-2"]', InitialNodes.secondNode);
+
+        document.querySelector('[data-world-id="world-two"]').click();
+        await WaitForPaint();
+        const AfterWorldSelect = {
+            selectedWorldId: LevelPageState.SelectedWorldId,
+            panelStable: Same(".ChapterGamePanel", InitialNodes.panel),
+            routeStable: Same("[data-stage-route]", InitialNodes.route),
+            mapAreaStable: Same(".StageMapArea", InitialNodes.mapArea),
+            briefingStable: Same("#StageBriefing", InitialNodes.briefing),
+            tabsStable: document.querySelector('[data-world-id="world-one"]') === InitialNodes.firstTab
+                && document.querySelector('[data-world-id="world-two"]') === InitialNodes.secondTab,
+            previousWorldNodesRemoved: !Root.querySelector('[data-stage-node="stage-1"]'),
+            nextWorldNodesPresent: Boolean(Root.querySelector('[data-stage-node="stage-11"]'))
+                && Boolean(Root.querySelector('[data-stage-node="stage-12"]')),
+            currentStageGradient: getComputedStyle(Root.querySelector('[data-stage-node="stage-11"]')).backgroundImage
+        };
+
+        return {
+            afterStageSelect: AfterStageSelect,
+            thirdStageSelectKeepsNodes: ThirdStageSelectKeepsNodes,
+            afterWorldSelect: AfterWorldSelect,
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
+        };
+    });
+
+    for (const [Name, Value] of Object.entries(Result.afterStageSelect)) {
+        if (Name === "selectedId" ? Value !== "stage-2" : !Value) {
+            throw new Error("Chapter-map stage selection replaced a gradient-bearing node (" + Name + "): " + JSON.stringify(Result));
+        }
+    }
+    if (!Result.thirdStageSelectKeepsNodes
+        || !Object.entries(Result.afterWorldSelect).every(([Name, Value]) => Name === "selectedWorldId"
+            ? Value === "world-two" : Name === "currentStageGradient"
+                ? /(?:linear|radial)-gradient\s*\(/i.test(Value) : Boolean(Value))
+        || Result.rasterizedElements !== 0) {
+        throw new Error("Chapter-map world switching did not preserve shared gradient surfaces: " + JSON.stringify(Result));
+    }
+    return Result;
+}
+
+async function InspectChapterEndingGradientPersistence(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => typeof window.GlobalModule?.gradients?.repair === "function",
+        null,
+        { timeout: 10000 }
+    );
+    await Page.addScriptTag({ path: path.join(Root, "dialog.js") });
+
+    const Result = await Page.evaluate(async () => {
+        window.EscapeText = Value => String(Value ?? "").replace(/[&<>"']/g, Character => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[Character]);
+        window.Delay = () => Promise.resolve();
+        World = {
+            number: 1, name: "First chapter", shortName: "FIRST",
+            theme: "fromville", chapterEnding: "First chapter ending text."
+        };
+        Stage = { levelNumber: 1, name: "First stage", theme: "fromville" };
+
+        await ShowChapterComplete();
+        const Scene = document.querySelector("#ChapterArt .GameScene");
+        const Overlay = document.getElementById("ChapterOverlay");
+        const Before = getComputedStyle(Scene, "::before").backgroundImage;
+        const After = getComputedStyle(Scene, "::after").backgroundImage;
+
+        World = {
+            number: 2, name: "Second chapter", shortName: "SECOND",
+            theme: "anime", chapterEnding: "Second chapter ending text."
+        };
+        Stage = { levelNumber: 11, name: "Second stage", theme: "anime" };
+        await ShowChapterComplete();
+
+        const CurrentScene = document.querySelector("#ChapterArt .GameScene");
+        return {
+            sceneNodePreserved: CurrentScene === Scene,
+            overlayNodePreserved: document.getElementById("ChapterOverlay") === Overlay,
+            chapterTitleUpdated: document.getElementById("ChapterTitle").textContent === "Second chapter",
+            chapterTextUpdated: document.getElementById("ChapterText").textContent === "Second chapter ending text.",
+            sceneClassUpdated: CurrentScene.classList.contains("SceneTheme-anime")
+                && CurrentScene.classList.contains("SceneMode-chapter"),
+            beforeGradientNative: /(?:linear|radial|conic)-gradient\s*\(/i.test(getComputedStyle(CurrentScene, "::before").backgroundImage),
+            afterGradientNative: /(?:linear|radial|conic)-gradient\s*\(/i.test(getComputedStyle(CurrentScene, "::after").backgroundImage),
+            initialGradientsWereNative: /(?:linear|radial|conic)-gradient\s*\(/i.test(Before)
+                && /(?:linear|radial|conic)-gradient\s*\(/i.test(After),
+            rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
+        };
+    });
+
+    if (Object.entries(Result).some(([Name, Value]) => Name === "rasterizedElements"
+        ? Value !== 0 : !Value)) {
+        throw new Error("Chapter-ending gradient artwork was replaced or lost during rerender: " + JSON.stringify(Result));
+    }
+    return Result;
+}
+
 async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__surface-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
@@ -992,6 +1167,9 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
         const GameGradientStability = await InspectGameGradientCoverage(SurfaceStabilityPage, PreviewUrl);
         await SurfaceStabilityPage.screenshot({ path: "browser-artifacts/game-native-gradient-compositor.png", fullPage: true });
 
+        const ChapterMapGradientPersistence = await InspectChapterMapGradientPersistence(SurfaceStabilityPage, PreviewUrl);
+        const ChapterEndingGradientPersistence = await InspectChapterEndingGradientPersistence(SurfaceStabilityPage, PreviewUrl);
+
         const RegisteredSurfaceStability = await InspectRegisteredSurfaceStability(SurfaceStabilityPage, PreviewUrl);
         await SurfaceStabilityPage.screenshot({ path: "browser-artifacts/registered-native-gradient-surfaces.png", fullPage: true });
 
@@ -1025,6 +1203,8 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
             authGradientStability: AuthGradientStability,
             registeredSurfaceStability: RegisteredSurfaceStability,
             gameGradientStability: GameGradientStability,
+            chapterMapGradientPersistence: ChapterMapGradientPersistence,
+            chapterEndingGradientPersistence: ChapterEndingGradientPersistence,
             liveAuthBackdrop: LiveBackground
         };
         await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));

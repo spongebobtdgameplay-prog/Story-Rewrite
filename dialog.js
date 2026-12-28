@@ -661,25 +661,23 @@ function SetTextIfChanged(Element, Value) {
     if (Element && Element.textContent !== Text) Element.textContent = Text;
 }
 
-function RenderIllustration() {
-    const Container = document.getElementById("Illustration");
-    if (!Container) return;
-
-    const Mode = LastCheckFailed ? "failure" : "active";
-    let Scene = Container.querySelector(".GameScene");
-    if (!Scene) {
-        Container.innerHTML = BuildSceneVisual(Mode);
-        return;
-    }
-
+function UpdateSceneVisual(Scene, Mode = "active") {
+    if (!Scene) return;
     const Theme = EscapeText(World.theme || Stage.theme || "fromville");
-    const StateClass = Mode === "failure" ? "SceneMode-failure" : "SceneMode-active";
-    const SceneClass = `GameScene SceneTheme-${Theme} ${StateClass}`;
+    const StateClass = Mode === "failure"
+        ? "SceneMode-failure"
+        : Mode === "chapter" ? "SceneMode-chapter" : "SceneMode-active";
+    const SceneClass = "GameScene SceneTheme-" + Theme + " " + StateClass;
     if (Scene.className !== SceneClass) Scene.className = SceneClass;
 
-    const Kicker = `WORLD ${World.number} · LEVEL ${Stage.levelNumber}`;
-    const Title = Stage.name;
-    const FooterRight = Mode === "failure" ? "SURVIVAL FAILED" : `${RemovedSentences.size} CROSSED OUT`;
+    const IsChapter = Mode === "chapter";
+    const Kicker = IsChapter
+        ? "WORLD " + World.number + " COMPLETE"
+        : "WORLD " + World.number + " · LEVEL " + Stage.levelNumber;
+    const Title = IsChapter ? World.name : Stage.name;
+    const FooterRight = IsChapter
+        ? "ROUTE OPEN"
+        : Mode === "failure" ? "SURVIVAL FAILED" : RemovedSentences.size + " CROSSED OUT";
     const Top = Scene.querySelector(".SceneHudTop");
     const Focus = Scene.querySelector(".SceneFocus");
     const Bottom = Scene.querySelector(".SceneHudBottom");
@@ -691,6 +689,33 @@ function RenderIllustration() {
     SetTextIfChanged(Focus?.querySelector("p"), GetSceneMessage(Mode));
     SetTextIfChanged(Bottom?.children[0], World.shortName || World.name);
     SetTextIfChanged(Bottom?.children[1], FooterRight);
+}
+
+function RenderIllustration() {
+    const Container = document.getElementById("Illustration");
+    if (!Container) return;
+
+    const Mode = LastCheckFailed ? "failure" : "active";
+    let Scene = Container.querySelector(".GameScene");
+    if (!Scene) {
+        Container.innerHTML = BuildSceneVisual(Mode);
+        Scene = Container.querySelector(".GameScene");
+    }
+    UpdateSceneVisual(Scene, Mode);
+}
+
+function RenderChapterEndingScene() {
+    const Container = document.getElementById("ChapterArt");
+    if (!Container) return;
+
+    let Scene = Container.querySelector(".GameScene");
+    if (!Scene) {
+        // Build this illustration once. Later chapter completions update its
+        // text/theme in place so its native gradient layers stay mounted.
+        Container.innerHTML = BuildSceneVisual("chapter");
+        Scene = Container.querySelector(".GameScene");
+    }
+    UpdateSceneVisual(Scene, "chapter");
 }
 
 async function CheckStage() {
@@ -857,7 +882,7 @@ async function ShowChapterComplete() {
     const Overlay = document.getElementById("ChapterOverlay");
     document.getElementById("ChapterTitle").textContent = World.name;
     document.getElementById("ChapterText").textContent = World.chapterEnding;
-    document.getElementById("ChapterArt").innerHTML = BuildSceneVisual("chapter");
+    RenderChapterEndingScene();
     Overlay.classList.add("Show");
     await Delay(2500);
     Overlay.classList.remove("Show");

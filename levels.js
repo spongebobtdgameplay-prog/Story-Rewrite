@@ -109,8 +109,8 @@ async function RefreshLevelsProgress() {
         }
     }
 }
-function ApplyChapterMapGradients() {
-    window.GlobalModule?.gradients?.applySurfaces?.();
+function ApplyChapterMapGradients(Element = document.getElementById("SelectedWorld")) {
+    window.GlobalModule?.gradients?.applySurfaces?.(Element || undefined);
 }
 
 function GetDefaultStageId(WorldId) {
@@ -141,56 +141,110 @@ function RenderOverviewStats() {
     const Cleared = ClearedStages(LevelPageState.Save);
     const Stars = TotalStars(LevelPageState.Save);
     const UnlockedWorlds = LevelPageState.Save.unlockedWorlds.length;
+    const Values = [
+        ["worlds", "Worlds Unlocked", UnlockedWorlds + " / " + LevelPageState.Data.worlds.length],
+        ["cleared", "Levels Cleared", Cleared + " / " + TotalStages],
+        ["stars", "Stars Recovered", Stars + " / " + TotalStages * 3],
+        ["lives", "Lives", LevelPageState.Save.lives + " / " + LevelPageState.Save.maxLives]
+    ];
+    const RetainedKeys = new Set();
 
-    Container.innerHTML = `
-        <div class="GameStat"><span class="GameStatLabel">Worlds Unlocked</span><strong class="GameStatValue">${UnlockedWorlds} / ${LevelPageState.Data.worlds.length}</strong></div>
-        <div class="GameStat"><span class="GameStatLabel">Levels Cleared</span><strong class="GameStatValue">${Cleared} / ${TotalStages}</strong></div>
-        <div class="GameStat"><span class="GameStatLabel">Stars Recovered</span><strong class="GameStatValue">${Stars} / ${TotalStages * 3}</strong></div>
-        <div class="GameStat"><span class="GameStatLabel">Lives</span><strong class="GameStatValue">${LevelPageState.Save.lives} / ${LevelPageState.Save.maxLives}</strong></div>
-    `;
+    for (const [Key, Label, Value] of Values) {
+        let Card = Container.querySelector('.GameStat[data-stat-key="' + Key + '"]');
+        if (!Card) {
+            Card = document.createElement("div");
+            Card.className = "GameStat";
+            Card.dataset.statKey = Key;
+            const LabelElement = document.createElement("span");
+            LabelElement.className = "GameStatLabel";
+            const ValueElement = document.createElement("strong");
+            ValueElement.className = "GameStatValue";
+            Card.append(LabelElement, ValueElement);
+            Container.appendChild(Card);
+        }
+        SetChapterMapText(Card.querySelector(".GameStatLabel"), Label);
+        SetChapterMapText(Card.querySelector(".GameStatValue"), Value);
+        RetainedKeys.add(Key);
+    }
+
+    for (const Card of Container.querySelectorAll(".GameStat[data-stat-key]")) {
+        if (!RetainedKeys.has(Card.dataset.statKey)) Card.remove();
+    }
 }
 
 function RenderWorldRail() {
     const Rail = document.getElementById("WorldRail");
+    const ExistingTabs = new Map(
+        Array.from(Rail.querySelectorAll(".WorldTab")).map(Button => [Button.dataset.worldId, Button])
+    );
+    const RetainedWorldIds = new Set();
 
-    Rail.innerHTML = LevelPageState.Data.worlds.map(World => {
+    LevelPageState.Data.worlds.forEach((World, Index) => {
+        const WorldId = String(World.id);
         const Unlocked = IsWorldUnlocked(LevelPageState.Save, World.id);
         const Active = World.id === LevelPageState.SelectedWorldId;
         const Stages = GetWorldStages(LevelPageState.Data, World.id);
         const Cleared = Stages.filter(Stage => GetStageStars(LevelPageState.Save, Stage.id) > 0).length;
+        let Button = ExistingTabs.get(WorldId);
 
-        return `
-            <button class="WorldTab ${Active ? "Active" : ""} ${Unlocked ? "" : "Locked"}" type="button" data-world-id="${EscapeText(World.id)}" data-story-gradient-surface="${Unlocked ? (Active ? "chapter-map-world-tab-active" : "chapter-map-world-tab") : ""}" ${Unlocked ? "" : "disabled"}>
-                <span class="WorldTabNumber">World ${World.number}</span>
-                <span class="WorldTabName">${EscapeText(World.shortName || World.name)}</span>
-                <span class="WorldTabProgress">${Unlocked ? `${Cleared}/${Stages.length} cleared` : "Locked"}</span>
-            </button>
-        `;
-    }).join("");
+        if (!Button) {
+            Button = document.createElement("button");
+            Button.type = "button";
+            const Number = document.createElement("span");
+            Number.className = "WorldTabNumber";
+            const Name = document.createElement("span");
+            Name.className = "WorldTabName";
+            const Progress = document.createElement("span");
+            Progress.className = "WorldTabProgress";
+            Button.append(Number, Name, Progress);
+        }
 
-    Rail.querySelectorAll(".WorldTab:not(.Locked)").forEach(Button => {
-        Button.addEventListener("click", () => {
+        const ClassName = "WorldTab" + (Active ? " Active" : "") + (Unlocked ? "" : " Locked");
+        if (Button.className !== ClassName) Button.className = ClassName;
+        Button.disabled = !Unlocked;
+        Button.dataset.worldId = WorldId;
+
+        const SurfaceName = Unlocked
+            ? (Active ? "chapter-map-world-tab-active" : "chapter-map-world-tab")
+            : "";
+        if (SurfaceName) {
+            if (Button.dataset.storyGradientSurface !== SurfaceName) {
+                Button.dataset.storyGradientSurface = SurfaceName;
+            }
+        } else {
+            Button.removeAttribute("data-story-gradient-surface");
+        }
+
+        SetChapterMapText(Button.querySelector(".WorldTabNumber"), "World " + World.number);
+        SetChapterMapText(Button.querySelector(".WorldTabName"), World.shortName || World.name);
+        SetChapterMapText(Button.querySelector(".WorldTabProgress"),
+            Unlocked ? Cleared + "/" + Stages.length + " cleared" : "Locked");
+
+        const CurrentPosition = Rail.children[Index] || null;
+        if (CurrentPosition !== Button) Rail.insertBefore(Button, CurrentPosition);
+        RetainedWorldIds.add(WorldId);
+    });
+
+    for (const [WorldId, Button] of ExistingTabs) {
+        if (!RetainedWorldIds.has(WorldId)) Button.remove();
+    }
+
+    if (Rail.dataset.chapterWorldEvents !== "1") {
+        Rail.addEventListener("click", Event => {
+            const Button = Event.target.closest?.(".WorldTab[data-world-id]");
+            if (!Button || !Rail.contains(Button) || Button.disabled) return;
             const NextWorldId = Button.dataset.worldId;
             if (!NextWorldId || NextWorldId === LevelPageState.SelectedWorldId) return;
 
             LevelPageState.SelectedWorldId = NextWorldId;
             LevelPageState.SelectedStageId = GetDefaultStageId(NextWorldId);
-
-            // Keep the existing tab nodes mounted. Rebuilding the entire rail on
-            // every selection caused a visible gradient repaint/flicker.
-            Rail.querySelectorAll(".WorldTab").forEach(Tab => {
-                const Active = Tab.dataset.worldId === NextWorldId;
-                Tab.classList.toggle("Active", Active);
-                if (!Tab.classList.contains("Locked")) {
-                    Tab.dataset.storyGradientSurface = Active
-                        ? "chapter-map-world-tab-active"
-                        : "chapter-map-world-tab";
-                }
-            });
-
+            RenderWorldRail();
             RenderSelectedWorld();
         });
-    });
+        Rail.dataset.chapterWorldEvents = "1";
+    }
+
+    ApplyChapterMapGradients(Rail);
 }
 
 function RenderSelectedWorld() {
@@ -200,52 +254,206 @@ function RenderSelectedWorld() {
     const Cleared = Stages.filter(Stage => GetStageStars(LevelPageState.Save, Stage.id) > 0).length;
     const SelectedStage = LevelPageState.Data.stages[LevelPageState.SelectedStageId] || Stages[0];
 
-    if (!SelectedStage) {
-        Mount.innerHTML = "";
-        return;
+    if (!SelectedStage) return;
+
+    // Create the gradient-bearing chapter map shell once. Stage selection and
+    // progress updates change text/classes on the existing nodes; they never
+    // replace the whole panel or its gradient surfaces.
+    if (!Mount.querySelector(".ChapterGamePanel")) {
+        Mount.innerHTML = `
+            <section class="ChapterGamePanel">
+                <header class="ChapterGameHeader">
+                    <div>
+                        <div class="ChapterGameKicker" data-chapter-world-kicker></div>
+                        <h2 class="ChapterGameTitle" data-chapter-world-title></h2>
+                        <p class="ChapterGameDescription" data-chapter-world-description></p>
+                    </div>
+                    <div class="ChapterProgressPill" data-chapter-progress></div>
+                </header>
+                <div class="ChapterMapLayout">
+                    <section class="StageMapArea">
+                        <div class="StageMapTitle">Chapter Route</div>
+                        <div class="StageRoute" data-stage-route>
+                            <div class="StageRouteLine StageRouteLineTop" data-story-gradient-surface="chapter-map-route-horizontal"></div>
+                            <div class="StageRouteLine StageRouteLineBottom" data-story-gradient-surface="chapter-map-route-horizontal"></div>
+                            <div class="RouteTurn" data-story-gradient-surface="chapter-map-route-vertical"></div>
+                        </div>
+                    </section>
+                    <aside class="StageBriefing" id="StageBriefing" data-story-gradient-surface="chapter-map-briefing">
+                        <div class="BriefingTop">
+                            <div class="BriefingLevel" data-briefing-level></div>
+                            <h3 class="BriefingTitle" data-briefing-title></h3>
+                            <div class="BriefingBadges">
+                                <span class="BriefingBadge Gold" data-briefing-difficulty></span>
+                                <span class="BriefingBadge" data-briefing-status></span>
+                                <span class="BriefingBadge" data-briefing-par></span>
+                            </div>
+                        </div>
+                        <div class="BriefingSection"><span class="BriefingLabel">Objective</span><p data-briefing-objective></p></div>
+                        <div class="BriefingSection"><span class="BriefingLabel">Threat</span><p data-briefing-threat></p></div>
+                        <div class="BriefingSection"><span class="BriefingLabel">Must Survive</span><p data-briefing-survival></p></div>
+                        <div class="BriefingStars" data-briefing-stars><span>★</span><span>★</span><span>★</span></div>
+                        <button class="BriefingPlay" type="button" data-story-gradient-surface="chapter-map-briefing-play"></button>
+                    </aside>
+                </div>
+            </section>
+        `;
+
+        if (Mount.dataset.chapterMapEvents !== "1") {
+            Mount.addEventListener("click", Event => {
+                const StageButton = Event.target.closest?.(".StageNode[data-stage-node]");
+                if (StageButton && Mount.contains(StageButton) && !StageButton.disabled) {
+                    const NextStageId = StageButton.dataset.stageNode;
+                    if (NextStageId && NextStageId !== LevelPageState.SelectedStageId) {
+                        LevelPageState.SelectedStageId = NextStageId;
+                        RenderSelectedWorld();
+                    }
+                    return;
+                }
+
+                const PlayButton = Event.target.closest?.(".BriefingPlay[data-stage-id]");
+                if (PlayButton && Mount.contains(PlayButton) && !PlayButton.disabled) {
+                    const StageId = PlayButton.dataset.stageId;
+                    if (StageId) StoryNavigate("dialog.html?stage=" + encodeURIComponent(StageId), PlayButton);
+                }
+            });
+            Mount.dataset.chapterMapEvents = "1";
+        }
     }
 
-    Mount.innerHTML = `
-        <section class="ChapterGamePanel">
-            <header class="ChapterGameHeader Theme-${EscapeText(World.theme)}" data-world-number="${World.number}">
-                <div>
-                    <div class="ChapterGameKicker">World ${World.number}</div>
-                    <h2 class="ChapterGameTitle">${EscapeText(World.name)}</h2>
-                    <p class="ChapterGameDescription">${EscapeText(World.description)}</p>
-                </div>
-                <div class="ChapterProgressPill">${Cleared} / ${Stages.length} levels cleared</div>
-            </header>
+    const Header = Mount.querySelector(".ChapterGameHeader");
+    const MapArea = Mount.querySelector(".StageMapArea");
+    const Route = Mount.querySelector("[data-stage-route]");
+    const Briefing = Mount.querySelector("#StageBriefing");
+    if (!Header || !MapArea || !Route || !Briefing) return;
 
-            <div class="ChapterMapLayout">
-                <section class="StageMapArea Theme-${EscapeText(World.theme)}">
-                    <div class="StageMapTitle">Chapter Route</div>
-                    <div class="StageRoute">
-                        <div class="StageRouteLine StageRouteLineTop" data-story-gradient-surface="chapter-map-route-horizontal"></div>
-                        <div class="StageRouteLine StageRouteLineBottom" data-story-gradient-surface="chapter-map-route-horizontal"></div>
-                        <div class="RouteTurn" data-story-gradient-surface="chapter-map-route-vertical"></div>
-                        ${Stages.map((Stage, Index) => BuildStageNode(Stage, Index + 1)).join("")}
-                    </div>
-                </section>
-                <aside class="StageBriefing" id="StageBriefing" data-story-gradient-surface="chapter-map-briefing">${BuildStageBriefing(SelectedStage)}</aside>
-            </div>
-        </section>
-    `;
+    const WorldTheme = "Theme-" + String(World.theme || "default");
+    const HeaderClass = "ChapterGameHeader " + WorldTheme;
+    const MapClass = "StageMapArea " + WorldTheme;
+    if (Header.className !== HeaderClass) Header.className = HeaderClass;
+    if (MapArea.className !== MapClass) MapArea.className = MapClass;
+    Header.dataset.worldNumber = String(World.number);
 
-    Mount.querySelectorAll(".StageNode:not(.Locked)").forEach(Button => {
-        Button.addEventListener("click", () => {
-            LevelPageState.SelectedStageId = Button.dataset.stageNode;
-            RenderSelectedWorld();
-        });
+    SetChapterMapText(Header.querySelector("[data-chapter-world-kicker]"), "World " + World.number);
+    SetChapterMapText(Header.querySelector("[data-chapter-world-title]"), World.name);
+    SetChapterMapText(Header.querySelector("[data-chapter-world-description]"), World.description);
+    SetChapterMapText(Header.querySelector("[data-chapter-progress]"), Cleared + " / " + Stages.length + " levels cleared");
+
+    const ExistingNodes = new Map(
+        Array.from(Route.querySelectorAll(".StageNodeWrap")).map(Wrap => [
+            Wrap.querySelector(".StageNode[data-stage-node]")?.dataset.stageNode || "",
+            Wrap
+        ]).filter(([StageId]) => StageId)
+    );
+    const RetainedStageIds = new Set();
+
+    Stages.forEach((Stage, Index) => {
+        const StageId = String(Stage.id);
+        let Wrap = ExistingNodes.get(StageId);
+        if (!Wrap) {
+            const Template = document.createElement("template");
+            Template.innerHTML = BuildStageNode(Stage, Index + 1).trim();
+            Wrap = Template.content.firstElementChild;
+        }
+        UpdateStageNodeElement(Wrap, Stage, Index + 1);
+        RetainedStageIds.add(StageId);
+
+        const TargetPosition = Route.children[Index + 3] || null;
+        if (TargetPosition !== Wrap) Route.insertBefore(Wrap, TargetPosition);
     });
 
-    ApplyChapterMapGradients();
+    for (const [StageId, Wrap] of ExistingNodes) {
+        if (!RetainedStageIds.has(StageId)) Wrap.remove();
+    }
 
-    const PlayButton = Mount.querySelector(".BriefingPlay[data-stage-id]");
+    UpdateStageBriefingElement(Briefing, SelectedStage);
+    ApplyChapterMapGradients(Mount);
+}
+
+function SetChapterMapText(Element, Value) {
+    const Text = String(Value ?? "");
+    if (Element && Element.textContent !== Text) Element.textContent = Text;
+}
+
+function UpdateStageNodeElement(Wrap, Stage, Position) {
+    const Unlocked = IsStageUnlocked(LevelPageState.Save, Stage.id);
+    const Stars = GetStageStars(LevelPageState.Save, Stage.id);
+    const Completed = Stars > 0;
+    const FocusStageId = GetChapterFocusStageId(LevelPageState.SelectedWorldId);
+    const Current = !Completed && FocusStageId === Stage.id;
+    const Selected = LevelPageState.SelectedStageId === Stage.id;
+    const Classes = [
+        "StageNode", Unlocked ? "" : "Locked", Completed ? "Completed" : "",
+        Current ? "Current" : "", Selected ? "Selected" : ""
+    ].filter(Boolean).join(" ");
+    const Button = Wrap.querySelector(".StageNode[data-stage-node]");
+    const Difficulty = Wrap.querySelector(".StageNodeDifficulty");
+    const Label = Wrap.querySelector(".StageNodeLabel");
+    if (!Button) return;
+
+    Wrap.dataset.position = String(Position);
+    const WrapClass = "StageNodeWrap" + (Selected ? " Selected" : "") + (Current ? " CurrentTarget" : "");
+    if (Wrap.className !== WrapClass) Wrap.className = WrapClass;
+    SetChapterMapText(Difficulty, String(Stage.difficulty || "Normal").toUpperCase());
+    SetChapterMapText(Label, Stage.name);
+
+    if (Button.className !== Classes) Button.className = Classes;
+    Button.disabled = !Unlocked;
+    Button.dataset.stageNode = String(Stage.id);
+    const SurfaceName = Unlocked
+        ? (Completed ? "chapter-map-stage-node-completed" : "chapter-map-stage-node")
+        : "";
+    if (SurfaceName) {
+        if (Button.dataset.storyGradientSurface !== SurfaceName) {
+            Button.dataset.storyGradientSurface = SurfaceName;
+        }
+    } else {
+        Button.removeAttribute("data-story-gradient-surface");
+    }
+    Button.setAttribute("aria-label", Unlocked
+        ? "Level " + Stage.levelNumber + ": " + Stage.name
+        : "Level " + Stage.levelNumber + ": Locked until earlier progress is completed");
+
+    const HasLock = Boolean(Button.querySelector(".StageNodeLock"));
+    if (Unlocked && (HasLock || Button.textContent.trim() !== String(Stage.levelNumber))) {
+        SetChapterMapText(Button, Stage.levelNumber);
+    } else if (!Unlocked && !HasLock) {
+        Button.innerHTML = `
+            <span class="StageNodeLock" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                    <rect x="5.5" y="10" width="13" height="10" rx="2"></rect>
+                    <path d="M8 10V7.8a4 4 0 0 1 8 0V10"></path>
+                </svg>
+            </span>
+        `;
+    }
+}
+
+function UpdateStageBriefingElement(Briefing, Stage) {
+    const Unlocked = IsStageUnlocked(LevelPageState.Save, Stage.id);
+    const Stars = GetStageStars(LevelPageState.Save, Stage.id);
+    const Status = !Unlocked ? "Locked"
+        : Stars > 0 ? "Cleared"
+        : LevelPageState.Save.currentStage === Stage.id ? "Current" : "Open";
+
+    SetChapterMapText(Briefing.querySelector("[data-briefing-level]"), "Level " + Stage.levelNumber);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-title]"), Stage.name);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-difficulty]"), Stage.difficulty);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-status]"), Status);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-par]"), "3★ Per " + Stage.par);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-objective]"), Stage.objective);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-threat]"), Stage.threat);
+    SetChapterMapText(Briefing.querySelector("[data-briefing-survival]"), Stage.survivalRule);
+
+    const StarElements = Briefing.querySelectorAll("[data-briefing-stars] span");
+    StarElements.forEach((Star, Index) => Star.classList.toggle("Filled", Index < Stars));
+
+    const PlayButton = Briefing.querySelector(".BriefingPlay");
     if (PlayButton) {
-        PlayButton.addEventListener("click", () => {
-            const StageId = PlayButton.dataset.stageId;
-            StoryNavigate(`dialog.html?stage=${encodeURIComponent(StageId)}`, PlayButton);
-        });
+        PlayButton.disabled = !Unlocked;
+        if (Unlocked) PlayButton.dataset.stageId = String(Stage.id);
+        else PlayButton.removeAttribute("data-stage-id");
+        SetChapterMapText(PlayButton, Unlocked ? "Open This Page" : "Level Locked");
     }
 }
 
