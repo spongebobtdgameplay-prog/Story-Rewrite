@@ -544,6 +544,22 @@
         Frame.setAttribute("aria-hidden", "true");
     }
 
+    function ScheduleFrameGradientRepair(Frame) {
+        // Child pages are mounted in hidden iframes. Their first gradient pass
+        // may see zero-sized surfaces, so retry only after the shell has made
+        // that frame visible and the browser has completed layout.
+        window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+                if (ActiveFrame !== Frame
+                    || Frame.dataset.storyLoaded !== "1"
+                    || Frame.style.visibility !== "visible") return;
+                try {
+                    Frame.contentWindow?.GlobalModule?.gradients?.repair?.();
+                } catch {}
+            });
+        });
+    }
+
     function ActivateFrame(Frame, Route) {
         if (!Frame || Frame.dataset.storyLoaded !== "1") return false;
 
@@ -577,6 +593,7 @@
             DispatchFrameEvent(Frame, "StoryShellResumeGameplay", Route);
         }
 
+        ScheduleFrameGradientRepair(Frame);
         return true;
     }
 
