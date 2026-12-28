@@ -99,7 +99,7 @@ Module.prototype._compile = function(Content, Filename) {
         "SELECT username_key, username, save_data, created_at, presence_status, presence_until, last_seen_at " +
         "FROM accounts " +
         "WHERE username_key LIKE $1 AND deleted_at IS NULL " +
-        "ORDER BY CASE WHEN username_key = $2 THEN 0 WHEN username_key LIKE $1 THEN 1 ELSE 2 END, username_key ASC " +
+        "ORDER BY CASE WHEN username_key = $2 THEN 0 ELSE 1 END, username_key ASC " +
         "LIMIT $3",
         [Pattern, CurrentKey, Math.max(1, StorySocialSearchMaxResults - (DeletedMatch ? 1 : 0))]
     );
