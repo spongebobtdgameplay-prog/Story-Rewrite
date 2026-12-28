@@ -399,19 +399,3 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
-/* Native gradients are discovered at runtime and registered with compositor hints;
-   the source gradient declarations remain untouched. */
-
-
-/* GlobalModule compositor layer registration.
-   Opacity is used as a compositor hint instead of transform: it does not create
-   a transformed containing block for fixed-position descendants. The actual
-   gradient remains the element's original native CSS background/pseudo layer. */
-:where([data-story-gradient-compositor="global-module"]) {
-    will-change: opacity;
-}
-
-:where([data-story-gradient-before="native"])::before,
-:where([data-story-gradient-after="native"])::after {
-    will-change: opacity;
-}
