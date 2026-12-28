@@ -152,6 +152,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             cssImports: GlobalCssCount,
             scriptImports: GlobalScriptCount,
             backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
+            taggedGradientElements: window.GlobalModule?.gradients?.taggedElements?.() ?? -1,
+            compositedGradientElements: window.GlobalModule?.gradients?.compositedElements?.() ?? -1,
             repairAvailable: typeof window.GlobalModule?.gradients?.repair === "function"
         };
         const InitialRect = Backdrop.getBoundingClientRect();
@@ -205,6 +207,9 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 return {
                     name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
                     backgroundImage: Style.backgroundImage,
+                    surfaceToken: Element.getAttribute("data-story-gradient") || "",
+                    managed: Element.dataset.storyGradientManaged === "global-module",
+                    compositor: Element.dataset.storyGradientCompositor === "global-module",
                     renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
                     nativeGradient: IsGradient(Style.backgroundImage)
                 };
@@ -226,6 +231,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 count: Elements.length,
                 native: Elements.length > 0 && Elements.every(Element =>
                     Element.dataset.storyGradientRendered !== "global-module"
+                    && Element.dataset.storyGradientCompositor === "global-module"
                     && IsGradient(getComputedStyle(Element).backgroundImage)
                 )
             };
@@ -255,8 +261,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.0.0"
-        || Result.globalModule.startupMarker !== "1"
+    if (Result.globalModule.version !== "2.1.0"
+        || Result.globalModule.startupMarker !== "2"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -269,6 +275,19 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             cached: Result.rasterizedElements,
             surfaces: Result.surfaces
         }));
+    }
+    const UntaggedNativeSurfaces = Result.surfaces.filter(Surface =>
+        Surface.nativeGradient && (!Surface.managed || !Surface.compositor)
+    );
+    if (UntaggedNativeSurfaces.length || Result.globalModule.taggedGradientElements < 1
+        || Result.globalModule.compositedGradientElements < 1) {
+        throw new Error("GlobalModule did not discover and compositor-register every main-page CSS gradient: "
+            + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
+    }
+    if (Result.surfaces.some(Surface => Surface.surfaceToken
+        && !/^token-\\d{3}$/.test(Surface.surfaceToken))) {
+        throw new Error("GlobalModule overwrote authored data-story-gradient surface tokens: "
+            + JSON.stringify(Result.surfaces.filter(Surface => Surface.surfaceToken)));
     }
     for (const Surface of Result.surfaces) {
         if (Surface.renderedByGlobalModule || !Surface.nativeGradient) {
@@ -290,6 +309,61 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     }
     if (!Result.backdrop.scrollStable) {
         throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
+    }
+
+    const DynamicGradientCoverage = await Page.evaluate(async () => {
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Style = document.createElement("style");
+        Style.textContent = ".SmokePseudoGradient::before{content:\" \";display:block;width:20px;height:20px;background-image:linear-gradient(45deg,#123456,#654321)}";
+        document.head.appendChild(Style);
+
+        const Inline = document.createElement("div");
+        Inline.id = "SmokeInlineGradient";
+        Inline.style.backgroundImage = "linear-gradient(45deg, #123456, #654321)";
+        document.body.appendChild(Inline);
+        await WaitForPaint();
+        const InlineInitial = {
+            managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositor: Inline.dataset.storyGradientCompositor === "global-module",
+            backgroundImage: getComputedStyle(Inline).backgroundImage,
+            willChange: getComputedStyle(Inline).willChange
+        };
+        Inline.style.backgroundImage = "radial-gradient(circle, #123456, #654321)";
+        await WaitForPaint();
+        const InlineUpdated = {
+            managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositor: Inline.dataset.storyGradientCompositor === "global-module",
+            backgroundImage: getComputedStyle(Inline).backgroundImage,
+            willChange: getComputedStyle(Inline).willChange
+        };
+
+        const Pseudo = document.createElement("div");
+        Pseudo.id = "SmokePseudoGradient";
+        Pseudo.className = "SmokePseudoGradient";
+        document.body.appendChild(Pseudo);
+        await WaitForPaint();
+        const PseudoResult = {
+            managed: Pseudo.dataset.storyGradientManaged === "global-module",
+            beforeTag: Pseudo.dataset.storyGradientBefore === "native",
+            backgroundImage: getComputedStyle(Pseudo, "::before").backgroundImage,
+            willChange: getComputedStyle(Pseudo, "::before").willChange
+        };
+        Inline.remove();
+        Pseudo.remove();
+        Style.remove();
+        return { inlineInitial: InlineInitial, inlineUpdated: InlineUpdated, pseudo: PseudoResult };
+    });
+    if (!DynamicGradientCoverage.inlineInitial.managed
+        || !DynamicGradientCoverage.inlineInitial.compositor
+        || !DynamicGradientCoverage.inlineInitial.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+        || !DynamicGradientCoverage.inlineUpdated.managed
+        || !DynamicGradientCoverage.inlineUpdated.compositor
+        || !DynamicGradientCoverage.pseudo.managed
+        || !DynamicGradientCoverage.pseudo.beforeTag
+        || !DynamicGradientCoverage.pseudo.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        throw new Error("GlobalModule missed a newly inserted, inline-updated, or pseudo-element gradient: "
+            + JSON.stringify(DynamicGradientCoverage));
     }
 
     const OriginalScrollState = await Page.evaluate(() => ({
