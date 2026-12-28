@@ -116,18 +116,13 @@ test("social search exposes only an exact-match account-deleted tombstone", () =
     assert.match(style, /\.StorySocialDeletedUser/);
 });
 
-test("Browserbase smoke tests use the configured Chromium account without deleting it", () => {
-    const browserbase = fs.readFileSync(path.join(__dirname, "..", "scripts", "browserbase-smoke-test.js"), "utf8");
-    const start = browserbase.indexOf("async function RunConfiguredAccountFlow");
-    const end = browserbase.indexOf("async function RunAccountFlow", start);
-    assert.ok(start >= 0 && end > start, "configured Browserbase account flow must exist");
-    const configuredFlow = browserbase.slice(start, end);
-
-    assert.match(configuredFlow, /process\.env\.CHROMIUM_TEST_USERNAME/);
-    assert.match(configuredFlow, /process\.env\.CHROMIUM_TEST_PASSWORD/);
-    assert.match(configuredFlow, /\/api\/session/);
-    assert.match(configuredFlow, /accountDeleted: false/);
-    assert.doesNotMatch(configuredFlow, /\/api\/account/);
-    assert.match(browserbase, /RunConfiguredAccountFlow\(Context, BaseUrl\)/);
-    assert.match(browserbase, /BROWSERBASE_TEST_DISPOSABLE_ACCOUNT_FLOW/);
+test("Render browser signs in only on explicit request using the configured test account", () => {
+    const browser = fs.readFileSync(path.join(__dirname, "..", "server-render-browser-mcp.js"), "utf8");
+    assert.match(browser, /browser_login_test_account/);
+    assert.match(browser, /async function LoginTestAccount/);
+    assert.match(browser, /process\.env\.CHROMIUM_TEST_USERNAME/);
+    assert.match(browser, /process\.env\.CHROMIUM_TEST_PASSWORD/);
+    assert.match(browser, /Credentials remain on Render/);
+    assert.doesNotMatch(browser, /BROWSERBASE_API_KEY|mcp\.browserbase\.com/);
 });
+

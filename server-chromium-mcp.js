@@ -1,14 +1,14 @@
 "use strict";
 
-// Remote, stateless MCP endpoint for the existing self-hosted Chromium runner.
-// This module accepts fixed diagnostic tools and allowlisted Browserbase page tools.
+// Remote MCP endpoint for the Render-hosted Chromium browser and the separate fixed diagnostic runner.
+// Browser sessions launch locally on demand; no external browser provider is used.
 // It never accepts shell commands, executable paths, arbitrary navigation URLs, or caller env vars.
 
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const OAuth = require("./server-chromium-oauth.js");
-const BrowserbaseMcp = require("./server-browserbase-mcp.js");
+const RenderBrowserMcp = require("./server-render-browser-mcp.js");
 
 const SERVER_INFO = Object.freeze({
     name: "story-rewrite-chromium",
@@ -467,7 +467,7 @@ function ToolDefinitions() {
             _meta: ReadAuth,
             annotations: { readOnlyHint: true }
         },
-        ...BrowserbaseMcp.ToolDefinitions()
+        ...RenderBrowserMcp.ToolDefinitions()
     ];
 }
 
@@ -486,10 +486,14 @@ function FindRun(RunId) {
     return typeof RunId === "string" ? Runs.get(RunId) || null : null;
 }
 
-function CallTool(Name, Arguments) {
+async function CallTool(Name, Arguments) {
     const Args = Arguments && typeof Arguments === "object" && !Array.isArray(Arguments)
         ? Arguments
         : {};
+
+    if (RenderBrowserMcp.IsTool(Name)) {
+        return await RenderBrowserMcp.CallTool(Name, Arguments);
+    }
 
     if (Name === "run_chromium_test") {
         if (Object.keys(Args).length) {
@@ -570,7 +574,7 @@ function BuildLegacyInitialize(Params) {
         protocolVersion: ProtocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: "Story Rewrite browser tools and Chromium diagnostics. Start a Browserbase session only when the user explicitly asks; Browserbase sessions consume browser time. Pass the returned sessionId to each Browserbase operation and close the session when finished. Browserbase navigation is restricted to approved Story Rewrite domains. The run_chromium_test tools use a separate self-hosted Chromium runner."
+        instructions: "Story Rewrite browser tools run directly on the Render-hosted Chromium instance. Start a browser session on demand, pass its sessionId to navigation and interaction tools, and close it when finished. Navigation is restricted to approved Story Rewrite HTTPS domains. The run_chromium_test tools are separate diagnostics and are never started automatically."
     };
 }
 
@@ -657,7 +661,7 @@ async function ProcessRpc(Message, ProtocolVersion) {
             };
         }
 
-        const Result = CallTool(ToolName, Params.arguments);
+        const Result = await CallTool(ToolName, Params.arguments);
         return {
             status: 200,
             body: { jsonrpc: "2.0", id: Id, result: BuildModernResult(Result) }
@@ -771,8 +775,8 @@ async function HandleMcpRequest(Request, Response) {
     const RpcMethod = String(Message.method || "");
     if (RpcMethod === "tools/call") {
         const ToolName = String(Message.params?.name || "");
-        const RequiredScope = BrowserbaseMcp.IsTool(ToolName)
-            ? BrowserbaseMcp.RequiredScope(ToolName)
+        const RequiredScope = RenderBrowserMcp.IsTool(ToolName)
+            ? RenderBrowserMcp.RequiredScope(ToolName)
             : (ToolName === "run_chromium_test" ? "chromium:run" : "chromium:read");
         let Principal;
         try {
@@ -821,10 +825,6 @@ async function HandleMcpRequest(Request, Response) {
                 id: Message?.id ?? null,
                 error: { code: -32003, message: "The access token does not include the required tool scope." }
             }, Origin);
-            return true;
-        }
-        if (BrowserbaseMcp.IsTool(ToolName)) {
-            await BrowserbaseMcp.ProxyTool(ToolName, Message, Response, Origin);
             return true;
         }
     }

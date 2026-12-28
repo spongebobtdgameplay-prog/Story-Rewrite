@@ -117,12 +117,16 @@ test("serves current MCP tools/list over Streamable HTTP", async () => {
         "get_chromium_test_status",
         "get_chromium_test_report",
         "get_chromium_test_screenshot",
-        "browserbase_start_session",
-        "browserbase_navigate",
-        "browserbase_act",
-        "browserbase_observe",
-        "browserbase_extract",
-        "browserbase_end_session"
+        "browser_start_session",
+        "browser_navigate",
+        "browser_login_test_account",
+        "browser_click",
+        "browser_fill",
+        "browser_press",
+        "browser_observe",
+        "browser_extract",
+        "browser_screenshot",
+        "browser_close_session"
     ]);
     assert.equal(
         Result.body.result._meta["io.modelcontextprotocol/serverInfo"].name,
@@ -243,7 +247,7 @@ test("publishes protected-resource and authorization-server metadata", async () 
 });
 
 
-test("advertises scoped Browserbase session tools", async () => {
+test("advertises scoped Render-hosted Chromium browser tools", async () => {
     const Result = await Post({
         jsonrpc: "2.0",
         id: 9,
@@ -252,108 +256,41 @@ test("advertises scoped Browserbase session tools", async () => {
     }, { Authorization: "" });
     assert.equal(Result.status, 200);
     const Tools = Result.body.result.tools;
-    const Start = Tools.find(tool => tool.name === "browserbase_start_session");
-    const Navigate = Tools.find(tool => tool.name === "browserbase_navigate");
-    const Act = Tools.find(tool => tool.name === "browserbase_act");
-    const Observe = Tools.find(tool => tool.name === "browserbase_observe");
-    const End = Tools.find(tool => tool.name === "browserbase_end_session");
+    const Start = Tools.find(tool => tool.name === "browser_start_session");
+    const Navigate = Tools.find(tool => tool.name === "browser_navigate");
+    const Login = Tools.find(tool => tool.name === "browser_login_test_account");
+    const Click = Tools.find(tool => tool.name === "browser_click");
+    const Observe = Tools.find(tool => tool.name === "browser_observe");
+    const Screenshot = Tools.find(tool => tool.name === "browser_screenshot");
+    const Close = Tools.find(tool => tool.name === "browser_close_session");
     assert.deepEqual(Start._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:run"] }]);
     assert.deepEqual(Navigate.inputSchema.required, ["url", "sessionId"]);
-    assert.deepEqual(Act.inputSchema.required, ["action", "sessionId"]);
-    assert.deepEqual(Act._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:run"] }]);
+    assert.deepEqual(Login.inputSchema.required, ["sessionId"]);
+    assert.deepEqual(Click.inputSchema.required, ["selector", "sessionId"]);
     assert.deepEqual(Observe._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:read"] }]);
-    assert.deepEqual(End.inputSchema.required, ["sessionId"]);
+    assert.deepEqual(Screenshot._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:read"] }]);
+    assert.deepEqual(Close.inputSchema.required, ["sessionId"]);
+    assert.equal(Tools.some(tool => tool.name.toLowerCase().includes("browserbase")), false);
 });
 
-test("proxies Browserbase calls using the server-side API key and explicit session ID", async () => {
-    const OriginalFetch = global.fetch;
-    const OriginalKey = process.env.BROWSERBASE_API_KEY;
-    process.env.BROWSERBASE_API_KEY = "browserbase-test-key";
-    let UpstreamUrl = null;
-    let UpstreamOptions = null;
-    global.fetch = async (url, options) => {
-        if (String(url).startsWith("https://mcp.browserbase.com/mcp")) {
-            UpstreamUrl = String(url);
-            UpstreamOptions = options;
-            return new Response(JSON.stringify({
-                jsonrpc: "2.0",
-                id: 10,
-                result: {
-                    content: [{ type: "text", text: "Navigated to Story Rewrite." }],
-                    structuredContent: { ok: true, sessionId: "bb-session-test" },
-                    isError: false
-                }
-            }), { status: 200, headers: { "content-type": "application/json" } });
+test("blocks navigation to non-Story Rewrite origins without starting a browser", async () => {
+    const Result = await Post({
+        jsonrpc: "2.0",
+        id: 10,
+        method: "tools/call",
+        params: {
+            name: "browser_navigate",
+            arguments: {
+                url: "https://example.com/",
+                sessionId: "00000000-0000-4000-8000-000000000001"
+            },
+            _meta: ModernMeta()
         }
-        return OriginalFetch(url, options);
-    };
-
-    try {
-        const Result = await Post({
-            jsonrpc: "2.0",
-            id: 10,
-            method: "tools/call",
-            params: {
-                name: "browserbase_navigate",
-                arguments: {
-                    url: "https://www.storyrewritegame.com/privacy.html",
-                    sessionId: "bb-session-test"
-                },
-                _meta: ModernMeta()
-            }
-        }, {
-            "Mcp-Method": "tools/call",
-            "Mcp-Name": "browserbase_navigate"
-        });
-        assert.equal(Result.status, 200);
-        assert.equal(Result.body.result.structuredContent.ok, true);
-        assert.match(UpstreamUrl, /browserbaseApiKey=browserbase-test-key/);
-        const UpstreamBody = JSON.parse(UpstreamOptions.body);
-        assert.equal(UpstreamBody.params.name, "navigate");
-        assert.equal(UpstreamBody.params.arguments.sessionId, "bb-session-test");
-        assert.equal(UpstreamBody.params.arguments.url, "https://www.storyrewritegame.com/privacy.html");
-        assert.equal(UpstreamOptions.headers["Mcp-Name"], "navigate");
-    } finally {
-        global.fetch = OriginalFetch;
-        if (OriginalKey === undefined) delete process.env.BROWSERBASE_API_KEY;
-        else process.env.BROWSERBASE_API_KEY = OriginalKey;
-    }
-});
-
-test("rejects Browserbase navigation outside Story Rewrite domains before upstream call", async () => {
-    const OriginalFetch = global.fetch;
-    const OriginalKey = process.env.BROWSERBASE_API_KEY;
-    process.env.BROWSERBASE_API_KEY = "browserbase-test-key";
-    let UpstreamCalled = false;
-    global.fetch = async (url, options) => {
-        if (String(url).startsWith("https://mcp.browserbase.com/mcp")) {
-            UpstreamCalled = true;
-            return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
-        }
-        return OriginalFetch(url, options);
-    };
-
-    try {
-        const Result = await Post({
-            jsonrpc: "2.0",
-            id: 11,
-            method: "tools/call",
-            params: {
-                name: "browserbase_navigate",
-                arguments: { url: "https://example.com/", sessionId: "bb-session-test" },
-                _meta: ModernMeta()
-            }
-        }, {
-            "Mcp-Method": "tools/call",
-            "Mcp-Name": "browserbase_navigate"
-        });
-        assert.equal(Result.status, 200);
-        assert.equal(Result.body.result.isError, true);
-        assert.match(Result.body.result.structuredContent.error, /restricted/);
-        assert.equal(UpstreamCalled, false);
-    } finally {
-        global.fetch = OriginalFetch;
-        if (OriginalKey === undefined) delete process.env.BROWSERBASE_API_KEY;
-        else process.env.BROWSERBASE_API_KEY = OriginalKey;
-    }
+    }, {
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "browser_navigate"
+    });
+    assert.equal(Result.status, 200);
+    assert.equal(Result.body.result.isError, true);
+    assert.match(Result.body.result.structuredContent.error, /restricted/);
 });
