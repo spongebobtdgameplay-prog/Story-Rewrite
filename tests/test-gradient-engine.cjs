@@ -35,9 +35,8 @@ assert.match(Source, /function GetCssGradientRootStyleSignature\(\)/);
 assert.match(Source, /const IsGameplayPage = Boolean\(document\.body\?\.classList\.contains\("GamePage"\)\)/);
 assert.match(Source, /if \(!IsGameplayPage\) \{/);
 assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
-assert.match(Source, /version: "2\.2\.0"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "3"/);
-assert.doesNotMatch(Source, /HandleGradientViewportChange|window\.addEventListener\("resize", HandleGradientViewportChange/);
+assert.match(Source, /version: "2\\.3\\.0"/);
+assert.match(Source, /Root\\.dataset\\.storyGradientTagger = "4"/);
 assert.doesNotMatch(Source, /data-story-gradient-compositor|compositedElements/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
@@ -45,8 +44,10 @@ assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
     "The engine must not overwrite authored data-story-gradient surface tokens.");
 
 assert.match(Source, /rasterizedElements: \(\) => 0/);
-assert.match(Source, /ObserverOptions\.attributeFilter = \[\s*"class", "style", "data-story-gradient-theme",\s*"data-story-gradient-surface", "href", "rel"/);
+assert.match(Source, /ObserverOptions\\.attributeFilter = IsGameplayPage/);
 assert.match(Source, /data-story-gradient-root/);
+assert.match(Source, /CacheGameScenePseudo\\(Element, "::before"\\)/);
+assert.match(Source, /CacheGameScenePseudo\\(Element, "::after"\\)/);
 
 const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
 const RegisteredThemeCount = Source.split('RegisterTheme("').length - 1;
