@@ -310,6 +310,27 @@
     box-shadow: 0 0 0 3px rgba(161, 105, 48, .16), 0 9px 18px rgba(78, 46, 20, .11);
 }
 
+
+.StorySocialDeletedUser {
+    cursor: default;
+    opacity: .84;
+    background: rgba(232, 220, 199, .52);
+}
+
+.StorySocialDeletedUser:hover {
+    transform: none;
+    border-color: rgba(105, 71, 37, .2);
+    background: rgba(232, 220, 199, .52);
+    box-shadow: inset 0 1px rgba(255,255,255,.34);
+}
+
+.StorySocialDeletedUser .StorySocialUserName {
+    color: #5d4a3d;
+}
+
+.StorySocialDeletedUser .StorySocialUserMeta {
+    color: #866d5c;
+}
 .StorySocialAvatar {
     width: 46px;
     height: 46px;
