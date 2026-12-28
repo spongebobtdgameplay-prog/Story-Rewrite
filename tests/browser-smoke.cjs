@@ -335,7 +335,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await WaitForPaint();
         const InlineInitial = {
             managed: Inline.dataset.storyGradientManaged === "global-module",
-            managed: Inline.dataset.storyGradientManaged === "global-module",
             backgroundImage: getComputedStyle(Inline).backgroundImage,
             willChange: getComputedStyle(Inline).willChange
         };
@@ -343,7 +342,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await WaitForPaint();
         const InlineUpdated = {
             managed: Inline.dataset.storyGradientManaged === "global-module",
-            compositor: Inline.dataset.storyGradientCompositor === "global-module",
             backgroundImage: getComputedStyle(Inline).backgroundImage,
             willChange: getComputedStyle(Inline).willChange
         };
@@ -741,7 +739,6 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
                 afterImage: SceneAfter.backgroundImage
             },
             submenu: {
-                managed: Submenu.dataset.storyGradientManaged === "global-module",
                 managed: Submenu.dataset.storyGradientManaged === "global-module",
                 willChange: getComputedStyle(Submenu).willChange,
                 backgroundImage: getComputedStyle(Submenu).backgroundImage
