@@ -15,7 +15,36 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(VersionAnchor).length !== 2) {
             throw new Error("server-v35 MCP patch failed: expected backend version 83 exactly once.");
         }
-        Source = Source.replace(VersionAnchor, "const BackendVersion = 84;");
+        Source = Source.replace(VersionAnchor, "const BackendVersion = 85;");
+
+        const AccountLookupAnchor = [
+            "         FROM accounts",
+            "         WHERE username_key = $1",
+            "         LIMIT 1`,"
+        ].join("\n");
+        const ActiveAccountLookup = [
+            "         FROM accounts",
+            "         WHERE username_key = $1 AND deleted_at IS NULL",
+            "         LIMIT 1`,"
+        ].join("\n");
+        if (Source.split(AccountLookupAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: active account lookup anchor.");
+        }
+        Source = Source.replace(AccountLookupAnchor, ActiveAccountLookup);
+
+        const DeleteAccountQueryAnchor = '            const Result = await Database.query("DELETE FROM accounts WHERE username_key = $1", [Account.usernameKey || UsernameKey(Account.username)]);';
+        const SoftDeleteAccountQuery = '            const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);';
+        if (Source.split(DeleteAccountQueryAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: account deletion route anchor.");
+        }
+        Source = Source.replace(DeleteAccountQueryAnchor, SoftDeleteAccountQuery);
+
+        const DeleteCookieAnchor = "            DisconnectDeletedAccountSockets(Account.username);";
+        if (Source.split(DeleteCookieAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: delete cookie anchor.");
+        }
+        Source = Source.replace(DeleteCookieAnchor, DeleteCookieAnchor + "\\n            ClearStoryRewriteAuthCookies(Response);");
+
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
         if (Source.split(HttpServerAnchor).length !== 2) {
@@ -24,7 +53,18 @@ Module.prototype._compile = function(Content, Filename) {
         Source = Source.replace(
             HttpServerAnchor,
             'const StoryRewriteMcp = require("./server-chromium-mcp.js");\n' +
-            'const StoryRewriteOAuth = require("./server-chromium-oauth.js");\n\n' + HttpServerAnchor
+            'const StoryRewriteOAuth = require("./server-chromium-oauth.js");\n' +
+            'const StoryRewriteAccountLifecycle = require("./server-account-lifecycle.js");\n' +
+            'const StoryRewriteLifecycleCookie = require("./server-auth-cookie.js");\n\n' +
+            "function ClearStoryRewriteAuthCookies(Response) {\n" +
+            "    const Existing = typeof Response.getHeader === \"function\" ? Response.getHeader(\"Set-Cookie\") : null;\n" +
+            "    const Cookies = Array.isArray(Existing) ? [...Existing] : (Existing ? [Existing] : []);\n" +
+            "    const NewCookies = [];\n" +
+            "    StoryRewriteLifecycleCookie.clear({ setHeader(Name, Value) {\n" +
+            "        if (Name === \"Set-Cookie\") NewCookies.push(...(Array.isArray(Value) ? Value : [Value]));\n" +
+            "    } });\n" +
+            "    Response.setHeader(\"Set-Cookie\", [...Cookies, ...NewCookies]);\n" +
+            "}\n\n" + HttpServerAnchor
         );
 
         const RequestRouterAnchor =
