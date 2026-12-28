@@ -313,6 +313,177 @@ async function VisitAndSummarize(Page, Name, Url) {
     }
 }
 
+async function RunConfiguredAccountFlow(Context, BaseUrl) {
+    const Username = String(process.env.CHROMIUM_TEST_USERNAME || "").trim();
+    const Password = String(process.env.CHROMIUM_TEST_PASSWORD || "");
+    if (!Username || !Password) {
+        return { ok: false, reason: "missing_chromium_test_credentials" };
+    }
+
+    const Page = await Context.newPage();
+    const AuthResponseSetCookieHeaders = [];
+    Page.on("response", async Response => {
+        if (!/\/api\/(register|login)(?:[?#]|$)/i.test(Response.url())) return;
+        const Header = await Response.headerValue("set-cookie").catch(() => "");
+        if (Header) AuthResponseSetCookieHeaders.push(Header);
+    });
+
+    const Summary = {
+        account: "configured_chromium_test_account",
+        username: Username,
+        login: "not_run",
+        sessionRead: "not_checked",
+        memoryAuth: "not_checked",
+        logout: "not_run",
+        signedOutCheck: "not_run",
+        relogin: "not_run",
+        reloginSessionRead: "not_checked",
+        accountDeleted: false
+    };
+
+    async function ReadMe() {
+        return Page.evaluate(async () => {
+            const AuthMemory = window.StoryAuthMemory || window.parent?.StoryAuthMemory || null;
+            const Response = AuthMemory?.fetch
+                ? await AuthMemory.fetch("/api/me", { method: "GET", cache: "no-store" })
+                : await fetch("/api/me", { method: "GET", credentials: "omit", cache: "no-store" });
+            let Data = {};
+            try { Data = await Response.json(); } catch {}
+            return {
+                status: Response.status,
+                username: String(Data?.profile?.username || ""),
+                ok: Response.ok
+            };
+        });
+    }
+
+    async function SubmitLogin() {
+        await Page.locator("#LoginTab").click();
+        await Page.locator("#UsernameInput").fill(Username);
+        await Page.locator("#PasswordInput").fill(Password);
+        await Page.locator("#AccountSubmit").click();
+        try {
+            await Page.waitForFunction(
+                () => Boolean(window.StoryAuthMemory?.isAuthenticated()),
+                null,
+                { timeout: 45000 }
+            );
+            return { navigated: true, message: "" };
+        } catch {
+            const Message = await Page.locator("#AccountStatus").innerText().catch(() => "");
+            const ChallengeVisible = await Page.locator("#TurnstileContainer").isVisible().catch(() => false);
+            return {
+                navigated: false,
+                message: String(Message || "").slice(0, 240),
+                challengeVisible: ChallengeVisible
+            };
+        }
+    }
+
+    try {
+        await Page.goto(BaseUrl + "/auth.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+        await Page.locator("#AccountForm").waitFor({ state: "visible", timeout: 20000 });
+
+        const FirstLogin = await SubmitLogin();
+        if (!FirstLogin.navigated) {
+            Summary.login = FirstLogin.challengeVisible
+                ? "blocked_by_turnstile"
+                : "failed: " + (FirstLogin.message || "login form did not complete");
+            Summary.manualActionRequired = Boolean(FirstLogin.challengeVisible);
+            Summary.ok = false;
+            return Summary;
+        }
+        Summary.login = "passed";
+
+        const MemoryAuthState = await Page.evaluate(() => {
+            const Values = [];
+            for (const Storage of [window.localStorage, window.sessionStorage]) {
+                try {
+                    for (let Index = 0; Index < Storage.length; Index += 1) {
+                        const Key = Storage.key(Index) || "";
+                        Values.push(Key + ":" + String(Storage.getItem(Key) || ""));
+                    }
+                } catch {}
+            }
+            const StoredCredential = Values.some(Value =>
+                /\bsrs_[A-Za-z0-9_-]{40,}\b|\bsrb_[A-Za-z0-9_-]{40,}\b/.test(Value)
+            );
+            return {
+                authenticated: Boolean(window.StoryAuthMemory?.isAuthenticated()),
+                rawCredentialInWebStorage: StoredCredential
+            };
+        });
+        const CookieJar = await Context.cookies();
+        const LegacyAuthCookieNames = CookieJar
+            .map(Entry => Entry.name)
+            .filter(Name => Name === "__Host-srw_k9p4x2_r1" || Name === "__Host-story_rewrite_session");
+        Summary.memoryAuth = {
+            ...MemoryAuthState,
+            authResponseSetCookieCount: AuthResponseSetCookieHeaders.length,
+            legacyAuthCookiesPresent: LegacyAuthCookieNames
+        };
+
+        const LoggedInSession = await ReadMe();
+        Summary.sessionRead = LoggedInSession.status === 200
+            && LoggedInSession.username.toLowerCase() === Username.toLowerCase()
+            ? "passed"
+            : "failed_http_" + LoggedInSession.status;
+
+        const Logout = await Page.evaluate(async () => {
+            const AuthMemory = window.StoryAuthMemory || null;
+            const Response = AuthMemory?.fetch
+                ? await AuthMemory.fetch("/api/session", { method: "DELETE", cache: "no-store" })
+                : await fetch("/api/session", { method: "DELETE", credentials: "omit", cache: "no-store" });
+            AuthMemory?.clear();
+            return { status: Response.status };
+        });
+        Summary.logout = Logout.status === 200 ? "passed" : "failed_http_" + Logout.status;
+
+        const SignedOut = await ReadMe();
+        Summary.signedOutCheck = SignedOut.status === 401 ? "passed" : "failed_http_" + SignedOut.status;
+
+        await Page.goto(BaseUrl + "/auth.html", { waitUntil: "domcontentloaded", timeout: 45000 });
+        await Page.locator("#AccountForm").waitFor({ state: "visible", timeout: 20000 });
+        const SecondLogin = await SubmitLogin();
+        if (!SecondLogin.navigated) {
+            Summary.relogin = SecondLogin.challengeVisible
+                ? "blocked_by_turnstile"
+                : "failed: " + (SecondLogin.message || "login form did not complete");
+            Summary.manualActionRequired = Boolean(SecondLogin.challengeVisible);
+            Summary.ok = false;
+            return Summary;
+        }
+        Summary.relogin = "passed";
+
+        const ReloggedSession = await ReadMe();
+        Summary.reloginSessionRead = ReloggedSession.status === 200
+            && ReloggedSession.username.toLowerCase() === Username.toLowerCase()
+            ? "passed"
+            : "failed_http_" + ReloggedSession.status;
+
+        Summary.gradientRoutes = await VerifyShellGradientRoutes(Page, BaseUrl);
+        Summary.gradientRoutesPassed = Summary.gradientRoutes.ok === true;
+        Summary.ok = Summary.login === "passed"
+            && Summary.sessionRead === "passed"
+            && Summary.memoryAuth?.authenticated === true
+            && Summary.memoryAuth?.rawCredentialInWebStorage === false
+            && Summary.memoryAuth?.authResponseSetCookieCount === 0
+            && Summary.memoryAuth?.legacyAuthCookiesPresent?.length === 0
+            && Summary.logout === "passed"
+            && Summary.signedOutCheck === "passed"
+            && Summary.relogin === "passed"
+            && Summary.reloginSessionRead === "passed"
+            && Summary.gradientRoutesPassed === true;
+        return Summary;
+    } catch (Error) {
+        Summary.error = SafeErrorMessage(Error, Password);
+        Summary.ok = false;
+        return Summary;
+    } finally {
+        await Page.close().catch(() => {});
+    }
+}
+
 async function RunAccountFlow(Context, BaseUrl) {
     const Username = "srqa" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex");
     const Password = crypto.randomBytes(24).toString("base64url").slice(0, 32);
@@ -574,9 +745,24 @@ async function runBrowserbaseSmokeTest() {
         const BaseUrl = String(process.env.BROWSERBASE_TEST_BASE_URL || "https://story-rewrite-iota.vercel.app").trim().replace(/\/+$/, "");
         let AccountFlow = null;
         let GradientRoutes = null;
-        if (String(process.env.BROWSERBASE_TEST_ACCOUNT_FLOW || "") === "1") {
-            console.log("BROWSERBASE_ACCOUNT_FLOW: starting disposable account registration/login verification.");
-            AccountFlow = await RunAccountFlow(Context, BaseUrl);
+        const ChromiumTestUsername = String(process.env.CHROMIUM_TEST_USERNAME || "").trim();
+        const ChromiumTestPassword = String(process.env.CHROMIUM_TEST_PASSWORD || "");
+        const ShouldRunAccountFlow = String(process.env.BROWSERBASE_TEST_ACCOUNT_FLOW || "") === "1"
+            || Boolean(ChromiumTestUsername && ChromiumTestPassword);
+        if (ShouldRunAccountFlow) {
+            if (ChromiumTestUsername && ChromiumTestPassword) {
+                console.log("BROWSERBASE_ACCOUNT_FLOW: verifying the configured Chromium test account; the account will not be deleted.");
+                AccountFlow = await RunConfiguredAccountFlow(Context, BaseUrl);
+            } else if (String(process.env.BROWSERBASE_TEST_DISPOSABLE_ACCOUNT_FLOW || "") === "1") {
+                console.log("BROWSERBASE_ACCOUNT_FLOW: running the explicitly enabled disposable-account lifecycle test.");
+                AccountFlow = await RunAccountFlow(Context, BaseUrl);
+            } else {
+                AccountFlow = {
+                    ok: false,
+                    reason: "missing_chromium_test_credentials",
+                    requiredEnvironment: ["CHROMIUM_TEST_USERNAME", "CHROMIUM_TEST_PASSWORD"]
+                };
+            }
             GradientRoutes = AccountFlow.gradientRoutes || null;
             console.log("BROWSERBASE_ACCOUNT_FLOW_RESULT " + JSON.stringify(AccountFlow));
         } else {
