@@ -22,7 +22,7 @@ Assert(
         && GlobalModule.includes("function BuildSurfaceImage")
         && GlobalModule.includes('return "linear-gradient("')
         && GlobalModule.includes('return "radial-gradient(circle farthest-corner at "')
-        && GlobalModule.includes("Layers.reverse().join(", ")"),
+        && GlobalModule.includes('Layers.reverse().join(", ")'),
     "Registered gradient surfaces must compile once to native CSS multi-layer gradients."
 );
 
