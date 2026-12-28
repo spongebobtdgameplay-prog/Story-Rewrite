@@ -778,21 +778,337 @@
         return Count;
     }
 
+    // Snapshot static gradient surfaces into decoded PNGs. This is deliberately
+    // element-scoped: no blanket compositor promotion, resize-wide repaint, or
+    // pointer/focus listener. Native CSS remains visible until a matching image
+    // is fully decoded, and only the changed surface is refreshed.
+    const GradientSnapshotStates = new WeakMap();
+    const GradientPseudoStates = new WeakMap();
+    const GradientSnapshotCache = new Map();
+    const GradientSnapshotProperties = [
+        "background-image", "background-color", "background-repeat",
+        "background-position", "background-size", "background-origin",
+        "background-clip", "background-blend-mode", "background-attachment"
+    ];
+    const GradientSnapshotExclusions = [
+        "#StoryGlobalGradientBackdrop",
+        ".ChatPanelBody", ".ChatMessages", ".ChatMessage", ".ChatForm",
+        ".StoryBotComposer", ".StoryBotInputSlot", ".GameChatMessages",
+        ".GameChatBody", ".LifeHeart", ".DangerTimerTrack", ".DangerTimerFill",
+        ".Trail", ".TrailLine", ".TrailDot", ".SceneEyes",
+        ".IconBackButton", ".IconNavButton", ".GameBackButton",
+        ".PrimaryButton", ".SecondaryButton", ".UiButton",
+        ".WorldTab", ".StageNode", ".BriefingPlay",
+        "button", "a", "input", "select", "textarea", "[role='button']"
+    ].join(", ");
+    const GradientSnapshotMaxEntries = 128;
+
+    function ReadGradientBackground(Style) {
+        const BackgroundImage = String(Style?.backgroundImage || "").trim();
+        if (!IsCssGradientImage(BackgroundImage) || /url\s*\(/i.test(BackgroundImage)) return null;
+        if (String(Style.backgroundClip || "").toLowerCase().includes("text")) return null;
+        const Values = {};
+        for (const Property of GradientSnapshotProperties) {
+            const CssName = Property.replace(/-([a-z])/g, (_, Letter) => Letter.toUpperCase());
+            Values[Property] = String(Style[CssName] || "");
+        }
+        return Values;
+    }
+
+    function GetGradientSnapshotSignature(Values, Width, Height, Padding) {
+        return [
+            Width, Height, Padding.top, Padding.right, Padding.bottom, Padding.left,
+            ...GradientSnapshotProperties.map(Property => Values[Property] || "")
+        ].join("\u001f");
+    }
+
+    function RenderGradientSnapshot(Values, Width, Height, Padding) {
+        const InlineStyle = GradientSnapshotProperties
+            .map(Property => Property + ":" + String(Values[Property] || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;") + ";")
+            .join("");
+        const Svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Width + '" height="' + Height
+            + '" viewBox="0 0 ' + Width + " " + Height
+            + '"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"'
+            + ' style="display:block;box-sizing:border-box;margin:0;border:0;width:' + Width + "px;height:" + Height
+            + "px;padding:" + Padding.top + "px " + Padding.right + "px " + Padding.bottom + "px " + Padding.left
+            + "px;" + InlineStyle + '"></div></foreignObject></svg>';
+
+        return new Promise(Resolve => {
+            const Probe = new window.Image();
+            Probe.onload = () => {
+                try {
+                    const Canvas = document.createElement("canvas");
+                    Canvas.width = Width;
+                    Canvas.height = Height;
+                    const Context = Canvas.getContext("2d", { alpha: true });
+                    if (!Context) return Resolve("");
+                    Context.drawImage(Probe, 0, 0, Width, Height);
+                    Resolve(Canvas.toDataURL("image/png"));
+                } catch {
+                    Resolve("");
+                }
+            };
+            Probe.onerror = () => Resolve("");
+            Probe.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Svg);
+        });
+    }
+
+    function GetGradientSnapshotImage(Key, Values, Width, Height, Padding) {
+        let Pending = GradientSnapshotCache.get(Key);
+        if (Pending) {
+            GradientSnapshotCache.delete(Key);
+            GradientSnapshotCache.set(Key, Pending);
+            return Pending;
+        }
+        Pending = RenderGradientSnapshot(Values, Width, Height, Padding);
+        GradientSnapshotCache.set(Key, Pending);
+        while (GradientSnapshotCache.size > GradientSnapshotMaxEntries) {
+            GradientSnapshotCache.delete(GradientSnapshotCache.keys().next().value);
+        }
+        Pending.then(ImageValue => {
+            if (!ImageValue && GradientSnapshotCache.get(Key) === Pending) {
+                GradientSnapshotCache.delete(Key);
+            }
+        });
+        return Pending;
+    }
+
+    function MeasureGradientSnapshot(Element) {
+        const Rect = Element.getBoundingClientRect();
+        const Width = Math.max(1, Math.min(2048, Math.round(Element.clientWidth || Rect.width || 0)));
+        const Height = Math.max(1, Math.min(2048, Math.round(Element.clientHeight || Rect.height || 0)));
+        const Style = window.getComputedStyle(Element);
+        const Padding = {
+            top: Math.max(0, parseFloat(Style.paddingTop) || 0),
+            right: Math.max(0, parseFloat(Style.paddingRight) || 0),
+            bottom: Math.max(0, parseFloat(Style.paddingBottom) || 0),
+            left: Math.max(0, parseFloat(Style.paddingLeft) || 0)
+        };
+        return { width: Width, height: Height, padding: Padding };
+    }
+
+    function IsGradientSnapshotCandidate(Element) {
+        if (!Element || Element.nodeType !== 1 || Element === Root || !Element.isConnected) return false;
+        if (Element.closest(GradientSnapshotExclusions)) return false;
+        if (Element.id === "StoryGlobalGradientBackdrop") return false;
+        if (typeof Element.getClientRects === "function" && Element.getClientRects().length === 0) return false;
+        return true;
+    }
+
+    function CaptureGradientSnapshotInline(Element, State) {
+        const Current = {};
+        let Changed = false;
+        for (const Property of GradientSnapshotProperties) {
+            const Value = Element.style.getPropertyValue(Property);
+            const Priority = Element.style.getPropertyPriority(Property);
+            Current[Property] = { value: Value, priority: Priority };
+            const Applied = State.appliedInline?.[Property];
+            if (State.applied && Applied && (Value !== Applied.value || Priority !== Applied.priority)) {
+                State.original[Property] = Current[Property];
+                Changed = true;
+            }
+        }
+        return Changed;
+    }
+
+    function RestoreGradientSnapshot(Element, State) {
+        if (!State?.applied) return;
+        for (const Property of GradientSnapshotProperties) {
+            const Applied = State.appliedInline?.[Property];
+            const CurrentValue = Element.style.getPropertyValue(Property);
+            const CurrentPriority = Element.style.getPropertyPriority(Property);
+            if (Applied && CurrentValue !== Applied.value || Applied && CurrentPriority !== Applied.priority) {
+                State.original[Property] = { value: CurrentValue, priority: CurrentPriority };
+            }
+            const Original = State.original[Property] || { value: "", priority: "" };
+            if (Original.value) Element.style.setProperty(Property, Original.value, Original.priority);
+            else Element.style.removeProperty(Property);
+        }
+        State.applied = false;
+        State.appliedInline = null;
+    }
+
+    function ApplyGradientSnapshotImage(Element, State, ImageValue, Signature, Request) {
+        if (!ImageValue || !Element.isConnected || State.request !== Request) return false;
+        Element.style.setProperty("background-image", 'url("' + ImageValue + '")', "important");
+        Element.style.setProperty("background-color", "transparent", "important");
+        Element.style.setProperty("background-repeat", "no-repeat", "important");
+        Element.style.setProperty("background-position", "0 0", "important");
+        Element.style.setProperty("background-size", "100% 100%", "important");
+        Element.style.setProperty("background-attachment", "scroll", "important");
+        Element.style.setProperty("background-blend-mode", "normal", "important");
+        State.appliedInline = {};
+        for (const Property of GradientSnapshotProperties) {
+            State.appliedInline[Property] = {
+                value: Element.style.getPropertyValue(Property),
+                priority: Element.style.getPropertyPriority(Property)
+            };
+        }
+        State.applied = true;
+        State.image = ImageValue;
+        State.signature = Signature;
+        Element.dataset.storyGradientCache = "ready";
+        return true;
+    }
+
+    function RefreshGradientSnapshot(Element, Force = false) {
+        if (!IsGradientSnapshotCandidate(Element)) return false;
+        const Existing = GradientSnapshotStates.get(Element);
+        if (Existing?.applied) {
+            if (!Force && !CaptureGradientSnapshotInline(Element, Existing)) return true;
+        }
+        const State = Existing || {
+            original: Object.fromEntries(GradientSnapshotProperties.map(Property => [
+                Property,
+                {
+                    value: Element.style.getPropertyValue(Property),
+                    priority: Element.style.getPropertyPriority(Property)
+                }
+            ])),
+            applied: false,
+            appliedInline: null,
+            image: "",
+            signature: "",
+            request: 0
+        };
+        GradientSnapshotStates.set(Element, State);
+        const PreviousImage = State.image;
+        RestoreGradientSnapshot(Element, State);
+
+        const Style = window.getComputedStyle(Element);
+        const Values = ReadGradientBackground(Style);
+        if (!Values) {
+            State.request += 1;
+            State.image = "";
+            State.signature = "";
+            delete Element.dataset.storyGradientCache;
+            return false;
+        }
+        const Size = MeasureGradientSnapshot(Element);
+        if (!Size.width || !Size.height) return false;
+        const Signature = GetGradientSnapshotSignature(Values, Size.width, Size.height, Size.padding);
+        if (State.signature === Signature && State.image) {
+            ApplyGradientSnapshotImage(Element, State, State.image, Signature, State.request);
+            return true;
+        }
+
+        const Request = ++State.request;
+        if (PreviousImage) ApplyGradientSnapshotImage(Element, State, PreviousImage, State.signature, Request);
+        else Element.dataset.storyGradientCache = "pending";
+
+        GetGradientSnapshotImage(Signature, Values, Size.width, Size.height, Size.padding).then(ImageValue => {
+            if (!ImageValue || !Element.isConnected || State.request !== Request) {
+                if (!ImageValue && State.request === Request) {
+                    RestoreGradientSnapshot(Element, State);
+                    delete Element.dataset.storyGradientCache;
+                }
+                return;
+            }
+            ApplyGradientSnapshotImage(Element, State, ImageValue, Signature, Request);
+            TagGradientElement(Element);
+        }).catch(() => {
+            if (State.request !== Request) return;
+            RestoreGradientSnapshot(Element, State);
+            delete Element.dataset.storyGradientCache;
+        });
+        return true;
+    }
+
+    function ApplyGradientSnapshotTree(Element = document.body) {
+        if (!Element || Element.nodeType !== 1) return 0;
+        let Count = RefreshGradientSnapshot(Element) ? 1 : 0;
+        for (const Child of Element.querySelectorAll("*")) {
+            if (RefreshGradientSnapshot(Child)) Count += 1;
+        }
+        return Count;
+    }
+
+    function CacheGameScenePseudo(Element, Pseudo) {
+        if (!Element || !Element.isConnected || !Element.classList?.contains("GameScene")) return false;
+        const Attribute = Pseudo === "::before"
+            ? "data-story-gradient-before-cache" : "data-story-gradient-after-cache";
+        const Variable = Pseudo === "::before"
+            ? "--story-gradient-before-snapshot" : "--story-gradient-after-snapshot";
+        let State = GradientPseudoStates.get(Element);
+        if (!State) {
+            State = {};
+            GradientPseudoStates.set(Element, State);
+        }
+        const Previous = State[Pseudo] || { image: "", signature: "", request: 0 };
+        const HadCache = Element.hasAttribute(Attribute);
+        if (HadCache) Element.removeAttribute(Attribute);
+        const Style = window.getComputedStyle(Element, Pseudo);
+        const Values = Style.content !== "none" && Style.display !== "none"
+            ? ReadGradientBackground(Style) : null;
+        if (HadCache) Element.setAttribute(Attribute, "global-module");
+        if (!Values) {
+            Previous.request += 1;
+            Previous.image = "";
+            Previous.signature = "";
+            Element.removeAttribute(Attribute);
+            Element.style.removeProperty(Variable);
+            State[Pseudo] = Previous;
+            return false;
+        }
+        const Width = Math.max(1, Math.min(2048, Math.round(Element.clientWidth || Element.getBoundingClientRect().width || 0)));
+        const Height = Math.max(1, Math.min(2048, Math.round(Element.clientHeight || Element.getBoundingClientRect().height || 0)));
+        if (!Width || !Height) return false;
+        const Padding = {
+            top: Math.max(0, parseFloat(Style.paddingTop) || 0),
+            right: Math.max(0, parseFloat(Style.paddingRight) || 0),
+            bottom: Math.max(0, parseFloat(Style.paddingBottom) || 0),
+            left: Math.max(0, parseFloat(Style.paddingLeft) || 0)
+        };
+        const Signature = GetGradientSnapshotSignature(Values, Width, Height, Padding);
+        if (Previous.signature === Signature && Previous.image) {
+            Element.style.setProperty(Variable, 'url("' + Previous.image + '")');
+            Element.setAttribute(Attribute, "global-module");
+            return true;
+        }
+        const Request = ++Previous.request;
+        State[Pseudo] = Previous;
+        GetGradientSnapshotImage(Signature, Values, Width, Height, Padding).then(ImageValue => {
+            if (!ImageValue || !Element.isConnected || Previous.request !== Request) return;
+            Previous.image = ImageValue;
+            Previous.signature = Signature;
+            Element.style.setProperty(Variable, 'url("' + ImageValue + '")');
+            Element.setAttribute(Attribute, "global-module");
+        });
+        return true;
+    }
+
+    function CacheGameScenePseudos(Element) {
+        if (!Element?.matches?.(".GameScene")) return 0;
+        let Count = 0;
+        if (CacheGameScenePseudo(Element, "::before")) Count += 1;
+        if (CacheGameScenePseudo(Element, "::after")) Count += 1;
+        return Count;
+    }
+
+    function CacheGameScenePseudoTree(Element = document.body) {
+        if (!Element || Element.nodeType !== 1) return 0;
+        let Count = CacheGameScenePseudos(Element);
+        for (const Scene of Element.querySelectorAll(".GameScene")) Count += CacheGameScenePseudos(Scene);
+        return Count;
+    }
+
     function RepairGradients() {
         ApplyTheme();
         EnsureGlobalGradientBackdrop();
         const RegisteredSurfaces = ApplySurfaceTree(document.body);
         const TaggedElements = TagGradientTree(document.body);
+        ApplyGradientSnapshotTree(document.body);
+        CacheGameScenePseudoTree(document.body);
         return {
             theme: Root.dataset.storyGradient || "",
             registeredSurfaces: RegisteredSurfaces,
             taggedElements: TaggedElements,
-            rasterizedElements: 0
+            rasterizedElements: document.querySelectorAll('[data-story-gradient-cache="ready"]').length
         };
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.2.0",
+        version: "2.3.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -807,7 +1123,7 @@
             tag: TagGradientTree,
             taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
             discoveredElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
-            rasterizedElements: () => 0
+            rasterizedElements: () => document.querySelectorAll('[data-story-gradient-cache="ready"]').length
         })
     });
 
@@ -888,19 +1204,29 @@
             StylesheetChanged = true;
         }
 
-        if (StylesheetChanged) TagGradientTree(document.body);
+        if (StylesheetChanged) {
+            TagGradientTree(document.body);
+            ApplyGradientSnapshotTree(document.body);
+            CacheGameScenePseudoTree(document.body);
+        }
         for (const Element of AddedSubtrees) {
             ApplySurfaceTree(Element);
             TagGradientTree(Element);
+            ApplyGradientSnapshotTree(Element);
+            CacheGameScenePseudoTree(Element);
         }
         for (const [Element, AttributeName] of ChangedElements) {
             ApplyRegisteredSurface(Element);
-            // Retag only the changed node. Descendants already have native CSS
-            // declarations; scanning a whole page on each class/style mutation
-            // was a known interaction-path regression.
+            // Only the affected surface is refreshed. No descendant style scan
+            // is performed for ordinary typing, chat, timer, or vote updates.
+            if (!IsGameplayPage || Element.matches?.(".GameScene, .Overlay")) {
+                if (Element.matches?.(".Overlay")) ApplyGradientSnapshotTree(Element);
+                else RefreshGradientSnapshot(Element, true);
+            }
             TagGradientElement(Element);
             if (AttributeName === "class" && Element.classList?.contains("GameScene")) {
                 Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
+                CacheGameScenePseudos(Element);
             }
         }
     }
@@ -909,6 +1235,8 @@
     EnsureGlobalGradientBackdrop();
     ApplySurfaceTree(document.body);
     TagGradientTree(document.body);
+    ApplyGradientSnapshotTree(document.body);
+    CacheGameScenePseudoTree(document.body);
 
     if (typeof MutationObserver === "function" && document.body) {
         const GradientObserver = new MutationObserver(HandleGradientMutations);
@@ -916,18 +1244,15 @@
             childList: true,
             subtree: true
         };
-        // Gameplay interactions are deliberately childList-only: class/style
-        // churn from votes, timers, typing, and focus must not trigger computed
-        // style scans during a frame.
-        if (!IsGameplayPage) {
-            ObserverOptions.attributes = true;
-            ObserverOptions.attributeFilter = [
-                "class", "style", "data-story-gradient-theme",
-                "data-story-gradient-surface", "href", "rel"
-            ];
-        }
+        // Gameplay watches class changes only. A changed scene mode or newly
+        // shown result overlay refreshes that specific surface; style/input/chat
+        // churn stays off the observer path.
+        ObserverOptions.attributes = true;
+        ObserverOptions.attributeFilter = IsGameplayPage
+            ? ["class"]
+            : ["class", "style", "data-story-gradient-theme", "data-story-gradient-surface", "href", "rel"];
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "3";
+    Root.dataset.storyGradientTagger = "4";
 })();
