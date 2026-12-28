@@ -119,6 +119,7 @@ test("serves current MCP tools/list over Streamable HTTP", async () => {
         "get_chromium_test_screenshot",
         "browserbase_start_session",
         "browserbase_navigate",
+        "browserbase_act",
         "browserbase_observe",
         "browserbase_extract",
         "browserbase_end_session"
@@ -251,10 +252,13 @@ test("advertises scoped Browserbase session tools", async () => {
     const Tools = Result.body.result.tools;
     const Start = Tools.find(tool => tool.name === "browserbase_start_session");
     const Navigate = Tools.find(tool => tool.name === "browserbase_navigate");
+    const Act = Tools.find(tool => tool.name === "browserbase_act");
     const Observe = Tools.find(tool => tool.name === "browserbase_observe");
     const End = Tools.find(tool => tool.name === "browserbase_end_session");
     assert.deepEqual(Start._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:run"] }]);
     assert.deepEqual(Navigate.inputSchema.required, ["url", "sessionId"]);
+    assert.deepEqual(Act.inputSchema.required, ["action", "sessionId"]);
+    assert.deepEqual(Act._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:run"] }]);
     assert.deepEqual(Observe._meta.securitySchemes, [{ type: "oauth2", scopes: ["chromium:read"] }]);
     assert.deepEqual(End.inputSchema.required, ["sessionId"]);
 });
