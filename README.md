@@ -80,6 +80,7 @@ The same authenticated `/mcp` endpoint now exposes Browserbase's hosted browser 
 
 - `browserbase_start_session` creates a Browserbase session only when explicitly called. Session creation consumes Browserbase browser time.
 - `browserbase_navigate` accepts only HTTPS pages on `storyrewritegame.com`, `www.storyrewritegame.com`, and `story-rewrite-iota.vercel.app`.
+- `browserbase_act` performs a user-requested interaction on the current game page.
 - `browserbase_observe` and `browserbase_extract` inspect the current page.
 - `browserbase_end_session` closes the specified session.
 
