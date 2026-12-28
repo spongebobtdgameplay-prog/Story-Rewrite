@@ -403,3 +403,17 @@ html::before {
    surfaces and page themes as native CSS gradients, never rasterized images. */
 
 /* Gradient tags are descriptive only; do not force transformed layers. */
+
+
+/* GlobalModule compositor layer registration.
+   Opacity is used as a compositor hint instead of transform: it does not create
+   a transformed containing block for fixed-position descendants. The actual
+   gradient remains the element's original native CSS background/pseudo layer. */
+:where([data-story-gradient-compositor="global-module"]) {
+    will-change: opacity;
+}
+
+:where([data-story-gradient-before="native"])::before,
+:where([data-story-gradient-after="native"])::after {
+    will-change: opacity;
+}
