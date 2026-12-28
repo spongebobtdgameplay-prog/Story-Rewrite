@@ -196,6 +196,11 @@ function AllowRedirectUri(Value) {
             return Url.pathname === "/connector_platform_oauth_redirect"
                 || Url.pathname.startsWith("/connector/oauth/");
         }
+        if (Url.protocol === "https:" && Url.hostname === "claude.ai") {
+            return !Url.port
+                && !Url.search
+                && Url.pathname === "/api/mcp/auth_callback";
+        }
         return Url.protocol === "http:"
             && ["127.0.0.1", "[::1]", "localhost"].includes(Url.hostname);
     } catch {
@@ -228,15 +233,15 @@ function AuthorizationPage(FlowId) {
         ".small{font-size:.88rem;color:#9ca8ba}",
         "</style></head><body><main>",
         "<h1>Authorize Story Rewrite diagnostics</h1>",
-        "<p>This connection lets ChatGPT start the predefined Chromium browser test and inspect its reports and screenshots on your Story Rewrite Render server.</p>",
+        "<p>This connection lets your AI client start the predefined Chromium browser test and inspect its reports and screenshots on your Story Rewrite Render server.</p>",
         "<p>No arbitrary shell commands or custom URLs are permitted.</p>",
         '<form method="post" action="/oauth/authorize" autocomplete="off">',
         '<input type="hidden" name="flow" value="' + EscapeHtml(FlowId) + '">',
         "<label>Private MCP access key",
         '<input type="password" name="access_key" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>',
-        '<label class="consent"><input type="checkbox" name="approve" value="yes" required><span>I authorize this ChatGPT connection to run and inspect Story Rewrite Chromium diagnostics.</span></label>',
+        '<label class="consent"><input type="checkbox" name="approve" value="yes" required><span>I authorize this connection to run and inspect Story Rewrite Chromium diagnostics.</span></label>',
         '<button type="submit">Authorize connection</button></form>',
-        '<p class="small">The key is checked by the Story Rewrite server and is not sent to ChatGPT as a tool credential.</p>',
+        '<p class="small">The key is checked by the Story Rewrite server and is not sent to the AI client as a tool credential.</p>',
         "</main></body></html>"
     ].join("\n");
 }
@@ -291,7 +296,7 @@ async function RegisterClient(Request, Response) {
     if (!RedirectUris.length || !RedirectUris.every(AllowRedirectUri)) {
         return SendJson(Response, 400, {
             error: "invalid_redirect_uri",
-            error_description: "Only approved ChatGPT connector callbacks or loopback URLs are permitted."
+            error_description: "Only approved ChatGPT or Claude connector callbacks or loopback URLs are permitted."
         });
     }
 
@@ -385,7 +390,9 @@ async function BeginAuthorization(Request, Response, Url) {
     });
 
     SendHtml(Response, 200, AuthorizationPage(FlowId), {
-        "Set-Cookie": "story_rewrite_mcp_oauth_flow=" + encodeURIComponent(FlowId) + "; Path=/oauth; Max-Age=600; Secure; HttpOnly; SameSite=Lax"
+        "Set-Cookie": "story_rewrite_mcp_oauth_flow=" + encodeURIComponent(FlowId) + "; Path=/oauth; Max-Age=600; Secure; HttpOnly; SameSite=Lax",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
+            + new URL(RedirectUri).origin + "; base-uri 'none'; frame-ancestors 'none'"
     });
 }
 
