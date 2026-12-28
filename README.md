@@ -19,7 +19,12 @@ Story Rewrite is a browser puzzle game where players cross out sentences to chan
 - `scripts/chromium-smoke-test.js` — self-hosted production-site Chromium diagnostics
 - `stages.json` — five worlds and fifty stages
 - `looks.css` / `game-ui.css` / `multiplayer.css` — UI styling
+- `global-module.css` / `global-module.js` — shared native-CSS gradient registry and single repair engine
 - `AUDIO_SOURCES.md` — optional external audio sources and expected filenames
+
+## Gradient rendering
+
+GlobalModule uses one native-CSS rendering path. Registered multi-layer surfaces are compiled to CSS linear/radial gradients; one MutationObserver reconciles inserted surfaces and page-theme changes. Gradients are not copied to canvas/PNG images, swapped on hover or focus, or repainted on resize. Gameplay scene and board gradients remain native CSS as well.
 
 ## Run the full game locally
 
