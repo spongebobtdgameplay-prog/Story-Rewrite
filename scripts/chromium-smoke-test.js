@@ -217,8 +217,13 @@ function AttachVisualTrace(Frame) {
 
         const StableSelectors = [
             "html", "body", "#StoryGlobalGradientBackdrop", "#App",
-            "#GameRoot", ".GameLayout", "#Book", "#Illustration",
-            "#MultiplayerDock", "#GameChatMessages"
+            ".TopBar", ".BrandMark", ".HomeHero", ".HomeHeroGlow", ".StatCard",
+            ".GameSelectHeader", ".WorldStripPanel", ".ChapterGameHeader",
+            ".StageMapArea", ".StageBriefing", "#GameRoot", ".GameLayout",
+            "#Book", "#Illustration", ".GameScene",
+            "#CompleteOverlay .OverlayCard", "#GameOverOverlay .OverlayCard",
+            "#ChapterOverlay .OverlayCard", "#TravelOverlay .OverlayCard",
+            "#TbcOverlay .OverlayCard", "#MultiplayerDock", "#GameChatMessages"
         ];
         const State = {
             startedAt: performance.now(),
@@ -295,9 +300,15 @@ function AttachVisualTrace(Frame) {
                 if (!Element) continue;
                 const Style = getComputedStyle(Element);
                 const Rect = Element.getBoundingClientRect();
+                const BeforeImage = Selector === ".GameScene"
+                    ? getComputedStyle(Element, "::before").backgroundImage : "";
+                const AfterImage = Selector === ".GameScene"
+                    ? getComputedStyle(Element, "::after").backgroundImage : "";
                 const Signature = [
                     Style.backgroundImage,
                     Style.backgroundColor,
+                    BeforeImage,
+                    AfterImage,
                     Style.opacity,
                     Style.visibility,
                     Style.display,
@@ -305,10 +316,10 @@ function AttachVisualTrace(Frame) {
                 ].join("|");
                 const Previous = LastStyles.get(Selector);
                 if (Previous && Previous !== Signature) {
-                    const IsBackgroundChange = Previous.split("|").slice(0, 2).join("|")
-                        !== Signature.split("|").slice(0, 2).join("|");
-                    const IsVisibilityChange = Previous.split("|").slice(2, 5).join("|")
-                        !== Signature.split("|").slice(2, 5).join("|");
+                    const IsBackgroundChange = Previous.split("|").slice(0, 4).join("|")
+                        !== Signature.split("|").slice(0, 4).join("|");
+                    const IsVisibilityChange = Previous.split("|").slice(4, 7).join("|")
+                        !== Signature.split("|").slice(4, 7).join("|");
                     if (IsBackgroundChange && State.backgroundChanges.length < 80) {
                         State.backgroundChanges.push({ selector: Selector, atMs: Math.round(performance.now()) });
                     }
@@ -354,8 +365,27 @@ function AttachVisualTrace(Frame) {
                 Observer.disconnect();
                 try { State.layoutObserver?.disconnect(); } catch {}
                 try { State.longTaskObserver?.disconnect(); } catch {}
+                const GradientElements = Array.from(document.querySelectorAll("*"));
+                const GradientInventory = {
+                    nativeElementGradients: GradientElements.filter(Element =>
+                        /(?:repeating-)?(?:linear|radial|conic)-gradient\\s*\\(/i.test(getComputedStyle(Element).backgroundImage)
+                    ).length,
+                    decodedElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="ready"]').length,
+                    cachedSceneBeforeLayers: document.querySelectorAll('.GameScene[data-story-gradient-before-cache="global-module"]').length,
+                    cachedSceneAfterLayers: document.querySelectorAll('.GameScene[data-story-gradient-after-cache="global-module"]').length,
+                    nativeScenePseudoGradients: GradientElements.reduce((Count, Element) => {
+                        const Before = getComputedStyle(Element, "::before").backgroundImage;
+                        const After = getComputedStyle(Element, "::after").backgroundImage;
+                        return Count
+                            + Number(/(?:repeating-)?(?:linear|radial|conic)-gradient\\s*\\(/i.test(Before))
+                            + Number(/(?:repeating-)?(?:linear|radial|conic)-gradient\\s*\\(/i.test(After));
+                    }, 0),
+                    moduleVersion: window.GlobalModule?.version || "",
+                    moduleTagger: document.documentElement.dataset.storyGradientTagger || ""
+                };
                 return {
                     durationMs: Math.round(performance.now() - State.startedAt),
+                    gradientInventory: GradientInventory,
                     rafFrames: State.rafFrames,
                     mutationRecords: State.mutationRecords,
                     addedNodes: State.addedNodes,
@@ -398,8 +428,22 @@ async function EmitScreenshot(Page, Name) {
 }
 
 async function LoginTestAccount(Page, AuthFrame) {
+    let CurrentRoute = "";
+    try {
+        CurrentRoute = await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || ""));
+    } catch {}
+
+    // The shell preloads auth.html in a hidden iframe. If it has already
+    // redirected the active route to main.html, the persistent Chromium
+    // profile is authenticated; never click controls in the hidden auth frame.
+    if (CurrentRoute && !["auth.html", "account.html"].includes(CurrentRoute.split("?")[0])) {
+        return { status: "already_authenticated", currentRoute: CurrentRoute.slice(0, 80) };
+    }
     if (!TEST_USERNAME || !TEST_PASSWORD) {
-        return { status: "skipped_missing_chromium_test_credentials" };
+        return { status: "skipped_missing_chromium_test_credentials", currentRoute: CurrentRoute.slice(0, 80) };
+    }
+    if (!AuthFrame || !await AuthFrame.locator("#AccountForm").isVisible().catch(() => false)) {
+        return { status: "active_auth_frame_not_visible", currentRoute: CurrentRoute.slice(0, 80) };
     }
 
     await AuthFrame.locator("#LoginTab").click();
@@ -408,19 +452,15 @@ async function LoginTestAccount(Page, AuthFrame) {
     await AuthFrame.locator("#AccountSubmit").click();
     await Page.waitForTimeout(6500);
 
-    let CurrentRoute = "";
     try {
         CurrentRoute = await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || ""));
     } catch {}
-    const AuthStillOpen = Page.frames().some(Child => {
-        try { return new URL(Child.url()).pathname.split("/").pop().toLowerCase() === "auth.html"; }
-        catch { return false; }
-    });
+    const AuthStillActive = CurrentRoute.split("?")[0] === "auth.html";
     const Result = {
-        status: AuthStillOpen ? "login_not_completed" : "logged_in",
+        status: AuthStillActive ? "login_not_completed" : "logged_in",
         currentRoute: CurrentRoute.slice(0, 80)
     };
-    if (AuthStillOpen) {
+    if (AuthStillActive) {
         Result.message = await AuthFrame.locator("#AccountStatus").innerText().catch(() => "");
         Result.message = String(Result.message || "").replace(/\s+/g, " ").slice(0, 200);
     }
