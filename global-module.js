@@ -757,13 +757,21 @@
         const AfterStyle = window.getComputedStyle(Element, "::after");
         const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             && IsCssGradientImage(AfterStyle.backgroundImage) ? "native" : "";
-        const HasGradient = Boolean(OwnTag || BeforeTag || AfterTag);
+        const SnapshotState = GradientSnapshotStates.get(Element);
+        const PseudoSnapshotState = GradientPseudoStates.get(Element);
+        const OwnCached = Boolean(SnapshotState?.image && SnapshotState.signature);
+        const BeforeCached = Boolean(PseudoSnapshotState?.["::before"]?.image);
+        const AfterCached = Boolean(PseudoSnapshotState?.["::after"]?.image);
+        const OwnTagWithCache = OwnTag || (OwnCached ? "cached" : "");
+        const BeforeTagWithCache = BeforeTag || (BeforeCached ? "cached" : "");
+        const AfterTagWithCache = AfterTag || (AfterCached ? "cached" : "");
+        const HasGradient = Boolean(OwnTagWithCache || BeforeTagWithCache || AfterTagWithCache);
 
         // data-story-gradient is reserved for authored surface tokens such as
         // "token-001". Never overwrite application-owned semantic metadata.
         if (Element === Root) SetGradientTag(Element, "data-story-gradient-root", OwnTag);
-        SetGradientTag(Element, "data-story-gradient-before", BeforeTag);
-        SetGradientTag(Element, "data-story-gradient-after", AfterTag);
+        SetGradientTag(Element, "data-story-gradient-before", BeforeTagWithCache);
+        SetGradientTag(Element, "data-story-gradient-after", AfterTagWithCache);
         SetGradientTag(Element, "data-story-gradient-managed",
             HasGradient ? "global-module" : "");
         return HasGradient;
@@ -1227,6 +1235,7 @@
             CacheGameScenePseudoTree(Element);
         }
         for (const [Element, AttributeName] of ChangedElements) {
+            if (IsGameplayPage && !Element.matches?.(".GameScene, .Overlay")) continue;
             ApplyRegisteredSurface(Element);
             // Only the affected surface is refreshed. No descendant style scan
             // is performed for ordinary typing, chat, timer, or vote updates.
