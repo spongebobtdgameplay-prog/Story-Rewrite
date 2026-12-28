@@ -15,6 +15,7 @@ Story Rewrite is a browser puzzle game where players cross out sentences to chan
 - `audio.js` — background music and sound engine with a built-in procedural soundtrack
 - `server.js` — Node HTTP, account, save, lives, validation, chat, and Socket.IO multiplayer server
 - `server-chromium-mcp.js` — authenticated remote MCP endpoint and Chromium test job controller
+- `server-account-lifecycle.js` — transactional account soft deletion and credential revocation
 - `scripts/chromium-smoke-test.js` — self-hosted production-site Chromium diagnostics
 - `stages.json` — five worlds and fifty stages
 - `looks.css` / `game-ui.css` / `multiplayer.css` — UI styling
@@ -110,7 +111,9 @@ To connect in ChatGPT, create a custom MCP server using the endpoint URL above a
 
 Accounts are required for gameplay. Passwords are stored as Argon2id hashes using a random salt. Existing scrypt hashes remain verifiable and are upgraded to Argon2id after the account owner successfully signs in. Progress is stored server-side.
 
-Authentication uses two independent opaque credentials: a session credential and a bearer authorization credential. The backend creates both at sign-in, stores only keyed digests, and requires the pair for API and Socket.IO authentication. The browser holds them only in the top-level shell's closure-backed memory module; they are not placed in cookies, `localStorage`, or `sessionStorage`. Reloading or closing the tab clears the credentials and requires sign-in again. The credentials have a 30-day idle lifetime and a 90-day absolute lifetime.
+Authentication uses two independent opaque credentials: a session credential and a bearer authorization credential. The backend creates both at sign-in, stores only keyed digests, and requires the pair for API and Socket.IO authentication. The top-level shell keeps the live credentials in closure-backed memory; a matching Secure, HttpOnly, SameSite cookie lets a reload restore the session without exposing the credential values to browser scripts or storing them in `localStorage` or `sessionStorage`. Logging out revokes the current session and clears the cookie. The credentials have a 30-day idle lifetime and a 90-day absolute lifetime.
+
+Deleting an account sets its `deleted_at` timestamp instead of removing the account row, revokes all of that account's sessions and multiplayer trust passes, clears its authentication cookies, and disconnects its active sockets. Deleted usernames remain reserved, and deleted accounts cannot sign in again.
 
 The database supports multiple independent sessions per account. The current logout operation revokes only the current session. A future "revoke other sessions" action is intentionally not included yet; when added, the server must require a fresh password check before revoking other sessions.
 
