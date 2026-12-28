@@ -1014,11 +1014,11 @@
         return true;
     }
 
-    function ApplyGradientSnapshotTree(Element = document.body) {
+    function ApplyGradientSnapshotTree(Element = document.body, Force = false) {
         if (!Element || Element.nodeType !== 1) return 0;
-        let Count = RefreshGradientSnapshot(Element) ? 1 : 0;
+        let Count = RefreshGradientSnapshot(Element, Force) ? 1 : 0;
         for (const Child of Element.querySelectorAll("*")) {
-            if (RefreshGradientSnapshot(Child)) Count += 1;
+            if (RefreshGradientSnapshot(Child, Force)) Count += 1;
         }
         return Count;
     }
@@ -1168,8 +1168,13 @@
             }
 
             if (Record.type !== "attributes") continue;
-            if (Record.target === document.body
-                && (Record.attributeName === "class" || Record.attributeName === "data-story-gradient-theme")) {
+            if (Record.target === document.body && Record.attributeName === "class") {
+                // Responsive/typing classes are not theme changes. Avoid turning
+                // a body class toggle into a document-wide gradient scan.
+                if (DetectTheme() !== String(Root.dataset.storyGradient || "")) ThemeChanged = true;
+                continue;
+            }
+            if (Record.target === document.body && Record.attributeName === "data-story-gradient-theme") {
                 ThemeChanged = true;
                 continue;
             }
@@ -1185,6 +1190,12 @@
                 && (Record.attributeName === "href" || Record.attributeName === "rel")) {
                 StylesheetChanged = true;
                 continue;
+            }
+            if (Record.attributeName === "style") {
+                const SnapshotState = GradientSnapshotStates.get(Record.target);
+                if (SnapshotState?.applied && !CaptureGradientSnapshotInline(Record.target, SnapshotState)) {
+                    continue;
+                }
             }
             if (Record.attributeName === "class"
                 || Record.attributeName === "style"
@@ -1206,7 +1217,7 @@
 
         if (StylesheetChanged) {
             TagGradientTree(document.body);
-            ApplyGradientSnapshotTree(document.body);
+            ApplyGradientSnapshotTree(document.body, true);
             CacheGameScenePseudoTree(document.body);
         }
         for (const Element of AddedSubtrees) {
