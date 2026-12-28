@@ -467,6 +467,181 @@ async function LoginTestAccount(Page, AuthFrame) {
     return Result;
 }
 
+async function CaptureGradientPatchCheck(Frame, Selector, Label) {
+    const Locator = Frame.locator(Selector).first();
+    const Count = await Locator.count().catch(() => 0);
+    if (!Count || !await Locator.isVisible().catch(() => false)) {
+        return { label: Label, selector: Selector, status: "not_visible" };
+    }
+    try {
+        const First = await Locator.screenshot({ animations: "disabled", timeout: 7000 });
+        await Frame.page().waitForTimeout(350);
+        const Second = await Locator.screenshot({ animations: "disabled", timeout: 7000 });
+        const FirstHash = crypto.createHash("sha256").update(First).digest("hex");
+        const SecondHash = crypto.createHash("sha256").update(Second).digest("hex");
+        return {
+            label: Label,
+            selector: Selector,
+            status: "captured",
+            identicalPixels: FirstHash === SecondHash,
+            firstSha256: FirstHash,
+            secondSha256: SecondHash
+        };
+    } catch (ErrorValue) {
+        return { label: Label, selector: Selector, status: "capture_failed", error: SafeError(ErrorValue) };
+    }
+}
+
+async function RunGradientCoverageAudit(Page) {
+    const Routes = [];
+    const PatchChecks = [];
+    const Failures = [];
+    let StageId = "";
+
+    async function VisitRoute(Route, FileName, Label, Selectors) {
+        const Navigate = await Page.evaluate(Value =>
+            Boolean(window.StoryShell?.Navigate?.(Value)), Route
+        ).catch(() => false);
+        if (!Navigate) {
+            Failures.push({ route: Route, reason: "shell_navigation_not_available" });
+            return null;
+        }
+
+        await Page.waitForFunction(File => {
+            const Current = String(window.StoryShell?.GetCurrentRoute?.() || "").split("?")[0];
+            return Current === File || Current.endsWith("/" + File);
+        }, FileName, { timeout: 30000 });
+        const Frame = await WaitForRoute(Page, FileName, 25000);
+        await Frame.locator("body").waitFor({ state: "visible", timeout: 12000 });
+        await Page.waitForTimeout(1100);
+        await AttachVisualTrace(Frame);
+
+        const Inventory = await Frame.evaluate(() => {
+            const Elements = Array.from(document.querySelectorAll("*"));
+            const IsGradient = Value => /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
+            const NativeElementGradients = Elements.filter(Element =>
+                IsGradient(getComputedStyle(Element).backgroundImage)
+            ).length;
+            const NativePseudoGradients = Elements.reduce((Count, Element) => {
+                return Count
+                    + Number(IsGradient(getComputedStyle(Element, "::before").backgroundImage))
+                    + Number(IsGradient(getComputedStyle(Element, "::after").backgroundImage));
+            }, 0);
+            return {
+                path: location.pathname,
+                bodyClass: String(document.body?.className || "").slice(0, 160),
+                moduleVersion: window.GlobalModule?.version || "",
+                moduleTagger: document.documentElement.dataset.storyGradientTagger || "",
+                decodedElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="ready"]').length,
+                pendingElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="pending"]').length,
+                cachedSceneBeforeLayers: document.querySelectorAll('.GameScene[data-story-gradient-before-cache="global-module"]').length,
+                cachedSceneAfterLayers: document.querySelectorAll('.GameScene[data-story-gradient-after-cache="global-module"]').length,
+                nativeElementGradients: NativeElementGradients,
+                nativePseudoGradients: NativePseudoGradients,
+                moduleReportedSnapshots: window.GlobalModule?.gradients?.rasterizedElements?.() ?? null
+            };
+        });
+
+        await EmitScreenshot(Page, "gradient-" + Label);
+        for (const [Selector, Name] of Selectors) {
+            const Check = await CaptureGradientPatchCheck(Frame, Selector, Label + ":" + Name);
+            PatchChecks.push(Check);
+        }
+        const Trace = await Frame.evaluate(() => window.__storyRewriteChromiumTrace?.stop?.() || null);
+        Routes.push({ route: Route, label: Label, inventory: Inventory, visualTrace: Trace });
+        return Frame;
+    }
+
+    await VisitRoute("main.html", "main.html", "home", [
+        [".HomeHero", "home-hero"],
+        [".HomeHeroGlow", "home-hero-glow"],
+        [".StatCard", "home-stat-card"],
+        [".TopBar", "home-topbar"]
+    ]);
+
+    const LevelsFrame = await VisitRoute("levels.html", "levels.html", "chapter-map", [
+        [".GameSelectHeader", "chapter-map-header"],
+        [".WorldStripPanel", "world-strip"],
+        [".StageMapArea", "chapter-route-map"],
+        [".StageBriefing", "stage-briefing"]
+    ]);
+    if (LevelsFrame) {
+        StageId = await LevelsFrame.locator("[data-stage-node]:not([disabled])")
+            .first().getAttribute("data-stage-node").catch(() => "");
+    }
+
+    if (StageId) {
+        const DialogFrame = await VisitRoute(
+            "dialog.html?stage=" + encodeURIComponent(StageId),
+            "dialog.html",
+            "challenge",
+            [
+                [".GameScene", "challenge-scene"],
+                ["#Illustration", "challenge-illustration"],
+                [".SidebarTop", "challenge-sidebar"]
+            ]
+        );
+
+        if (DialogFrame) {
+            const OverlayIds = [
+                ["CompleteOverlay", "level-complete"],
+                ["GameOverOverlay", "game-over"],
+                ["TravelOverlay", "travel-transition"],
+                ["ChapterOverlay", "chapter-ending"],
+                ["TbcOverlay", "to-be-continued"]
+            ];
+            await DialogFrame.evaluate(() => {
+                const Art = document.getElementById("ChapterArt");
+                if (Art && !Art.querySelector(".GameScene")) {
+                    Art.innerHTML = typeof BuildSceneVisual === "function"
+                        ? BuildSceneVisual("chapter")
+                        : '<div class="GameScene SceneTheme-fromville"><div class="SceneAtmosphere"></div><div class="SceneGeometry"></div><div class="SceneEyes"></div></div>';
+                }
+            });
+
+            for (const [Id, Label] of OverlayIds) {
+                await DialogFrame.evaluate(OverlayId => {
+                    document.querySelectorAll(".Overlay.Show").forEach(Element => Element.classList.remove("Show"));
+                    const Overlay = document.getElementById(OverlayId);
+                    if (Overlay) Overlay.classList.add("Show");
+                }, Id);
+                await Page.waitForTimeout(650);
+                const Selector = "#" + Id + " .OverlayCard";
+                PatchChecks.push(await CaptureGradientPatchCheck(DialogFrame, Selector, "ending:" + Label));
+                if (Id === "ChapterOverlay") {
+                    PatchChecks.push(await CaptureGradientPatchCheck(
+                        DialogFrame, "#ChapterArt .GameScene", "ending:chapter-scene-art"
+                    ));
+                }
+                await EmitScreenshot(Page, "gradient-ending-" + Label);
+            }
+            await DialogFrame.evaluate(() => {
+                document.querySelectorAll(".Overlay.Show").forEach(Element => Element.classList.remove("Show"));
+            });
+            await Page.waitForTimeout(250);
+            const EndingInventory = await DialogFrame.evaluate(() => ({
+                cachedSceneBeforeLayers: document.querySelectorAll('.GameScene[data-story-gradient-before-cache="global-module"]').length,
+                cachedSceneAfterLayers: document.querySelectorAll('.GameScene[data-story-gradient-after-cache="global-module"]').length,
+                decodedElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="ready"]').length
+            }));
+            Routes.push({ route: "dialog.html?stage=" + encodeURIComponent(StageId), label: "challenge-endings", inventory: EndingInventory });
+        }
+    } else {
+        Failures.push({ route: "dialog.html", reason: "no_unlocked_stage_found_on_chapter_map" });
+    }
+
+    const Captured = PatchChecks.filter(Check => Check.status === "captured").length;
+    const Stable = PatchChecks.filter(Check => Check.status === "captured" && Check.identicalPixels).length;
+    return {
+        status: Failures.length === 0 && Routes.length >= 3 ? "gradient_routes_audited" : "gradient_audit_partial",
+        stageId: StageId || null,
+        routes: Routes,
+        patchChecks: PatchChecks,
+        patchSummary: { captured: Captured, identicalPixels: Stable, changedPixels: Captured - Stable },
+        failures: Failures
+    };
+}
+
 async function RunGameInteractionTest(Page) {
     if (!TEST_USERNAME || !TEST_PASSWORD) {
         return { status: "blocked_missing_test_account_credentials" };
