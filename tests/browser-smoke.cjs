@@ -133,7 +133,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     );
 
     const Result = await Page.evaluate(async () => {
-        const IsGradient = Value => /(?:linear|radial|conic)-gradient\\s*\\(/i.test(String(Value || ""));
+        const IsGradient = Value => /(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
         const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
         const Hero = document.querySelector(".HomeHero");
         if (!Backdrop) throw new Error("Home global gradient backdrop is missing.");
@@ -186,7 +186,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             .map(Element => {
                 const Style = getComputedStyle(Element);
                 return {
-                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\\s+/).slice(0, 2).join("."),
+                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
                     backgroundImage: Style.backgroundImage,
                     renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
                     nativeGradient: IsGradient(Style.backgroundImage)
@@ -258,7 +258,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         || !Result.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Home gradient backdrop is not held on its dedicated compositor layer.");
     }
-    if (!/(?:linear|radial)-gradient\\s*\\(/i.test(Result.backdrop.backgroundImage)) {
+    if (!/(?:linear|radial)-gradient\s*\(/i.test(Result.backdrop.backgroundImage)) {
         throw new Error("Home shared backdrop should remain its original native CSS gradient.");
     }
     if (!Result.backdrop.scrollStable) {
@@ -275,7 +275,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             rendered: Element.dataset.storyGradientRendered === "global-module",
             backgroundImage: getComputedStyle(Element).backgroundImage
         }));
-        if (!State.hovered || State.rendered || !/(?:linear|radial|conic)-gradient\\s*\\(/i.test(State.backgroundImage)) {
+        if (!State.hovered || State.rendered || !/(?:linear|radial|conic)-gradient\s*\(/i.test(State.backgroundImage)) {
             throw new Error("Home native gradient changed during hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
