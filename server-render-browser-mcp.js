@@ -88,7 +88,7 @@ function ToolDefinitions() {
         {
             name: "browser_login_test_account",
             title: "Sign in with the configured Chromium test account",
-            description: "Uses the CHROMIUM_TEST_USERNAME and CHROMIUM_TEST_PASSWORD values already stored on the Render server to sign in to Story Rewrite in this browser session. Credentials remain on Render and are never returned to the MCP client. This action is explicit; starting a browser does not sign in automatically.",
+            description: "Uses the CHROMIUM_TEST_USERNAME and CHROMIUM_TEST_PASSWORD values already stored on the Render server to sign in to Story Rewrite in this browser session. Credentials remain on Render and are never returned to the MCP client. Confirms success from the persistent shell auth state, not from whether an old auth iframe remains mounted. This action is explicit; starting a browser does not sign in automatically.",
             inputSchema: {
                 type: "object",
                 properties: { sessionId: { type: "string", minLength: 8, maxLength: 100 } },
@@ -477,6 +477,22 @@ async function StartSession() {
     }
 }
 
+function IsAuthenticatedShellState(State) {
+    return State?.authenticated === true;
+}
+
+async function ReadAuthenticatedShellState(Page) {
+    try {
+        return await Page.evaluate(() => ({
+            authenticated: window.StoryAuthMemory?.isAuthenticated?.() === true,
+            route: String(window.StoryShell?.GetCurrentRoute?.() || ""),
+            title: String(document.title || "")
+        }));
+    } catch {
+        return { authenticated: false, route: "", title: "" };
+    }
+}
+
 async function LoginTestAccount(Session) {
     const Username = String(process.env.CHROMIUM_TEST_USERNAME || "").trim();
     const Password = String(process.env.CHROMIUM_TEST_PASSWORD || "");
@@ -507,25 +523,43 @@ async function LoginTestAccount(Session) {
     await AuthFrame.locator("#UsernameInput").fill(Username);
     await AuthFrame.locator("#PasswordInput").fill(Password);
     await AuthFrame.locator("#AccountSubmit").click();
-    await Page.waitForTimeout(6500);
 
-    const AuthStillOpen = Page.frames().some(Frame => {
+    // The persistent shell owns the authoritative in-memory auth state. A
+    // child auth iframe can remain mounted after its parent has navigated to
+    // the authenticated game, so iframe presence is not a failure signal.
+    const LoginDeadline = Date.now() + 30000;
+    let ShellState = await ReadAuthenticatedShellState(Page);
+    while (!IsAuthenticatedShellState(ShellState) && Date.now() < LoginDeadline) {
+        await Page.waitForTimeout(300);
+        ShellState = await ReadAuthenticatedShellState(Page);
+    }
+
+    if (IsAuthenticatedShellState(ShellState)) {
+        return {
+            ok: true,
+            status: "logged_in",
+            authenticated: true,
+            route: ShellState.route || null,
+            currentUrl: SafeUrl(Page.url())
+        };
+    }
+
+    const CurrentAuthFrame = Page.frames().find(Frame => {
         try { return new URL(Frame.url()).pathname.split("/").pop().toLowerCase() === "auth.html"; }
         catch { return false; }
-    });
-    let Message = "";
-    if (AuthStillOpen) {
-        Message = await AuthFrame.locator("#AccountStatus").innerText().catch(() => "");
-        Message = String(Message || "").replace(/\s+/g, " ").slice(0, 200);
-    }
+    }) || AuthFrame;
+    const Message = String(
+        await CurrentAuthFrame.locator("#AccountStatus").innerText().catch(() => "") || ""
+    ).replace(/\\s+/g, " ").slice(0, 200);
+
     return {
-        ok: !AuthStillOpen,
-        status: AuthStillOpen ? "login_not_completed" : "logged_in",
+        ok: false,
+        status: "login_not_completed",
+        authenticated: false,
         message: Message,
         currentUrl: SafeUrl(Page.url())
     };
 }
-
 async function CallTool(Name, Arguments) {
     const Args = Arguments && typeof Arguments === "object" && !Array.isArray(Arguments)
         ? Arguments
@@ -762,5 +796,6 @@ module.exports = {
     ToolDefinitions,
     CallTool,
     ValidateAllowedUrl,
+    IsAuthenticatedShellState,
     CloseAllSessions
 };
