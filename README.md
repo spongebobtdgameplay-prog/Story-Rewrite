@@ -63,6 +63,12 @@ CHROMIUM_TEST_PASSWORD=<dedicated Story Rewrite test account password>
 
 Without them, the runner can still inspect the public/auth page, but multiplayer testing is skipped. The runner does not accept room codes or trust-pass values from the caller.
 
+## Browserbase cloud browser
+
+The optional Browserbase startup check uses the same dedicated test account configured for the self-hosted Chromium runner. When `BROWSERBASE_TEST_ON_START=1` and both `CHROMIUM_TEST_USERNAME` and `CHROMIUM_TEST_PASSWORD` are present, it logs in, verifies `/api/me`, checks logout, signs in again, and runs the shell-gradient route sweep. It does not register or delete that configured account.
+
+`BROWSERBASE_TEST_ACCOUNT_FLOW=1` can force the account-flow check to run. Disposable registration/deletion testing is separate and requires the explicit `BROWSERBASE_TEST_DISPOSABLE_ACCOUNT_FLOW=1` opt-in; it never uses the configured Chromium account.
+
 ## Remote Chromium MCP endpoint
 
 The Render backend exposes a remote MCP Streamable HTTP endpoint:
@@ -113,7 +119,7 @@ Accounts are required for gameplay. Passwords are stored as Argon2id hashes usin
 
 Authentication uses two independent opaque credentials: a session credential and a bearer authorization credential. The backend creates both at sign-in, stores only keyed digests, and requires the pair for API and Socket.IO authentication. The top-level shell keeps the live credentials in closure-backed memory; a matching Secure, HttpOnly, SameSite cookie lets a reload restore the session without exposing the credential values to browser scripts or storing them in `localStorage` or `sessionStorage`. Logging out revokes the current session and clears the cookie. The credentials have a 30-day idle lifetime and a 90-day absolute lifetime.
 
-Deleting an account sets its `deleted_at` timestamp instead of removing the account row, revokes all of that account's sessions and multiplayer trust passes, clears its authentication cookies, and disconnects its active sockets. Deleted usernames remain reserved, and deleted accounts cannot sign in again.
+Deleting an account sets its `deleted_at` timestamp instead of removing the account row, revokes all of that account's sessions and multiplayer trust passes, clears its authentication cookies, and disconnects its active sockets. Deleted usernames remain reserved, and deleted accounts cannot sign in again. Exact username searches in the Social player index show a public `Account deleted` tombstone for deleted usernames; the result exposes no profile, progress, presence, or messaging data. Prefix searches do not enumerate deleted accounts.
 
 The database supports multiple independent sessions per account. The current logout operation revokes only the current session. A future "revoke other sessions" action is intentionally not included yet; when added, the server must require a fresh password check before revoking other sessions.
 
