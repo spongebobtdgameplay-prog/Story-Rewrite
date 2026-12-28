@@ -58,7 +58,7 @@ function ToolDefinitions() {
         {
             name: "browser_start_session",
             title: "Start Render-hosted Chromium browser",
-            description: "Starts an isolated headless Chromium browser session on the Story Rewrite Render server. This is the server's own installed Chromium runtime, not Browserbase. The browser starts only when this tool is called. Returns a sessionId for the other browser tools.",
+            description: "Starts an isolated headless Chromium browser session on the Story Rewrite Render server. This is the server's own installed Chromium runtime, not Browserbase. IMPORTANT: this only starts Chromium; immediately call browser_login_test_account with the returned sessionId to open Story Rewrite and sign in. Do not launch a separate local/browser UI. This browser is headless on Render, not visible on the user's desktop.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             _meta: RunAuth
         },
@@ -73,7 +73,7 @@ function ToolDefinitions() {
         {
             name: "browser_navigate",
             title: "Navigate Render-hosted Chromium",
-            description: "Navigates the session to an HTTPS Story Rewrite page. Navigation is restricted to the approved Story Rewrite domains. Supply the sessionId from browser_start_session.",
+            description: "Optionally navigates an existing session to another HTTPS Story Rewrite page. For the normal test-account sign-in flow, call browser_login_test_account directly after browser_start_session instead; it handles the account-page navigation automatically.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -88,7 +88,7 @@ function ToolDefinitions() {
         {
             name: "browser_login_test_account",
             title: "Sign in with the configured Chromium test account",
-            description: "Uses the CHROMIUM_TEST_USERNAME and CHROMIUM_TEST_PASSWORD values already stored on the Render server to sign in to Story Rewrite in this browser session. Credentials remain on Render and are never returned to the MCP client. Confirms success from the persistent shell auth state, not from whether an old auth iframe remains mounted. This action is explicit; starting a browser does not sign in automatically.",
+            description: "Call this immediately after browser_start_session, passing its sessionId. It automatically navigates to Story Rewrite's account page and signs in using CHROMIUM_TEST_USERNAME and CHROMIUM_TEST_PASSWORD stored on Render; browser_navigate is not needed first. Credentials remain on Render and are never returned to the MCP client. When status is logged_in, use browser_observe and browser_screenshot with the same sessionId to inspect the authenticated game page.",
             inputSchema: {
                 type: "object",
                 properties: { sessionId: { type: "string", minLength: 8, maxLength: 100 } },
