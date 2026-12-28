@@ -612,7 +612,7 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
         try {
             GradientStability = await InspectMainGradientStability(StabilityPage, PreviewUrl);
             await StabilityPage.screenshot({ path: "browser-artifacts/main-globalmodule-gradient-stability.png", fullPage: true });
-        } catch (Error) {
+        } catch (CaughtError) {
             await StabilityPage.screenshot({ path: "browser-artifacts/main-gradient-failure.png", fullPage: true });
             const Diagnostics = await StabilityPage.evaluate(() => ({
                 theme: document.body?.dataset.storyGradientTheme || "",
@@ -633,10 +633,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
                 })
             }));
             await fs.writeFile("browser-artifacts/main-gradient-failure.json", JSON.stringify({
-                message: Error?.message || String(Error),
+                message: CaughtError?.message || String(CaughtError),
                 diagnostics: Diagnostics
             }, null, 2));
-            throw new Error((Error?.message || String(Error)) + " | gradient diagnostics: " + JSON.stringify(Diagnostics));
+            throw new Error((CaughtError?.message || String(CaughtError)) + " | gradient diagnostics: " + JSON.stringify(Diagnostics));
         }
 
         const ShellStabilityPage = await Browser.newPage({

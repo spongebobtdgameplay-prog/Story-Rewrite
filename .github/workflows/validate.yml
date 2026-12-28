@@ -16,6 +16,8 @@ jobs:
       - run: npm install --package-lock=false
       - run: node --check server-chromium-mcp.js
       - run: node --check server-v35.js
+      - run: node --check server-account-lifecycle.js
+      - run: node --test tests/test-account-lifecycle.cjs
       - run: npm run test:mcp:protocol
       - run: node --check server-v29.js
       - run: node --check server-v30.js

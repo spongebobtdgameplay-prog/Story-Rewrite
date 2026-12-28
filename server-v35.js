@@ -15,7 +15,53 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(VersionAnchor).length !== 2) {
             throw new Error("server-v35 MCP patch failed: expected backend version 83 exactly once.");
         }
-        Source = Source.replace(VersionAnchor, "const BackendVersion = 84;");
+        Source = Source.replace(VersionAnchor, "const BackendVersion = 85;");
+
+        const LoginAccountAnchor = "            const Account = await GetAccountByUsername(Username);";
+        const LoginAccountReplacement = LoginAccountAnchor + "\n" + [
+            "            const ActiveAccount = Account ? await Database.query(",
+            "                \"SELECT 1 FROM accounts WHERE account_id = $1 AND deleted_at IS NULL LIMIT 1\",",
+            "                [Account.accountId]",
+            "            ) : null;"
+        ].join("\n");
+        if (Source.split(LoginAccountAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: login account anchor.");
+        }
+        Source = Source.replace(LoginAccountAnchor, LoginAccountReplacement);
+
+        const LoginFailureAnchor = "            if (!Account || !UsernameIsValid || !PasswordIsValid || !PasswordMatchesResult) {";
+        const ActiveLoginFailure = "            if (!Account || !ActiveAccount?.rowCount || !UsernameIsValid || !PasswordIsValid || !PasswordMatchesResult) {";
+        if (Source.split(LoginFailureAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: deleted-account login guard.");
+        }
+        Source = Source.replace(LoginFailureAnchor, ActiveLoginFailure);
+        const DeleteAccountStart = '    if (RequestPath === "/api/account" && Request.method === "DELETE") {';
+        const DeleteAccountEnd = '    if (RequestPath === "/api/account/reset" && Request.method === "POST") {';
+        const DeleteAccountStartIndex = Source.indexOf(DeleteAccountStart);
+        const DeleteAccountEndIndex = Source.indexOf(DeleteAccountEnd, DeleteAccountStartIndex + DeleteAccountStart.length);
+        if (DeleteAccountStartIndex < 0 || DeleteAccountEndIndex <= DeleteAccountStartIndex) {
+            throw new Error("server-v35 account lifecycle patch failed: account deletion route boundaries.");
+        }
+        const SoftDeleteRoute = `    if (RequestPath === "/api/account" && Request.method === "DELETE") {
+        try {
+            const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);
+            if (Result.rowCount === 0) return SendJson(Response, 404, { error: "Account not found." }, Origin);
+
+            RemoveUsernameFromRooms(Account.username);
+            DisconnectDeletedAccountSockets(Account.username);
+            ClearStorySessionCookie(Response);
+            ClearStoryRewriteAuthCookies(Response);
+            return SendJson(Response, 200, { ok: true }, Origin);
+        } catch (Error) {
+            console.error("Account deletion failed", Error);
+            return SendJson(Response, 500, { error: "Could not delete the account." }, Origin);
+        }
+    }
+
+`;
+        Source = Source.slice(0, DeleteAccountStartIndex) + SoftDeleteRoute + Source.slice(DeleteAccountEndIndex);
+
+
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
         if (Source.split(HttpServerAnchor).length !== 2) {
@@ -24,7 +70,18 @@ Module.prototype._compile = function(Content, Filename) {
         Source = Source.replace(
             HttpServerAnchor,
             'const StoryRewriteMcp = require("./server-chromium-mcp.js");\n' +
-            'const StoryRewriteOAuth = require("./server-chromium-oauth.js");\n\n' + HttpServerAnchor
+            'const StoryRewriteOAuth = require("./server-chromium-oauth.js");\n' +
+            'const StoryRewriteAccountLifecycle = require("./server-account-lifecycle.js");\n' +
+            'const StoryRewriteLifecycleCookie = require("./server-auth-cookie.js");\n\n' +
+            "function ClearStoryRewriteAuthCookies(Response) {\n" +
+            "    const Existing = typeof Response.getHeader === \"function\" ? Response.getHeader(\"Set-Cookie\") : null;\n" +
+            "    const Cookies = Array.isArray(Existing) ? [...Existing] : (Existing ? [Existing] : []);\n" +
+            "    const NewCookies = [];\n" +
+            "    StoryRewriteLifecycleCookie.clear({ setHeader(Name, Value) {\n" +
+            "        if (Name === \"Set-Cookie\") NewCookies.push(...(Array.isArray(Value) ? Value : [Value]));\n" +
+            "    } });\n" +
+            "    Response.setHeader(\"Set-Cookie\", [...Cookies, ...NewCookies]);\n" +
+            "}\n\n" + HttpServerAnchor
         );
 
         const RequestRouterAnchor =
