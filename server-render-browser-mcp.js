@@ -550,7 +550,7 @@ async function LoginTestAccount(Session) {
     }) || AuthFrame;
     const Message = String(
         await CurrentAuthFrame.locator("#AccountStatus").innerText().catch(() => "") || ""
-    ).replace(/\\s+/g, " ").slice(0, 200);
+    ).replace(/\s+/g, " ").slice(0, 200);
 
     return {
         ok: false,
