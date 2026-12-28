@@ -849,7 +849,10 @@
                 ThemeChanged = true;
                 continue;
             }
-            if (Record.target === Root || Record.target === document.body) {
+            if (Record.target === Root || Record.target === document.body
+                || (Record.target.nodeType === 1
+                    && Record.target.matches("style, link[rel='stylesheet']")
+                    && (Record.attributeName === "href" || Record.attributeName === "rel"))) {
                 StylesheetChanged = true;
                 continue;
             }
@@ -890,6 +893,16 @@
     EnsureGlobalGradientBackdrop();
     ApplySurfaceTree(document.body);
     TagGradientTree(document.body);
+
+    let GradientResizeFrame = 0;
+    function HandleGradientViewportChange() {
+        if (GradientResizeFrame) return;
+        GradientResizeFrame = window.requestAnimationFrame(() => {
+            GradientResizeFrame = 0;
+            TagGradientTree(document.body);
+        });
+    }
+    window.addEventListener("resize", HandleGradientViewportChange, { passive: true });
 
     if (typeof MutationObserver === "function" && document.body) {
         const GradientObserver = new MutationObserver(HandleGradientMutations);
