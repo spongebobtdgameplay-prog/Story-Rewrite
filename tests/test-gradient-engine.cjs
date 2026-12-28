@@ -33,7 +33,7 @@ for (const Pattern of [
     /function TagGradientTree\(Element = document\.body \|\| Root\)/,
     /function RenderGradientSnapshot\(/,
     /function ApplyGradientSnapshotTree\(/,
-    /function CacheGameScenePseudoTree\(/,
+    /function CacheGradientPseudoTree\(/,
     /function GetCssGradientRootStyleSignature\(\)/,
     /data-story-gradient-before-cache/,
     /data-story-gradient-after-cache/,
@@ -56,8 +56,8 @@ assert.match(
     /rasterizedElements: \(\) => document\.querySelectorAll\('\[data-story-gradient-cache="ready"\]'\)\.length/,
     "GlobalModule must report the real count of decoded gradient snapshots."
 );
-assert.match(Source, /CacheGameScenePseudo\(Element, "::before"\)/);
-assert.match(Source, /CacheGameScenePseudo\(Element, "::after"\)/);
+assert.match(Source, /CacheGradientPseudo\(Element, "::before"\)/);
+assert.match(Source, /CacheGradientPseudo\(Element, "::after"\)/);
 assert.match(Source, /if \(DetectTheme\(\) !== String\(Root\.dataset\.storyGradient \|\| ""\)\)/);
 assert.match(Source, /SnapshotState\?\.applied && !CaptureGradientSnapshotInline/);
 
