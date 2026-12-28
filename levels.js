@@ -141,56 +141,110 @@ function RenderOverviewStats() {
     const Cleared = ClearedStages(LevelPageState.Save);
     const Stars = TotalStars(LevelPageState.Save);
     const UnlockedWorlds = LevelPageState.Save.unlockedWorlds.length;
+    const Values = [
+        ["worlds", "Worlds Unlocked", UnlockedWorlds + " / " + LevelPageState.Data.worlds.length],
+        ["cleared", "Levels Cleared", Cleared + " / " + TotalStages],
+        ["stars", "Stars Recovered", Stars + " / " + TotalStages * 3],
+        ["lives", "Lives", LevelPageState.Save.lives + " / " + LevelPageState.Save.maxLives]
+    ];
+    const RetainedKeys = new Set();
 
-    Container.innerHTML = `
-        <div class="GameStat"><span class="GameStatLabel">Worlds Unlocked</span><strong class="GameStatValue">${UnlockedWorlds} / ${LevelPageState.Data.worlds.length}</strong></div>
-        <div class="GameStat"><span class="GameStatLabel">Levels Cleared</span><strong class="GameStatValue">${Cleared} / ${TotalStages}</strong></div>
-        <div class="GameStat"><span class="GameStatLabel">Stars Recovered</span><strong class="GameStatValue">${Stars} / ${TotalStages * 3}</strong></div>
-        <div class="GameStat"><span class="GameStatLabel">Lives</span><strong class="GameStatValue">${LevelPageState.Save.lives} / ${LevelPageState.Save.maxLives}</strong></div>
-    `;
+    for (const [Key, Label, Value] of Values) {
+        let Card = Container.querySelector('.GameStat[data-stat-key="' + Key + '"]');
+        if (!Card) {
+            Card = document.createElement("div");
+            Card.className = "GameStat";
+            Card.dataset.statKey = Key;
+            const LabelElement = document.createElement("span");
+            LabelElement.className = "GameStatLabel";
+            const ValueElement = document.createElement("strong");
+            ValueElement.className = "GameStatValue";
+            Card.append(LabelElement, ValueElement);
+            Container.appendChild(Card);
+        }
+        SetChapterMapText(Card.querySelector(".GameStatLabel"), Label);
+        SetChapterMapText(Card.querySelector(".GameStatValue"), Value);
+        RetainedKeys.add(Key);
+    }
+
+    for (const Card of Container.querySelectorAll(".GameStat[data-stat-key]")) {
+        if (!RetainedKeys.has(Card.dataset.statKey)) Card.remove();
+    }
 }
 
 function RenderWorldRail() {
     const Rail = document.getElementById("WorldRail");
+    const ExistingTabs = new Map(
+        Array.from(Rail.querySelectorAll(".WorldTab")).map(Button => [Button.dataset.worldId, Button])
+    );
+    const RetainedWorldIds = new Set();
 
-    Rail.innerHTML = LevelPageState.Data.worlds.map(World => {
+    LevelPageState.Data.worlds.forEach((World, Index) => {
+        const WorldId = String(World.id);
         const Unlocked = IsWorldUnlocked(LevelPageState.Save, World.id);
         const Active = World.id === LevelPageState.SelectedWorldId;
         const Stages = GetWorldStages(LevelPageState.Data, World.id);
         const Cleared = Stages.filter(Stage => GetStageStars(LevelPageState.Save, Stage.id) > 0).length;
+        let Button = ExistingTabs.get(WorldId);
 
-        return `
-            <button class="WorldTab ${Active ? "Active" : ""} ${Unlocked ? "" : "Locked"}" type="button" data-world-id="${EscapeText(World.id)}" data-story-gradient-surface="${Unlocked ? (Active ? "chapter-map-world-tab-active" : "chapter-map-world-tab") : ""}" ${Unlocked ? "" : "disabled"}>
-                <span class="WorldTabNumber">World ${World.number}</span>
-                <span class="WorldTabName">${EscapeText(World.shortName || World.name)}</span>
-                <span class="WorldTabProgress">${Unlocked ? `${Cleared}/${Stages.length} cleared` : "Locked"}</span>
-            </button>
-        `;
-    }).join("");
+        if (!Button) {
+            Button = document.createElement("button");
+            Button.type = "button";
+            const Number = document.createElement("span");
+            Number.className = "WorldTabNumber";
+            const Name = document.createElement("span");
+            Name.className = "WorldTabName";
+            const Progress = document.createElement("span");
+            Progress.className = "WorldTabProgress";
+            Button.append(Number, Name, Progress);
+        }
 
-    Rail.querySelectorAll(".WorldTab:not(.Locked)").forEach(Button => {
-        Button.addEventListener("click", () => {
+        const ClassName = "WorldTab" + (Active ? " Active" : "") + (Unlocked ? "" : " Locked");
+        if (Button.className !== ClassName) Button.className = ClassName;
+        Button.disabled = !Unlocked;
+        Button.dataset.worldId = WorldId;
+
+        const SurfaceName = Unlocked
+            ? (Active ? "chapter-map-world-tab-active" : "chapter-map-world-tab")
+            : "";
+        if (SurfaceName) {
+            if (Button.dataset.storyGradientSurface !== SurfaceName) {
+                Button.dataset.storyGradientSurface = SurfaceName;
+            }
+        } else {
+            Button.removeAttribute("data-story-gradient-surface");
+        }
+
+        SetChapterMapText(Button.querySelector(".WorldTabNumber"), "World " + World.number);
+        SetChapterMapText(Button.querySelector(".WorldTabName"), World.shortName || World.name);
+        SetChapterMapText(Button.querySelector(".WorldTabProgress"),
+            Unlocked ? Cleared + "/" + Stages.length + " cleared" : "Locked");
+
+        const CurrentPosition = Rail.children[Index] || null;
+        if (CurrentPosition !== Button) Rail.insertBefore(Button, CurrentPosition);
+        RetainedWorldIds.add(WorldId);
+    });
+
+    for (const [WorldId, Button] of ExistingTabs) {
+        if (!RetainedWorldIds.has(WorldId)) Button.remove();
+    }
+
+    if (Rail.dataset.chapterWorldEvents !== "1") {
+        Rail.addEventListener("click", Event => {
+            const Button = Event.target.closest?.(".WorldTab[data-world-id]");
+            if (!Button || !Rail.contains(Button) || Button.disabled) return;
             const NextWorldId = Button.dataset.worldId;
             if (!NextWorldId || NextWorldId === LevelPageState.SelectedWorldId) return;
 
             LevelPageState.SelectedWorldId = NextWorldId;
             LevelPageState.SelectedStageId = GetDefaultStageId(NextWorldId);
-
-            // Keep the existing tab nodes mounted. Rebuilding the entire rail on
-            // every selection caused a visible gradient repaint/flicker.
-            Rail.querySelectorAll(".WorldTab").forEach(Tab => {
-                const Active = Tab.dataset.worldId === NextWorldId;
-                Tab.classList.toggle("Active", Active);
-                if (!Tab.classList.contains("Locked")) {
-                    Tab.dataset.storyGradientSurface = Active
-                        ? "chapter-map-world-tab-active"
-                        : "chapter-map-world-tab";
-                }
-            });
-
+            RenderWorldRail();
             RenderSelectedWorld();
         });
-    });
+        Rail.dataset.chapterWorldEvents = "1";
+    }
+
+    ApplyChapterMapGradients(Rail);
 }
 
 function RenderSelectedWorld() {
