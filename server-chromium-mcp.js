@@ -1,8 +1,8 @@
 "use strict";
 
 // Remote, stateless MCP endpoint for the existing self-hosted Chromium runner.
-// This module accepts only a fixed set of diagnostic tools. It never accepts
-// shell commands, executable paths, arbitrary URLs, or caller-supplied env vars.
+// This module accepts fixed diagnostic tools and allowlisted Browserbase page tools.
+// It never accepts shell commands, executable paths, arbitrary navigation URLs, or caller env vars.
 
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
@@ -160,7 +160,7 @@ async function ReadJsonBody(Request) {
 function SafeText(Value, Maximum = 500) {
     return String(Value || "")
         .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
-        .replace(/(password|token|authorization|cookie)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+        .replace(/(password|token|authorization|cookie|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
         .slice(0, Maximum);
 }
 
