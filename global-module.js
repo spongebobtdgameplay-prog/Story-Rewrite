@@ -1240,8 +1240,10 @@
             // Only the affected surface is refreshed. No descendant style scan
             // is performed for ordinary typing, chat, timer, or vote updates.
             if (!IsGameplayPage || Element.matches?.(".GameScene, .Overlay")) {
-                if (Element.matches?.(".Overlay")) ApplyGradientSnapshotTree(Element);
-                else RefreshGradientSnapshot(Element, true);
+                if (Element.matches?.(".Overlay")) {
+                    ApplyGradientSnapshotTree(Element);
+                    CacheGameScenePseudoTree(Element);
+                } else RefreshGradientSnapshot(Element, true);
             }
             TagGradientElement(Element);
             if (AttributeName === "class" && Element.classList?.contains("GameScene")) {
