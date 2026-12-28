@@ -884,6 +884,7 @@
             const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
             if (Backdrop) Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
             if (PreviousTheme !== CurrentTheme) ApplySurfaceTree(document.body);
+            CssGradientRootStyleSignature = GetCssGradientRootStyleSignature();
             StylesheetChanged = true;
         }
 
