@@ -8,6 +8,7 @@ test("defines on-demand tools for the Render-hosted Chromium browser", () => {
     const Tools = BrowserMcp.ToolDefinitions();
     assert.deepEqual(Tools.map(Tool => Tool.name), [
         "browser_start_session",
+        "browser_list_sessions",
         "browser_navigate",
         "browser_login_test_account",
         "browser_click",
@@ -21,6 +22,7 @@ test("defines on-demand tools for the Render-hosted Chromium browser", () => {
     assert.equal(BrowserMcp.IsTool("browser_start_session"), true);
     assert.equal(BrowserMcp.IsTool("browserbase_start_session"), false);
     assert.equal(BrowserMcp.RequiredScope("browser_start_session"), "chromium:run");
+    assert.equal(BrowserMcp.RequiredScope("browser_list_sessions"), "chromium:read");
     assert.equal(BrowserMcp.RequiredScope("browser_observe"), "chromium:read");
 });
 
@@ -47,4 +49,20 @@ test("requires a session identifier for page inspection and interactions", async
     const Result = await BrowserMcp.CallTool("browser_observe", {});
     assert.equal(Result.isError, true);
     assert.match(Result.structuredContent.error, /sessionId/);
+});
+
+
+test("lists current browser sessions without starting a new Chromium process", async () => {
+    const Result = await BrowserMcp.CallTool("browser_list_sessions", {});
+    assert.equal(Result.isError, false);
+    assert.equal(Result.structuredContent.ok, true);
+    assert.equal(Array.isArray(Result.structuredContent.sessions), true);
+    assert.equal(Result.structuredContent.activeCount, Result.structuredContent.sessions.length);
+    assert.equal(Result.structuredContent.maxSessions, 2);
+});
+
+test("rejects arguments to the browser session list tool", async () => {
+    const Result = await BrowserMcp.CallTool("browser_list_sessions", { sessionId: "unexpected" });
+    assert.equal(Result.isError, true);
+    assert.match(Result.structuredContent.error, /does not accept arguments/);
 });
