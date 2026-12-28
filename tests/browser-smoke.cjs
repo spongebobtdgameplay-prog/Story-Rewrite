@@ -379,6 +379,24 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     const BackgroundClip = { x: 1300, y: 960, width: 24, height: 24 };
     let ReferenceBackgroundPatch = null;
     const BackgroundPatchChecks = [];
+    const GradientSurfaceSelectors = [
+        ".TopBar",
+        ".BrandMark",
+        ".TopActions .UiButton:first-child",
+        ".HomeHero",
+        ".HomeHeroGlow",
+        ".HomeActions .PrimaryButton",
+        ".StatCard:first-child"
+    ];
+    const ReferenceSurfaceSnapshots = new Map();
+    const GradientSurfaceChecks = [];
+    await Page.mouse.move(1420, 980);
+    for (const Selector of GradientSurfaceSelectors) {
+        const Target = Page.locator(Selector).first();
+        if (await Target.count()) {
+            ReferenceSurfaceSnapshots.set(Selector, await Target.screenshot({ animations: "disabled" }));
+        }
+    }
     try {
         await Page.evaluate(() => {
             document.documentElement.style.scrollBehavior = "auto";
@@ -407,6 +425,26 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             document.documentElement.style.scrollBehavior = Original.scrollBehavior;
         }, OriginalScrollState);
     }
+    await Page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const Selector of GradientSurfaceSelectors) {
+        const Reference = ReferenceSurfaceSnapshots.get(Selector);
+        if (!Reference) continue;
+        const Target = Page.locator(Selector).first();
+        const AfterScroll = await Target.screenshot({ animations: "disabled" });
+        const Identical = Reference.equals(AfterScroll);
+        GradientSurfaceChecks.push({ selector: Selector, identicalPixels: Identical });
+        if (!Identical) {
+            throw new Error("A visible home-page gradient surface changed pixels after scrolling: "
+                + JSON.stringify({ selector: Selector }));
+        }
+        if (Selector === ".TopBar") {
+            await fs.writeFile("browser-artifacts/main-topbar-gradient-after-scroll.png", AfterScroll);
+        }
+        if (Selector === ".HomeHero") {
+            await fs.writeFile("browser-artifacts/main-hero-gradient-after-scroll.png", AfterScroll);
+        }
+    }
 
     // Hover is a common source of page flashes. Home controls must retain their
     // native hover-state gradients rather than switching renderers.
@@ -422,7 +460,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             throw new Error("Home native gradient changed during hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
-    return { ...Result, backgroundPatchChecks: BackgroundPatchChecks };
+    return { ...Result, backgroundPatchChecks: BackgroundPatchChecks, gradientSurfaceChecks: GradientSurfaceChecks };
 }
 
 async function InspectMainHeaderLayout(Page, BaseUrl) {
