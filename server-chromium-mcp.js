@@ -35,6 +35,7 @@ const DEFAULT_HOSTS = ["story-rewrite-backend.onrender.com"];
 const DEFAULT_ORIGINS = [
     "https://chatgpt.com",
     "https://chat.openai.com",
+    "https://claude.ai",
     "https://platform.openai.com",
     "http://localhost:6274",
     "http://127.0.0.1:6274"
