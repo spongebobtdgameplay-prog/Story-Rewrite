@@ -68,69 +68,49 @@ CHROMIUM_TEST_PASSWORD=<dedicated Story Rewrite test account password>
 
 Without them, the runner can still inspect the public/auth page, but multiplayer testing is skipped. The runner does not accept room codes or trust-pass values from the caller.
 
-## Browserbase cloud browser
+## Render-hosted Chromium browser through MCP
 
-The optional Browserbase startup check uses the same dedicated test account configured for the self-hosted Chromium runner. When `BROWSERBASE_TEST_ON_START=1` and both `CHROMIUM_TEST_USERNAME` and `CHROMIUM_TEST_PASSWORD` are present, it logs in, verifies `/api/me`, checks logout, signs in again, and runs the shell-gradient route sweep. It does not register or delete that configured account.
+The backend's existing Playwright and `@sparticuz/chromium` installation runs the browser directly on the `story-rewrite-backend` Render service. The MCP server controls that local browser runtime; it does not create Browserbase sessions or call an external browser provider.
 
-`BROWSERBASE_TEST_ACCOUNT_FLOW=1` can force the account-flow check to run. Disposable registration/deletion testing is separate and requires the explicit `BROWSERBASE_TEST_DISPOSABLE_ACCOUNT_FLOW=1` opt-in; it never uses the configured Chromium account.
+Browser sessions are started only when `browser_start_session` is called. The MCP browser tools are:
 
-## Browserbase browser tools through the MCP endpoint
+- `browser_start_session` — start an isolated Render-hosted Chromium session and return its `sessionId`
+- `browser_navigate` — navigate to an approved Story Rewrite HTTPS page
+- `browser_login_test_account` — explicitly sign in using `CHROMIUM_TEST_USERNAME` and `CHROMIUM_TEST_PASSWORD` stored on Render; credentials are never returned to the MCP client
+- `browser_click`, `browser_fill`, and `browser_press` — interact with page elements by CSS selector
+- `browser_observe` and `browser_extract` — inspect visible page content and read selected elements
+- `browser_screenshot` — return a screenshot as MCP image content
+- `browser_close_session` — close the browser session and release its resources
 
-The same authenticated `/mcp` endpoint now exposes Browserbase's hosted browser tools through the Render backend. The Render server reads `BROWSERBASE_API_KEY`; the key is never returned to the MCP client or committed to the repository.
-
-- `browserbase_start_session` creates a Browserbase session only when explicitly called. Session creation consumes Browserbase browser time.
-- `browserbase_navigate` accepts only HTTPS pages on `storyrewritegame.com`, `www.storyrewritegame.com`, and `story-rewrite-iota.vercel.app`.
-- `browserbase_act` performs a user-requested interaction on the current game page.
-- `browserbase_observe` and `browserbase_extract` inspect the current page.
-- `browserbase_end_session` closes the specified session.
-
-Pass the returned `sessionId` to every subsequent Browserbase tool call. Close the session when finished. The bridge applies an hourly session-start limit and does not expose arbitrary browser URLs or shell commands. These tools use the Browserbase cloud browser; the existing `run_chromium_test` family remains a separate self-hosted Chromium diagnostic runner.
-
-Set `BROWSERBASE_TEST_ON_START=0` to prevent the legacy optional startup smoke test from creating Browserbase sessions automatically. The MCP browser session is always on demand.
+Navigation is restricted to `storyrewritegame.com`, `www.storyrewritegame.com`, and `story-rewrite-iota.vercel.app` over HTTPS. The server permits at most two active sessions per instance. Sessions expire after 20 minutes idle or two hours total; a Render restart clears active in-memory browser sessions. Browser launch is on demand: no browser test or browser session is started during server startup.
 
 ## Remote Chromium MCP endpoint
 
-The Render backend exposes a remote MCP Streamable HTTP endpoint:
+The Render backend exposes the MCP Streamable HTTP endpoint:
 
 ```text
 https://story-rewrite-backend.onrender.com/mcp
 ```
 
-ChatGPT uses OAuth 2.1 authorization with PKCE. The authorization server publishes:
+ChatGPT connects to that URL using OAuth 2.1 authorization with PKCE. The authorization server publishes:
 
 - `/.well-known/oauth-protected-resource`
 - `/.well-known/oauth-authorization-server`
 - `/oauth/register`, `/oauth/authorize`, `/oauth/token`, and `/oauth/revoke`
 
-Set `STORY_REWRITE_MCP_TOKEN` to a high-entropy private access key in Render. It is used only on the same-origin authorization consent page (and for direct MCP Inspector testing); ChatGPT receives time-limited OAuth bearer tokens. The access key is never committed to the repository. The OAuth server stores client registrations, authorization codes, access-token hashes, and refresh-token hashes in PostgreSQL. Access tokens expire after one hour and refresh tokens rotate, with a 30-day lifetime.
+Set `STORY_REWRITE_MCP_TOKEN` to a high-entropy private access key in Render. It is used only on the same-origin authorization consent page (and for direct MCP Inspector testing); ChatGPT receives time-limited OAuth bearer tokens. The access key is never committed to the repository. OAuth client registrations, authorization codes, access-token hashes, and refresh-token hashes are stored in PostgreSQL. Access tokens expire after one hour and rotating refresh tokens have a 30-day lifetime.
 
-The authorization screen requires the private access key and explicit consent. OAuth uses authorization-code flow, S256 PKCE, exact ChatGPT callback URL allowlisting, resource/audience checks, rotating refresh tokens, and revocation. Tools advertise their scopes: `chromium:run` for starting a test and `chromium:read` for listing runs and retrieving reports/screenshots.
+The authorization screen requires the private access key and explicit consent. OAuth uses authorization-code flow, S256 PKCE, exact ChatGPT callback URL allowlisting, resource/audience checks, rotating refresh tokens, and revocation. Tools advertise `chromium:run` for browser control and diagnostic runs, and `chromium:read` for page inspection and diagnostic results.
 
-Available MCP tools:
+The existing `run_chromium_test` family remains a separate, explicitly invoked diagnostic runner. It uses the same Render-installed Chromium binary to run the fixed `npm run test:browser:chromium` script and collect a report and screenshots. It is not a persistent browser session and is never triggered automatically at startup.
 
-- `run_chromium_test` — starts the fixed `npm run test:browser:chromium` command and returns a run ID
-- `list_chromium_test_runs` — lists recent runs
-- `get_chromium_test_status` — checks state, exit code, and screenshot names
-- `get_chromium_test_report` — returns the report, browser errors, visual trace, and logs
-- `get_chromium_test_screenshot` — returns a stored screenshot as MCP image content
-
-The runner is launched with a fixed argument list and `shell: false`. MCP does not accept shell commands, executable paths, arbitrary URLs, credentials, or environment overrides. It allows one active Chromium run, applies a start cooldown and hourly limit, and retains a bounded number of recent reports/screenshots in process memory. The browser runner also uses a shared filesystem lock, so a manual Render Shell run and an MCP-triggered run cannot overlap. A Render service restart clears in-memory run history; the persistent browser profile and PostgreSQL OAuth records remain.
-
-To test the endpoint with MCP Inspector:
-
-```bash
-npx @modelcontextprotocol/inspector@latest
-```
-
-Choose Streamable HTTP, enter the endpoint URL, and configure the bearer access key as an Authorization header. Run `run_chromium_test`, then inspect it using the returned run ID with the status, report, and screenshot tools.
-
-Run MCP endpoint and authorization metadata tests with:
+Run MCP endpoint and browser-tool validation with:
 
 ```bash
 npm run test:mcp:protocol
 ```
 
-To connect in ChatGPT, create a custom MCP server using the endpoint URL above and choose OAuth authentication. Complete the Story Rewrite authorization page with the private MCP access key and approve the requested diagnostic permissions. Workspace permissions and security settings determine whether custom MCP servers can be added and used.
+To connect in ChatGPT, add a custom MCP server using the endpoint URL above and choose OAuth authentication. Complete the Story Rewrite authorization page with the private MCP access key and approve the requested permissions. Workspace and account settings determine whether custom MCP servers can be added.
 
 ## Accounts and saves
 
