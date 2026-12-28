@@ -93,15 +93,15 @@ The Render backend exposes the MCP Streamable HTTP endpoint:
 https://story-rewrite-backend.onrender.com/mcp
 ```
 
-ChatGPT connects to that URL using OAuth 2.1 authorization with PKCE. The authorization server publishes:
+ChatGPT and Claude can connect to that URL using OAuth 2.1 authorization with PKCE. The authorization server publishes:
 
 - `/.well-known/oauth-protected-resource`
 - `/.well-known/oauth-authorization-server`
 - `/oauth/register`, `/oauth/authorize`, `/oauth/token`, and `/oauth/revoke`
 
-Set `STORY_REWRITE_MCP_TOKEN` to a high-entropy private access key in Render. It is used only on the same-origin authorization consent page (and for direct MCP Inspector testing); ChatGPT receives time-limited OAuth bearer tokens. The access key is never committed to the repository. OAuth client registrations, authorization codes, access-token hashes, and refresh-token hashes are stored in PostgreSQL. Access tokens expire after one hour and rotating refresh tokens have a 30-day lifetime.
+Set `STORY_REWRITE_MCP_TOKEN` to a high-entropy private access key in Render. It is used only on the same-origin authorization consent page (and for direct MCP Inspector testing); The MCP client receives time-limited OAuth bearer tokens. The access key is never committed to the repository. OAuth client registrations, authorization codes, access-token hashes, and refresh-token hashes are stored in PostgreSQL. Access tokens expire after one hour and rotating refresh tokens have a 30-day lifetime.
 
-The authorization screen requires the private access key and explicit consent. OAuth uses authorization-code flow, S256 PKCE, exact ChatGPT callback URL allowlisting, resource/audience checks, rotating refresh tokens, and revocation. Tools advertise `chromium:run` for browser control and diagnostic runs, and `chromium:read` for page inspection and diagnostic results.
+The authorization screen requires the private access key and explicit consent. OAuth uses authorization-code flow, S256 PKCE, exact ChatGPT and Claude hosted callback URL allowlisting, resource/audience checks, rotating refresh tokens, and revocation. Tools advertise `chromium:run` for browser control and diagnostic runs, and `chromium:read` for page inspection and diagnostic results.
 
 The existing `run_chromium_test` family remains a separate, explicitly invoked diagnostic runner. It uses the same Render-installed Chromium binary to run the fixed `npm run test:browser:chromium` script and collect a report and screenshots. It is not a persistent browser session and is never triggered automatically at startup.
 
@@ -111,7 +111,7 @@ Run MCP endpoint and browser-tool validation with:
 npm run test:mcp:protocol
 ```
 
-To connect in ChatGPT, add a custom MCP server using the endpoint URL above and choose OAuth authentication. Complete the Story Rewrite authorization page with the private MCP access key and approve the requested permissions. Workspace and account settings determine whether custom MCP servers can be added.
+To connect in ChatGPT, add a custom MCP server using the endpoint URL above and choose OAuth authentication. In Claude, add the same custom connector, choose OAuth, then select “Automatic registration (DCR)” under OAuth client. Do not select “Claude’s OAuth client (CIMD)”: this server supports DCR, not CIMD. Both clients complete the Story Rewrite authorization page with the private MCP access key and explicit consent. Claude’s hosted callback is restricted to `https://claude.ai/api/mcp/auth_callback`. Workspace and account settings determine whether custom MCP servers can be added.
 
 ## Accounts and saves
 
