@@ -399,3 +399,25 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
+
+/* Stable snapshots for the gameplay scene's full-bleed gradient pseudo layers.
+   The original CSS stays the fallback until the decoded image is ready. */
+.GameScene[data-story-gradient-before-cache="global-module"]::before {
+    background-image: var(--story-gradient-before-snapshot) !important;
+    background-color: transparent !important;
+    background-repeat: no-repeat !important;
+    background-position: 0 0 !important;
+    background-size: 100% 100% !important;
+    background-attachment: scroll !important;
+    background-blend-mode: normal !important;
+}
+
+.GameScene[data-story-gradient-after-cache="global-module"]::after {
+    background-image: var(--story-gradient-after-snapshot) !important;
+    background-color: transparent !important;
+    background-repeat: no-repeat !important;
+    background-position: 0 0 !important;
+    background-size: 100% 100% !important;
+    background-attachment: scroll !important;
+    background-blend-mode: normal !important;
+}
