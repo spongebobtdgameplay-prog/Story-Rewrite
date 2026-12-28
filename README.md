@@ -74,6 +74,20 @@ The optional Browserbase startup check uses the same dedicated test account conf
 
 `BROWSERBASE_TEST_ACCOUNT_FLOW=1` can force the account-flow check to run. Disposable registration/deletion testing is separate and requires the explicit `BROWSERBASE_TEST_DISPOSABLE_ACCOUNT_FLOW=1` opt-in; it never uses the configured Chromium account.
 
+## Browserbase browser tools through the MCP endpoint
+
+The same authenticated `/mcp` endpoint now exposes Browserbase's hosted browser tools through the Render backend. The Render server reads `BROWSERBASE_API_KEY`; the key is never returned to the MCP client or committed to the repository.
+
+- `browserbase_start_session` creates a Browserbase session only when explicitly called. Session creation consumes Browserbase browser time.
+- `browserbase_navigate` accepts only HTTPS pages on `storyrewritegame.com`, `www.storyrewritegame.com`, and `story-rewrite-iota.vercel.app`.
+- `browserbase_act` performs a user-requested interaction on the current game page.
+- `browserbase_observe` and `browserbase_extract` inspect the current page.
+- `browserbase_end_session` closes the specified session.
+
+Pass the returned `sessionId` to every subsequent Browserbase tool call. Close the session when finished. The bridge applies an hourly session-start limit and does not expose arbitrary browser URLs or shell commands. These tools use the Browserbase cloud browser; the existing `run_chromium_test` family remains a separate self-hosted Chromium diagnostic runner.
+
+Set `BROWSERBASE_TEST_ON_START=0` to prevent the legacy optional startup smoke test from creating Browserbase sessions automatically. The MCP browser session is always on demand.
+
 ## Remote Chromium MCP endpoint
 
 The Render backend exposes a remote MCP Streamable HTTP endpoint:

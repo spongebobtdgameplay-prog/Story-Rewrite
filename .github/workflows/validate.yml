@@ -18,6 +18,7 @@ jobs:
       - run: node --check tests/browser-smoke.cjs
       - run: node --test tests/test-gradient-engine.cjs
       - run: node --check server-chromium-mcp.js
+      - run: node --check server-browserbase-mcp.js
       - run: node --check server-v35.js
       - run: node --check scripts/browserbase-smoke-test.js
       - run: node --check social.js
