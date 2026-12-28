@@ -121,21 +121,10 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
 
 
 async function InspectMainGradientStability(Page, BaseUrl) {
-    // Hold PNG decode to prove GlobalModule leaves native CSS gradients visible
-    // until the cached replacement is fully decoded by the browser.
-    await Page.addInitScript(() => {
-        const NativeDecode = HTMLImageElement.prototype.decode;
-        let ReleaseDecode;
-        const DecodeGate = new Promise(resolve => { ReleaseDecode = resolve; });
-        window.__releaseStoryGradientDecode = ReleaseDecode;
-        HTMLImageElement.prototype.decode = function () {
-            const Source = String(this.currentSrc || this.src || "");
-            if (Source.startsWith("data:image/png;base64,")) {
-                return DecodeGate.then(() => NativeDecode.call(this));
-            }
-            return NativeDecode.call(this);
-        };
-    });
+    // The Home page deliberately keeps its gradients in native CSS. GlobalModule
+    // owns tagging/theme/backdrop there, but does not swap these surfaces to PNGs.
+    // Check the actual contract: native gradients stay present through DOM changes,
+    // scrolling, pointer states, and button hover without a cache handoff.
     await Page.goto(BaseUrl + "/__main-first-paint", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
         () => typeof window.GlobalModule?.gradients?.rasterizedElements === "function",
@@ -143,44 +132,12 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         { timeout: 10000 }
     );
 
-    await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const BeforeDecode = await Page.evaluate(() => {
-        const Surfaces = [...document.body.querySelectorAll("[data-story-gradient]")]
-            .filter(Element => Element.id !== "StoryGlobalGradientBackdrop");
-        return {
-            count: Surfaces.length,
-            surfaces: Surfaces.map(Element => ({
-                name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
-                rendered: Element.dataset.storyGradientRendered === "global-module",
-                backgroundImage: getComputedStyle(Element).backgroundImage
-            }))
-        };
-    });
-    if (!BeforeDecode.count || BeforeDecode.surfaces.some(Surface =>
-        Surface.rendered || !/(?:linear|radial|conic)-gradient\s*\(/i.test(Surface.backgroundImage)
-    )) {
-        throw new Error("Main-page CSS gradients did not remain visible while cached PNGs were still decoding: " + JSON.stringify(BeforeDecode));
-    }
-    await Page.evaluate(() => window.__releaseStoryGradientDecode?.());
-    await Page.waitForFunction(() => {
-        const Surfaces = [...document.body.querySelectorAll("[data-story-gradient]")]
-            .filter(Element => Element.id !== "StoryGlobalGradientBackdrop");
-        return Surfaces.length > 0 && Surfaces.every(Element =>
-            Element.dataset.storyGradientRendered === "global-module"
-            && getComputedStyle(Element).backgroundImage.startsWith("url(")
-        );
-    }, null, { timeout: 15000 });
-
     const Result = await Page.evaluate(async () => {
-        const Hero = document.querySelector(".HomeHero");
+        const IsGradient = Value => /(?:linear|radial|conic)-gradient\\s*\\(/i.test(String(Value || ""));
         const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
-        if (!Hero) throw new Error("Home hero is missing.");
+        const Hero = document.querySelector(".HomeHero");
         if (!Backdrop) throw new Error("Home global gradient backdrop is missing.");
-
-        // Trigger the observer scan after first paint, matching a real class
-        // update on the home screen.
-        Hero.classList.add("SmokeGradientProbe");
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (!Hero) throw new Error("Home hero is missing.");
 
         const BackdropStyle = getComputedStyle(Backdrop);
         const InitialRect = Backdrop.getBoundingClientRect();
@@ -207,6 +164,11 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             Root.style.scrollBehavior = OriginalScrollBehavior;
         }
 
+        // Force the tag observer to process a real DOM class mutation.
+        Hero.classList.add("SmokeGradientProbe");
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        Hero.classList.remove("SmokeGradientProbe");
+
         const Inspect = Selector => {
             const Element = document.querySelector(Selector);
             if (!Element) return { exists: false };
@@ -214,7 +176,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             return {
                 exists: true,
                 backgroundImage: Style.backgroundImage,
-                renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module"
+                renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
+                nativeGradient: IsGradient(Style.backgroundImage)
             };
         };
 
@@ -223,9 +186,10 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             .map(Element => {
                 const Style = getComputedStyle(Element);
                 return {
-                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
+                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\\s+/).slice(0, 2).join("."),
                     backgroundImage: Style.backgroundImage,
-                    renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module"
+                    renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
+                    nativeGradient: IsGradient(Style.backgroundImage)
                 };
             });
 
@@ -243,9 +207,9 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             return {
                 label: Label,
                 count: Elements.length,
-                rendered: Elements.length > 0 && Elements.every(Element =>
-                    Element.dataset.storyGradientRendered === "global-module"
-                    && getComputedStyle(Element).backgroundImage.startsWith("url(")
+                native: Elements.length > 0 && Elements.every(Element =>
+                    Element.dataset.storyGradientRendered !== "global-module"
+                    && IsGradient(getComputedStyle(Element).backgroundImage)
                 )
             };
         });
@@ -273,20 +237,20 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (!Result.surfaces.length || Result.rasterizedElements < Result.surfaces.length) {
-        throw new Error("GlobalModule did not rasterize every tagged main-page gradient surface: " + JSON.stringify({
+    if (Result.rasterizedElements !== 0 || !Result.surfaces.length) {
+        throw new Error("Home surfaces must stay on native CSS gradients: " + JSON.stringify({
             cached: Result.rasterizedElements,
             surfaces: Result.surfaces
         }));
     }
     for (const Surface of Result.surfaces) {
-        if (!Surface.renderedByGlobalModule || !Surface.backgroundImage.startsWith("url(")) {
-            throw new Error("A tagged home-page gradient surface was not synchronously cached: " + JSON.stringify(Surface));
+        if (Surface.renderedByGlobalModule || !Surface.nativeGradient) {
+            throw new Error("A tagged home-page gradient was replaced or lost: " + JSON.stringify(Surface));
         }
     }
     for (const Group of Result.requiredGroups) {
-        if (!Group.rendered) {
-            throw new Error("GlobalModule missed " + Group.label + ": " + JSON.stringify(Group));
+        if (!Group.native) {
+            throw new Error("Home native CSS gradient missing for " + Group.label + ": " + JSON.stringify(Group));
         }
     }
     if (Result.backdrop.position !== "fixed"
@@ -294,15 +258,15 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         || !Result.backdrop.willChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Home gradient backdrop is not held on its dedicated compositor layer.");
     }
-    if (!/(?:linear|radial)-gradient\s*\(/i.test(Result.backdrop.backgroundImage)) {
+    if (!/(?:linear|radial)-gradient\\s*\\(/i.test(Result.backdrop.backgroundImage)) {
         throw new Error("Home shared backdrop should remain its original native CSS gradient.");
     }
     if (!Result.backdrop.scrollStable) {
         throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
     }
 
-    // Exercise hover-state changes. A prior cached frame may remain until the
-    // replacement PNG is decoded; no surface may drop to a blank background.
+    // Hover is a common source of page flashes. Home controls must retain their
+    // native hover-state gradients rather than switching renderers.
     for (const Selector of [".TopActions .UiButton", ".HomeActions .PrimaryButton", ".HomeActions .SecondaryButton"]) {
         const Target = Page.locator(Selector).first();
         await Target.hover();
@@ -311,8 +275,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             rendered: Element.dataset.storyGradientRendered === "global-module",
             backgroundImage: getComputedStyle(Element).backgroundImage
         }));
-        if (!State.hovered || !State.rendered || !State.backgroundImage.startsWith("url(")) {
-            throw new Error("GlobalModule lost the cached home gradient on hover for " + Selector + ": " + JSON.stringify(State));
+        if (!State.hovered || State.rendered || !/(?:linear|radial|conic)-gradient\\s*\\(/i.test(State.backgroundImage)) {
+            throw new Error("Home native gradient changed during hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
     return Result;
