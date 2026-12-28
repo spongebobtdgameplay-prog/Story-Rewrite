@@ -744,9 +744,9 @@
         }
     }
 
-    // Discover native CSS gradients across every page, including gameplay and
-    // dynamically-created submenu nodes. This is a browser-compositor hint only:
-    // the module never replaces a gradient or mutates its visual CSS declaration.
+    // Discover native CSS gradients without changing how Chromium paints them.
+    // The browser owns the actual gradient rendering; this registry only identifies
+    // existing gradients and keeps newly inserted subtrees discoverable.
     function TagGradientElement(Element) {
         if (!Element || Element.nodeType !== 1) return false;
         const Style = window.getComputedStyle(Element);
@@ -758,10 +758,6 @@
         const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             && IsCssGradientImage(AfterStyle.backgroundImage) ? "native" : "";
         const HasGradient = Boolean(OwnTag || BeforeTag || AfterTag);
-        const IsCompositorHost = Boolean(OwnTag)
-            && Element !== Root
-            && Element !== document.body
-            && Element.id !== "StoryGlobalGradientBackdrop";
 
         // data-story-gradient is reserved for authored surface tokens such as
         // "token-001". Never overwrite application-owned semantic metadata.
@@ -770,8 +766,6 @@
         SetGradientTag(Element, "data-story-gradient-after", AfterTag);
         SetGradientTag(Element, "data-story-gradient-managed",
             HasGradient ? "global-module" : "");
-        SetGradientTag(Element, "data-story-gradient-compositor",
-            IsCompositorHost ? "global-module" : "");
         return HasGradient;
     }
 
@@ -793,13 +787,12 @@
             theme: Root.dataset.storyGradient || "",
             registeredSurfaces: RegisteredSurfaces,
             taggedElements: TaggedElements,
-            compositedElements: document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
             rasterizedElements: 0
         };
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.1.0",
+        version: "2.2.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -813,23 +806,38 @@
             surfaceThemes: () => Array.from(SurfaceRegistry.keys()),
             tag: TagGradientTree,
             taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
-            compositedElements: () => document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
+            discoveredElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
             rasterizedElements: () => 0
         })
     });
+
+    // Root style changes frequently contain responsive layout values. Only
+    // gradient/theme custom properties should trigger a page-wide discovery pass.
+    function GetCssGradientRootStyleSignature() {
+        return Array.from(Root.style)
+            .filter(Property =>
+                Property === "--story-gradient-base"
+                || Property.startsWith("--story-global-gradient-")
+                || Property.startsWith("--story-theme-image-")
+                || Property.startsWith("--story-gradient-token-")
+            )
+            .sort()
+            .map(Property => Property + ":" + Root.style.getPropertyValue(Property)
+                + "!" + Root.style.getPropertyPriority(Property))
+            .join("|");
+    }
+
+    let CssGradientRootStyleSignature = GetCssGradientRootStyleSignature();
+    const IsGameplayPage = Boolean(document.body?.classList.contains("GamePage"));
 
     function HandleGradientMutations(Records) {
         let ThemeChanged = false;
         let StylesheetChanged = false;
         const AddedSubtrees = new Set();
-        const ChangedElements = new Set();
+        const ChangedElements = new Map();
 
         for (const Record of Records) {
             if (Record.type === "childList") {
-                if (Record.target?.nodeType === 1
-                    && (Record.target.matches("style") || Record.target.matches('link[rel="stylesheet"]'))) {
-                    StylesheetChanged = true;
-                }
                 for (const Added of Record.addedNodes) {
                     if (Added.nodeType !== 1) continue;
                     AddedSubtrees.add(Added);
@@ -849,17 +857,23 @@
                 ThemeChanged = true;
                 continue;
             }
-            if (Record.target === Root || Record.target === document.body
-                || (Record.target.nodeType === 1
-                    && Record.target.matches("style, link[rel='stylesheet']")
-                    && (Record.attributeName === "href" || Record.attributeName === "rel"))) {
+            if (Record.target === Root && Record.attributeName === "style") {
+                const NextSignature = GetCssGradientRootStyleSignature();
+                if (NextSignature !== CssGradientRootStyleSignature) {
+                    CssGradientRootStyleSignature = NextSignature;
+                    StylesheetChanged = true;
+                }
+                continue;
+            }
+            if (Record.target.matches?.("style, link[rel='stylesheet']")
+                && (Record.attributeName === "href" || Record.attributeName === "rel")) {
                 StylesheetChanged = true;
                 continue;
             }
             if (Record.attributeName === "class"
                 || Record.attributeName === "style"
                 || Record.attributeName === "data-story-gradient-surface") {
-                ChangedElements.add(Record.target);
+                ChangedElements.set(Record.target, Record.attributeName);
             }
         }
 
@@ -870,6 +884,7 @@
             const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
             if (Backdrop) Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
             if (PreviousTheme !== CurrentTheme) ApplySurfaceTree(document.body);
+            CssGradientRootStyleSignature = GetCssGradientRootStyleSignature();
             StylesheetChanged = true;
         }
 
@@ -878,12 +893,13 @@
             ApplySurfaceTree(Element);
             TagGradientTree(Element);
         }
-        for (const Element of ChangedElements) {
+        for (const [Element, AttributeName] of ChangedElements) {
             ApplyRegisteredSurface(Element);
-            // Class and inline custom-property changes can affect descendant
-            // gradients through inherited CSS selectors/variables.
-            TagGradientTree(Element);
-            if (Element.classList?.contains("GameScene")) {
+            // Retag only the changed node. Descendants already have native CSS
+            // declarations; scanning a whole page on each class/style mutation
+            // was a known interaction-path regression.
+            TagGradientElement(Element);
+            if (AttributeName === "class" && Element.classList?.contains("GameScene")) {
                 Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
             }
         }
@@ -894,25 +910,24 @@
     ApplySurfaceTree(document.body);
     TagGradientTree(document.body);
 
-    let GradientResizeFrame = 0;
-    function HandleGradientViewportChange() {
-        if (GradientResizeFrame) return;
-        GradientResizeFrame = window.requestAnimationFrame(() => {
-            GradientResizeFrame = 0;
-            TagGradientTree(document.body);
-        });
-    }
-    window.addEventListener("resize", HandleGradientViewportChange, { passive: true });
-
     if (typeof MutationObserver === "function" && document.body) {
         const GradientObserver = new MutationObserver(HandleGradientMutations);
-        GradientObserver.observe(Root, {
+        const ObserverOptions = {
             childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ["class", "style", "data-story-gradient-theme", "data-story-gradient-surface", "href", "rel"]
-        });
+            subtree: true
+        };
+        // Gameplay interactions are deliberately childList-only: class/style
+        // churn from votes, timers, typing, and focus must not trigger computed
+        // style scans during a frame.
+        if (!IsGameplayPage) {
+            ObserverOptions.attributes = true;
+            ObserverOptions.attributeFilter = [
+                "class", "style", "data-story-gradient-theme",
+                "data-story-gradient-surface", "href", "rel"
+            ];
+        }
+        GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "2";
+    Root.dataset.storyGradientTagger = "3";
 })();

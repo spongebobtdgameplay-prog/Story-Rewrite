@@ -31,15 +31,21 @@ assert.match(Source, /function RepairGradients\(\)/);
 assert.match(Source, /function TagGradientElement\(Element\)/);
 assert.match(Source, /function TagGradientTree\(Element = document\.body \|\| Root\)/);
 assert.match(Source, /TagGradientTree\(document\.body\);/);
-assert.match(Source, /attributeFilter: \["class", "style", "data-story-gradient-theme"/);
-assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.1\.0"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "2"/);
+assert.match(Source, /function GetCssGradientRootStyleSignature\(\)/);
+assert.match(Source, /const IsGameplayPage = Boolean\(document\.body\?\.classList\.contains\("GamePage"\)\)/);
+assert.match(Source, /if \(!IsGameplayPage\) \{/);
+assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
+assert.match(Source, /version: "2\.2\.0"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "3"/);
+assert.doesNotMatch(Source, /HandleGradientViewportChange|window\.addEventListener\("resize", HandleGradientViewportChange/);
+assert.doesNotMatch(Source, /data-story-gradient-compositor|compositedElements/);
+assert.match(Source, /TagGradientElement\(Element\);/);
+assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
     "The engine must not overwrite authored data-story-gradient surface tokens.");
 
 assert.match(Source, /rasterizedElements: \(\) => 0/);
-assert.match(Source, /attributeFilter: \["class", "style", "data-story-gradient-theme", "data-story-gradient-surface", "href", "rel"\]/);
+assert.match(Source, /ObserverOptions\.attributeFilter = \[\s*"class", "style", "data-story-gradient-theme",\s*"data-story-gradient-surface", "href", "rel"/);
 assert.match(Source, /data-story-gradient-root/);
 
 const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
@@ -48,8 +54,7 @@ assert.ok(RegisteredSurfaceCount >= 30, "All named surface definitions should re
 assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain registered.");
 
 const Css = fs.readFileSync("global-module.css", "utf8");
-assert.match(Css, /data-story-gradient-compositor="global-module"\]\)\s*\{\s*will-change:\s*opacity;/);
-assert.match(Css, /data-story-gradient-before="native"\]\)::before/);
-assert.match(Css, /data-story-gradient-after="native"\]\)::after/);
+assert.doesNotMatch(Css, /will-change:\s*opacity/);
+assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");

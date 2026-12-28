@@ -155,7 +155,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             scriptImports: GlobalScriptCount,
             backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
             taggedGradientElements: window.GlobalModule?.gradients?.taggedElements?.() ?? -1,
-            compositedGradientElements: window.GlobalModule?.gradients?.compositedElements?.() ?? -1,
+            discoveredGradientElements: window.GlobalModule?.gradients?.discoveredElements?.() ?? -1,
             repairAvailable: typeof window.GlobalModule?.gradients?.repair === "function"
         };
         const InitialRect = Backdrop.getBoundingClientRect();
@@ -211,7 +211,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                     backgroundImage: Style.backgroundImage,
                     surfaceToken: Element.getAttribute("data-story-gradient") || "",
                     managed: Element.dataset.storyGradientManaged === "global-module",
-                    compositor: Element.dataset.storyGradientCompositor === "global-module",
+                    willChange: Style.willChange,
                     renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
                     nativeGradient: IsGradient(Style.backgroundImage)
                 };
@@ -233,7 +233,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 count: Elements.length,
                 native: Elements.length > 0 && Elements.every(Element =>
                     Element.dataset.storyGradientRendered !== "global-module"
-                    && Element.dataset.storyGradientCompositor === "global-module"
+                    && Element.dataset.storyGradientManaged === "global-module"
+                    && !getComputedStyle(Element).willChange.split(",").map(Value => Value.trim()).includes("opacity")
                     && IsGradient(getComputedStyle(Element).backgroundImage)
                 )
             };
@@ -263,8 +264,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.1.0"
-        || Result.globalModule.startupMarker !== "2"
+    if (Result.globalModule.version !== "2.2.0"
+        || Result.globalModule.startupMarker !== "3"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -279,12 +280,19 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         }));
     }
     const UntaggedNativeSurfaces = Result.surfaces.filter(Surface =>
-        Surface.nativeGradient && (!Surface.managed || !Surface.compositor)
+        Surface.nativeGradient && !Surface.managed
     );
     if (UntaggedNativeSurfaces.length || Result.globalModule.taggedGradientElements < 1
-        || Result.globalModule.compositedGradientElements < 1) {
-        throw new Error("GlobalModule did not discover and compositor-register every main-page CSS gradient: "
+        || Result.globalModule.discoveredGradientElements < 1) {
+        throw new Error("GlobalModule did not discover every main-page CSS gradient: "
             + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
+    }
+    const OverPromotedSurfaces = Result.surfaces.filter(Surface =>
+        Surface.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+    );
+    if (OverPromotedSurfaces.length) {
+        throw new Error("Main-page gradients must not each be forced onto an opacity compositor layer: "
+            + JSON.stringify(OverPromotedSurfaces));
     }
     if (Result.surfaces.some(Surface => Surface.surfaceToken
         && !/^token-\d{3}$/.test(Surface.surfaceToken))) {
@@ -327,7 +335,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await WaitForPaint();
         const InlineInitial = {
             managed: Inline.dataset.storyGradientManaged === "global-module",
-            compositor: Inline.dataset.storyGradientCompositor === "global-module",
             backgroundImage: getComputedStyle(Inline).backgroundImage,
             willChange: getComputedStyle(Inline).willChange
         };
@@ -335,7 +342,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await WaitForPaint();
         const InlineUpdated = {
             managed: Inline.dataset.storyGradientManaged === "global-module",
-            compositor: Inline.dataset.storyGradientCompositor === "global-module",
             backgroundImage: getComputedStyle(Inline).backgroundImage,
             willChange: getComputedStyle(Inline).willChange
         };
@@ -357,13 +363,11 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         return { inlineInitial: InlineInitial, inlineUpdated: InlineUpdated, pseudo: PseudoResult };
     });
     if (!DynamicGradientCoverage.inlineInitial.managed
-        || !DynamicGradientCoverage.inlineInitial.compositor
-        || !DynamicGradientCoverage.inlineInitial.willChange.split(",").map(Value => Value.trim()).includes("opacity")
         || !DynamicGradientCoverage.inlineUpdated.managed
-        || !DynamicGradientCoverage.inlineUpdated.compositor
         || !DynamicGradientCoverage.pseudo.managed
         || !DynamicGradientCoverage.pseudo.beforeTag
-        || !DynamicGradientCoverage.pseudo.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        || DynamicGradientCoverage.inlineInitial.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+        || DynamicGradientCoverage.pseudo.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
         throw new Error("GlobalModule missed a newly inserted, inline-updated, or pseudo-element gradient: "
             + JSON.stringify(DynamicGradientCoverage));
     }
@@ -375,6 +379,16 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     const BackgroundClip = { x: 1300, y: 960, width: 24, height: 24 };
     let ReferenceBackgroundPatch = null;
     const BackgroundPatchChecks = [];
+    const GradientPatchTargets = [
+        { selector: ".TopBar", x: 18, y: 5, width: 16, height: 8 },
+        { selector: ".BrandMark", x: 4, y: 18, width: 6, height: 6 },
+        { selector: ".TopActions .UiButton:first-child", x: 4, y: 16, width: 8, height: 8 },
+        { selector: ".HomeHero", x: 7, y: 7, width: 12, height: 12 },
+        { selector: ".HomeActions .PrimaryButton", x: 4, y: 16, width: 8, height: 8 },
+        { selector: ".StatCard:first-child", x: 6, y: 6, width: 12, height: 12 }
+    ];
+    const ReferenceSurfaceSnapshots = new Map();
+    const GradientSurfaceChecks = [];
     try {
         await Page.evaluate(() => {
             document.documentElement.style.scrollBehavior = "auto";
@@ -382,6 +396,21 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             window.scrollTo(0, 0);
         });
         await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        // Capture the topbar and main UI only after the vertical scrollbar has
+        // appeared, so before/after clips use exactly the same layout viewport.
+        await Page.mouse.move(1435, 5);
+        for (const Target of GradientPatchTargets) {
+            const Rect = await Page.locator(Target.selector).first().boundingBox();
+            if (!Rect) continue;
+            const Clip = {
+                x: Math.floor(Rect.x + Target.x),
+                y: Math.floor(Rect.y + Target.y),
+                width: Target.width,
+                height: Target.height
+            };
+            ReferenceSurfaceSnapshots.set(Target.selector,
+                await Page.screenshot({ clip: Clip, animations: "disabled" }));
+        }
         ReferenceBackgroundPatch = await Page.screenshot({ clip: BackgroundClip, animations: "disabled" });
         for (const Offset of [80, 160, 240, 320, 400, 480, 560]) {
             await Page.evaluate(async ScrollOffset => {
@@ -396,6 +425,28 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                     + Offset + "px (background patch at viewport " + JSON.stringify(BackgroundClip) + ").");
             }
         }
+        await Page.evaluate(() => window.scrollTo(0, 0));
+        await Page.evaluate(() => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        for (const Target of GradientPatchTargets) {
+            const Reference = ReferenceSurfaceSnapshots.get(Target.selector);
+            if (!Reference) continue;
+            const Rect = await Page.locator(Target.selector).first().boundingBox();
+            if (!Rect) throw new Error("Gradient surface disappeared after scrolling: " + Target.selector);
+            const Clip = {
+                x: Math.floor(Rect.x + Target.x),
+                y: Math.floor(Rect.y + Target.y),
+                width: Target.width,
+                height: Target.height
+            };
+            const AfterScroll = await Page.screenshot({ clip: Clip, animations: "disabled" });
+            const Identical = Reference.equals(AfterScroll);
+            GradientSurfaceChecks.push({ selector: Target.selector, identicalPixels: Identical });
+            if (!Identical) {
+                throw new Error("A text-free home-page gradient patch changed pixels after scrolling: "
+                    + JSON.stringify({ selector: Target.selector, clip: Clip }));
+            }
+        }
     } finally {
         await Page.evaluate(Original => {
             window.scrollTo(0, 0);
@@ -403,7 +454,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             document.documentElement.style.scrollBehavior = Original.scrollBehavior;
         }, OriginalScrollState);
     }
-
     // Hover is a common source of page flashes. Home controls must retain their
     // native hover-state gradients rather than switching renderers.
     for (const Selector of [".TopActions .UiButton", ".HomeActions .PrimaryButton", ".HomeActions .SecondaryButton"]) {
@@ -418,7 +468,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             throw new Error("Home native gradient changed during hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
-    return { ...Result, backgroundPatchChecks: BackgroundPatchChecks };
+    return { ...Result, backgroundPatchChecks: BackgroundPatchChecks, gradientSurfaceChecks: GradientSurfaceChecks };
 }
 
 async function InspectMainHeaderLayout(Page, BaseUrl) {
@@ -694,8 +744,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 async function InspectGameGradientCoverage(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
-        () => window.GlobalModule?.version === "2.1.0"
-            && document.documentElement.dataset.storyGradientTagger === "2",
+        () => window.GlobalModule?.version === "2.2.0"
+            && document.documentElement.dataset.storyGradientTagger === "3",
         null,
         { timeout: 10000 }
     );
@@ -736,7 +786,7 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
             },
             submenu: {
                 managed: Submenu.dataset.storyGradientManaged === "global-module",
-                compositor: Submenu.dataset.storyGradientCompositor === "global-module",
+                willChange: getComputedStyle(Submenu).willChange,
                 backgroundImage: getComputedStyle(Submenu).backgroundImage
             },
             choice: {
@@ -756,11 +806,12 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         || !Result.scene.managed || !Result.scene.before || !Result.scene.after
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.beforeImage)
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
-        || !Result.submenu.managed || !Result.submenu.compositor
+        || !Result.submenu.managed
+        || Result.submenu.willChange.split(",").map(Value => Value.trim()).includes("opacity")
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.submenu.backgroundImage)
         || !Result.choice.managed || !Result.choice.before
         || !/radial-gradient\s*\(/i.test(Result.choice.beforeImage)
-        || !Result.choice.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        || Result.choice.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
         throw new Error("GlobalModule missed a gameplay scene or submenu gradient: " + JSON.stringify(Result));
     }
     return Result;
