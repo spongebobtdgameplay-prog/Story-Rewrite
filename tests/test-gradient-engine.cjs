@@ -45,7 +45,7 @@ assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
     "The engine must not overwrite authored data-story-gradient surface tokens.");
 
 assert.match(Source, /rasterizedElements: \(\) => 0/);
-assert.match(Source, /attributeFilter: \["class", "style", "data-story-gradient-theme", "data-story-gradient-surface", "href", "rel"\]/);
+assert.match(Source, /ObserverOptions\.attributeFilter = \[\s*"class", "style", "data-story-gradient-theme",\s*"data-story-gradient-surface", "href", "rel"/);
 assert.match(Source, /data-story-gradient-root/);
 
 const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
