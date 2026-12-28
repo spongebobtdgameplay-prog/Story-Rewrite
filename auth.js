@@ -52,7 +52,7 @@ window.StoryTurnstileReady = function() {
 };
 window.addEventListener("DOMContentLoaded", async () => {
     const Session = await (window.StoryMemorySessionReady || Promise.resolve({ authenticated: false }));
-    if (Session?.authenticated || GetAuthToken()) {
+    if (GetAuthToken()) {
         try {
             if (window.parent !== window && window.parent.StoryShell?.IsPersistentShell) {
                 window.parent.StoryShell.Navigate("main.html", { replace: true });
