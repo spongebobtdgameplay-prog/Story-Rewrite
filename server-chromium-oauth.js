@@ -138,10 +138,6 @@ function GetBootstrapSecret() {
     return String(process.env.STORY_REWRITE_MCP_TOKEN || "");
 }
 
-function IsSameOrigin(Request) {
-    return String(Request.headers.origin || "").trim() === ISSUER;
-}
-
 function ReadCookie(Request, Name) {
     const Header = String(Request.headers.cookie || "");
     for (const Part of Header.split(";")) {
@@ -393,15 +389,22 @@ async function BeginAuthorization(Request, Response, Url) {
     });
 }
 
+function IsAuthorizationFlowBound(Request, FlowId) {
+    // Browser OAuth user agents can omit or rewrite Origin on a form POST.
+    // Bind the POST to the server-created, high-entropy flow using the
+    // Secure, HttpOnly, SameSite=Lax cookie set with the authorization page.
+    return typeof FlowId === "string"
+        && /^[A-Za-z0-9_-]{43}$/.test(FlowId)
+        && ConstantTimeEqual(FlowId, ReadCookie(Request, "story_rewrite_mcp_oauth_flow"));
+}
+
 async function CompleteAuthorization(Request, Response) {
-    if (!IsSameOrigin(Request)) return SendText(Response, 403, "The authorization form must be submitted from this server.");
     const Form = await ReadForm(Request);
     const FlowId = String(Form.get("flow") || "");
-    const CookieFlowId = ReadCookie(Request, "story_rewrite_mcp_oauth_flow");
     const Flow = PendingFlows.get(FlowId);
 
-    if (!Flow || Flow.expiresAt <= Date.now() || !ConstantTimeEqual(FlowId, CookieFlowId)) {
-        return SendText(Response, 400, "The authorization form expired. Reconnect the MCP server and try again.");
+    if (!Flow || Flow.expiresAt <= Date.now() || !IsAuthorizationFlowBound(Request, FlowId)) {
+        return SendText(Response, 400, "Authorization form could not be verified. Open a fresh authorization page and try again.");
     }
 
     Flow.attempts = Number(Flow.attempts || 0) + 1;
@@ -682,6 +685,7 @@ async function HandleOAuthRequest(Request, Response, RequestPath, Url) {
 module.exports = {
     HandleOAuthRequest,
     ValidateAccessToken,
+    IsAuthorizationFlowBound,
     Resource: RESOURCE,
     ProtectedResourceMetadata: PROTECTED_RESOURCE_METADATA
 };
