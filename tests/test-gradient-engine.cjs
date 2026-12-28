@@ -34,6 +34,9 @@ for (const Pattern of [
     /function RenderGradientSnapshot\(/,
     /function ApplyGradientSnapshotTree\(/,
     /function CacheGradientPseudoTree\(/,
+    /const GradientSnapshotMaxEntries = 128/,
+    /data-story-gradient-cache/,
+
     /function GetCssGradientRootStyleSignature\(\)/,
     /data-story-gradient-before-cache/,
     /data-story-gradient-after-cache/,
