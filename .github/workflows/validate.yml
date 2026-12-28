@@ -14,6 +14,9 @@ jobs:
         with:
           node-version: 22
       - run: npm install --package-lock=false
+      - run: node --check global-module.js
+      - run: node --check tests/browser-smoke.cjs
+      - run: node --test tests/test-gradient-engine.cjs
       - run: node --check server-chromium-mcp.js
       - run: node --check server-v35.js
       - run: node --check scripts/browserbase-smoke-test.js

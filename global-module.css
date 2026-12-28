@@ -399,7 +399,7 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
-/* Gradient tags are metadata, not a second styling system. GlobalModule adds
-   data-story-gradient / -before / -after to the exact nodes using these tokens. */
+/* Optional gradient tags are diagnostics only. The engine renders registered
+   surfaces and page themes as native CSS gradients, never rasterized images. */
 
 /* Gradient tags are descriptive only; do not force transformed layers. */
