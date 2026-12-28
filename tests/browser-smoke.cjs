@@ -826,7 +826,7 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
     );
     await Page.addScriptTag({ path: path.join(Root, "levels.js") });
 
-    const Initial = await Page.evaluate(() => {
+    const Result = await Page.evaluate(async () => {
         window.GetWorld = (Data, WorldId) => Data.worlds.find(World => World.id === WorldId);
         window.GetWorldStages = (Data, WorldId) => Object.values(Data.stages)
             .filter(Stage => Stage.worldId === WorldId)
@@ -864,7 +864,7 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
         RenderSelectedWorld();
 
         const Root = document.getElementById("SelectedWorld");
-        return {
+        const InitialNodes = {
             panel: Root.querySelector(".ChapterGamePanel"),
             route: Root.querySelector("[data-stage-route]"),
             mapArea: Root.querySelector(".StageMapArea"),
@@ -874,51 +874,39 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
             firstTab: document.querySelector('[data-world-id="world-one"]'),
             secondTab: document.querySelector('[data-world-id="world-two"]')
         };
-    });
-
-    const Result = await Page.evaluate(async InitialNodes => {
-        const Root = document.getElementById("SelectedWorld");
         const WaitForPaint = () => new Promise(resolve =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const Same = (Selector, Node) => Boolean(Node && Root.querySelector(Selector) === Node);
-        const FirstStage = InitialNodes.firstNode;
-        const SecondStage = InitialNodes.secondNode;
-        const Panel = InitialNodes.panel;
-        const Route = InitialNodes.route;
-        const MapArea = InitialNodes.mapArea;
-        const Briefing = InitialNodes.briefing;
-        const FirstTab = InitialNodes.firstTab;
-        const SecondTab = InitialNodes.secondTab;
-        const InitialGradient = getComputedStyle(FirstStage).backgroundImage;
+        const InitialGradient = getComputedStyle(InitialNodes.firstNode).backgroundImage;
 
         Root.querySelector('[data-stage-node="stage-2"]').click();
         await WaitForPaint();
         const AfterStageSelect = {
             selectedId: LevelPageState.SelectedStageId,
-            panelStable: Same(".ChapterGamePanel", Panel),
-            routeStable: Same("[data-stage-route]", Route),
-            mapAreaStable: Same(".StageMapArea", MapArea),
-            briefingStable: Same("#StageBriefing", Briefing),
-            firstNodeStable: Same('[data-stage-node="stage-1"]', FirstStage),
-            secondNodeStable: Same('[data-stage-node="stage-2"]', SecondStage),
-            nativeGradientUnchanged: getComputedStyle(FirstStage).backgroundImage === InitialGradient
+            panelStable: Same(".ChapterGamePanel", InitialNodes.panel),
+            routeStable: Same("[data-stage-route]", InitialNodes.route),
+            mapAreaStable: Same(".StageMapArea", InitialNodes.mapArea),
+            briefingStable: Same("#StageBriefing", InitialNodes.briefing),
+            firstNodeStable: Same('[data-stage-node="stage-1"]', InitialNodes.firstNode),
+            secondNodeStable: Same('[data-stage-node="stage-2"]', InitialNodes.secondNode),
+            nativeGradientUnchanged: getComputedStyle(InitialNodes.firstNode).backgroundImage === InitialGradient
         };
 
         Root.querySelector('[data-stage-node="stage-3"]').click();
         await WaitForPaint();
-        const ThirdStageSelectKeepsNodes = Same('[data-stage-node="stage-1"]', FirstStage)
-            && Same('[data-stage-node="stage-2"]', SecondStage);
+        const ThirdStageSelectKeepsNodes = Same('[data-stage-node="stage-1"]', InitialNodes.firstNode)
+            && Same('[data-stage-node="stage-2"]', InitialNodes.secondNode);
 
         document.querySelector('[data-world-id="world-two"]').click();
         await WaitForPaint();
         const AfterWorldSelect = {
             selectedWorldId: LevelPageState.SelectedWorldId,
-            panelStable: Same(".ChapterGamePanel", Panel),
-            routeStable: Same("[data-stage-route]", Route),
-            mapAreaStable: Same(".StageMapArea", MapArea),
-            briefingStable: Same("#StageBriefing", Briefing),
-            tabsStable: document.querySelector('[data-world-id="world-one"]') === FirstTab
-                && document.querySelector('[data-world-id="world-two"]') === SecondTab,
+            panelStable: Same(".ChapterGamePanel", InitialNodes.panel),
+            routeStable: Same("[data-stage-route]", InitialNodes.route),
+            mapAreaStable: Same(".StageMapArea", InitialNodes.mapArea),
+            briefingStable: Same("#StageBriefing", InitialNodes.briefing),
+            tabsStable: document.querySelector('[data-world-id="world-one"]') === InitialNodes.firstTab
+                && document.querySelector('[data-world-id="world-two"]') === InitialNodes.secondTab,
             previousWorldNodesRemoved: !Root.querySelector('[data-stage-node="stage-1"]'),
             nextWorldNodesPresent: Boolean(Root.querySelector('[data-stage-node="stage-11"]'))
                 && Boolean(Root.querySelector('[data-stage-node="stage-12"]')),
@@ -931,10 +919,10 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
             afterWorldSelect: AfterWorldSelect,
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
         };
-    }, Initial);
+    });
 
     for (const [Name, Value] of Object.entries(Result.afterStageSelect)) {
-        if (!Value || (Name === "selectedId" && Value !== "stage-2")) {
+        if (Name === "selectedId" ? Value !== "stage-2" : !Value) {
             throw new Error("Chapter-map stage selection replaced a gradient-bearing node (" + Name + "): " + JSON.stringify(Result));
         }
     }
