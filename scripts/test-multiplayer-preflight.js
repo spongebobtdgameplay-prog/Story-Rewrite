@@ -18,10 +18,12 @@ function Assert(Condition, Message) {
 }
 
 Assert(
-    GlobalModule.includes("PreviousCache && Signature === PreviousCache.signature")
-        && GlobalModule.includes("ApplyCssGradientImage(")
-        && GlobalModule.includes("State.interactionState = InteractionState"),
-    "Gradient focus changes must reuse the prior cached image when the computed background is unchanged."
+    GlobalModule.includes("function SerializeSurfaceLayer")
+        && GlobalModule.includes("function BuildSurfaceImage")
+        && GlobalModule.includes('return "linear-gradient("')
+        && GlobalModule.includes('return "radial-gradient(circle farthest-corner at "')
+        && GlobalModule.includes("Layers.reverse().join(", ")"),
+    "Registered gradient surfaces must compile once to native CSS multi-layer gradients."
 );
 
 Assert(
@@ -40,11 +42,16 @@ Assert(
 );
 
 Assert(
-    GlobalModule.includes("IsLiveMultiplayerPage() && typeof Element.getClientRects")
-        && GlobalModule.includes("ApplyCssGradientTree(Record.target, true)")
-        && GlobalModule.includes("function IsLiveMultiplayerPage()")
-        && !GlobalModule.includes("if (!IsLiveMultiplayerPage() && typeof ResizeObserver"),
-    "GlobalModule must skip hidden 1x1 snapshots only on multiplayer/game pages, refresh revealed submenu descendants, and keep its live resize engine enabled."
+    GlobalModule.split("new MutationObserver").length - 1 === 1
+        && !GlobalModule.includes("ResizeObserver")
+        && !GlobalModule.includes("ApplyCssGradient")
+        && !GlobalModule.includes("RenderCssGradient")
+        && !GlobalModule.includes("toDataURL")
+        && !GlobalModule.includes('createElement("canvas")')
+        && GlobalModule.includes("function RepairGradients()")
+        && GlobalModule.includes("function HandleGradientMutations(Records)")
+        && GlobalModule.includes('rasterizedElements: () => 0'),
+    "GlobalModule must use one observer and one native CSS repair path, with no canvas/PNG conversion or interaction-triggered background replacement."
 );
 
 Assert(
@@ -85,4 +92,4 @@ Assert(
     "Group chat must send over the Socket.IO room:chat event and keep the server handler."
 );
 
-console.log("Multiplayer focus cache, Think authorization preflight, and chat transport checks passed.");
+console.log("Native gradient engine, Think authorization preflight, and chat transport checks passed.");
