@@ -5,6 +5,7 @@ const fs = require("node:fs");
 
 const Source = fs.readFileSync("global-module.js", "utf8");
 const Css = fs.readFileSync("global-module.css", "utf8");
+const Shell = fs.readFileSync("shell.js", "utf8");
 
 assert.equal(
     Source.split("new MutationObserver").length - 1,
@@ -65,6 +66,9 @@ assert.match(Source, /CacheGradientPseudo\(Element, "::before"\)/);
 assert.match(Source, /CacheGradientPseudo\(Element, "::after"\)/);
 assert.match(Source, /if \(DetectTheme\(\) !== String\(Root\.dataset\.storyGradient \|\| ""\)\)/);
 assert.match(Source, /SnapshotState\?\.applied && !CaptureGradientSnapshotInline/);
+assert.match(Shell, /function ScheduleFrameGradientRepair\(Frame\)/);
+assert.match(Shell, /Frame\.contentWindow\?\.GlobalModule\?\.gradients\?\.repair\?\.\(\)/);
+assert.match(Shell, /ScheduleFrameGradientRepair\(Frame\);/);
 
 const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
 const RegisteredThemeCount = Source.split('RegisterTheme("').length - 1;
