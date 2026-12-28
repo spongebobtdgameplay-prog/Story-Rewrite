@@ -876,18 +876,14 @@
             TagGradientTree(Element);
         }
         for (const Element of ChangedElements) {
-            if (RecordTargetIsClassChange(Records, Element)) TagGradientTree(Element);
-            else TagGradientElement(Element);
             ApplyRegisteredSurface(Element);
+            // Class and inline custom-property changes can affect descendant
+            // gradients through inherited CSS selectors/variables.
+            TagGradientTree(Element);
             if (Element.classList?.contains("GameScene")) {
                 Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
             }
         }
-    }
-
-    function RecordTargetIsClassChange(Records, Element) {
-        return Records.some(Record => Record.type === "attributes"
-            && Record.target === Element && Record.attributeName === "class");
     }
 
     ApplyTheme();
