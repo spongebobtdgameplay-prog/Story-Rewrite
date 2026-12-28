@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const OAuth = require("./server-chromium-oauth.js");
+const BrowserbaseMcp = require("./server-browserbase-mcp.js");
 
 const SERVER_INFO = Object.freeze({
     name: "story-rewrite-chromium",
@@ -465,7 +466,8 @@ function ToolDefinitions() {
             },
             _meta: ReadAuth,
             annotations: { readOnlyHint: true }
-        }
+        },
+        ...BrowserbaseMcp.ToolDefinitions()
     ];
 }
 
@@ -568,7 +570,7 @@ function BuildLegacyInitialize(Params) {
         protocolVersion: ProtocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: "Story Rewrite Chromium diagnostics. Start the predefined test with run_chromium_test; inspect its run ID with the status, report, and screenshot tools."
+        instructions: "Story Rewrite browser tools and Chromium diagnostics. Start a Browserbase session only when the user explicitly asks; Browserbase sessions consume browser time. Pass the returned sessionId to each Browserbase operation and close the session when finished. Browserbase navigation is restricted to approved Story Rewrite domains. The run_chromium_test tools use a separate self-hosted Chromium runner."
     };
 }
 
@@ -769,7 +771,9 @@ async function HandleMcpRequest(Request, Response) {
     const RpcMethod = String(Message.method || "");
     if (RpcMethod === "tools/call") {
         const ToolName = String(Message.params?.name || "");
-        const RequiredScope = ToolName === "run_chromium_test" ? "chromium:run" : "chromium:read";
+        const RequiredScope = BrowserbaseMcp.IsTool(ToolName)
+            ? BrowserbaseMcp.RequiredScope(ToolName)
+            : (ToolName === "run_chromium_test" ? "chromium:run" : "chromium:read");
         let Principal;
         try {
             Principal = await GetPrincipal(Request);
@@ -817,6 +821,10 @@ async function HandleMcpRequest(Request, Response) {
                 id: Message?.id ?? null,
                 error: { code: -32003, message: "The access token does not include the required tool scope." }
             }, Origin);
+            return true;
+        }
+        if (BrowserbaseMcp.IsTool(ToolName)) {
+            await BrowserbaseMcp.ProxyTool(ToolName, Message, Response, Origin);
             return true;
         }
     }
