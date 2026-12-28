@@ -186,6 +186,47 @@ async function LoadStorySafetyNotifications(Username, LimitValue = 8) {
     }));
 }
 
+
+async function LoadStoryInbox(Username, LimitValue = 20) {
+    await EnsureStorySocialSchema();
+
+    const CurrentKey = UsernameKey(Username);
+    const Limit = Math.max(1, Math.min(50, Number(LimitValue) || 20));
+    const Result = await Database.query(
+        "WITH ConversationMessages AS (" +
+        " SELECT " +
+        " CASE WHEN sender_username_key = $1 THEN recipient_username_key ELSE sender_username_key END AS other_username_key, " +
+        " id, message, created_at, (sender_username_key = $1) AS last_message_from_me " +
+        " FROM story_direct_messages " +
+        " WHERE sender_username_key = $1 OR recipient_username_key = $1" +
+        "), LatestMessages AS (" +
+        " SELECT DISTINCT ON (other_username_key) " +
+        " other_username_key, id, message AS last_message, created_at AS last_message_at, last_message_from_me " +
+        " FROM ConversationMessages " +
+        " WHERE other_username_key <> $1 " +
+        " ORDER BY other_username_key, id DESC" +
+        ") " +
+        "SELECT account.username_key, account.username, account.save_data, account.created_at, " +
+        "account.presence_status, account.presence_until, account.last_seen_at, " +
+        "LatestMessages.last_message, LatestMessages.last_message_at, LatestMessages.last_message_from_me, " +
+        "LatestMessages.id AS last_message_id " +
+        "FROM LatestMessages " +
+        "INNER JOIN accounts AS account ON account.username_key = LatestMessages.other_username_key " +
+        "AND account.deleted_at IS NULL " +
+        "ORDER BY LatestMessages.id DESC LIMIT $2",
+        [CurrentKey, Limit]
+    );
+
+    return Result.rows.map(Row => ({
+        user: BuildStorySocialUser(Row, CurrentKey),
+        lastMessage: String(Row.last_message || ""),
+        lastMessageFromMe: Row.last_message_from_me === true,
+        lastMessageAt: Row.last_message_at instanceof Date
+            ? Row.last_message_at.toISOString()
+            : (Row.last_message_at || null)
+    }));
+}
+
 function GetPersistentLoginFailureDelay(AccountFailures, IpFailures) {
     const AccountDelay = AccountFailures >= 3 ? Math.min(2000, 200 * (2 ** Math.min(4, AccountFailures - 3))) : 0;
     const IpDelay = IpFailures >= 5 ? Math.min(600, 100 * (2 ** Math.min(3, IpFailures - 5))) : 0;
