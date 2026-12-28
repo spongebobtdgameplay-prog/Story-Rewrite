@@ -48,7 +48,7 @@ assert.ok(RegisteredSurfaceCount >= 30, "All named surface definitions should re
 assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain registered.");
 
 const Css = fs.readFileSync("global-module.css", "utf8");
-assert.match(Css, /data-story-gradient-compositor="global-module"\)\s*\{\s*will-change:\s*opacity;/);
+assert.match(Css, /data-story-gradient-compositor="global-module"\]\)\s*\{\s*will-change:\s*opacity;/);
 assert.match(Css, /data-story-gradient-before="native"\]\)::before/);
 assert.match(Css, /data-story-gradient-after="native"\]\)::after/);
 
