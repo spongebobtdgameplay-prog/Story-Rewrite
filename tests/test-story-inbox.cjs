@@ -19,6 +19,7 @@ function CreateInboxContext(Rows) {
             }
         },
         EnsureStorySocialSchema: async () => {},
+        Date,
         UsernameKey: Value => String(Value || "").trim().toLowerCase(),
         BuildStorySocialUser: (Row, ViewerKey) => ({
             username: Row.username,
