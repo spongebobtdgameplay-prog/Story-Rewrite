@@ -48,7 +48,7 @@ for (const Pattern of [
 
 assert.doesNotMatch(
     Source,
-    /data-story-gradient-compositor|compositedElements|will-change:\\s*opacity/,
+    /data-story-gradient-compositor|compositedElements|will-change:\s*opacity/,
     "The fix must not promote each gradient into an individual compositor layer."
 );
 assert.match(
