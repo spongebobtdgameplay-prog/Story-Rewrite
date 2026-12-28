@@ -66,3 +66,12 @@ test("rejects arguments to the browser session list tool", async () => {
     assert.equal(Result.isError, true);
     assert.match(Result.structuredContent.error, /does not accept arguments/);
 });
+
+
+test("uses persistent shell authentication state as the login success signal", () => {
+    assert.equal(BrowserMcp.IsAuthenticatedShellState({ authenticated: true, route: "main.html" }), true);
+    // A stale auth iframe/URL does not override the shell's authenticated state.
+    assert.equal(BrowserMcp.IsAuthenticatedShellState({ authenticated: true, route: "auth.html" }), true);
+    assert.equal(BrowserMcp.IsAuthenticatedShellState({ authenticated: false, route: "main.html" }), false);
+    assert.equal(BrowserMcp.IsAuthenticatedShellState(null), false);
+});
