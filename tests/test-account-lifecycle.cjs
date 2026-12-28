@@ -46,11 +46,12 @@ test("account deletion is a transactional soft delete and revokes all account cr
     assert.equal(ensured, true);
     assert.equal(fake.wasReleased(), true);
     assert.deepEqual(fake.calls.map(call => call.sql.split(" ")[0]), [
-        "BEGIN", "UPDATE", "UPDATE", "UPDATE", "COMMIT"
+        "BEGIN", "UPDATE", "DELETE", "UPDATE", "UPDATE", "COMMIT"
     ]);
     assert.match(fake.calls[1].sql, /SET deleted_at = COALESCE\(deleted_at, NOW\(\)\)/);
-    assert.match(fake.calls[2].sql, /UPDATE story_rewrite_auth_sessions SET revoked_at/);
-    assert.match(fake.calls[3].sql, /UPDATE story_rewrite_trust_passes SET revoked_at/);
+    assert.match(fake.calls[2].sql, /DELETE FROM story_rewrite_sessions WHERE username_key = \\$1/);
+    assert.match(fake.calls[3].sql, /UPDATE story_rewrite_auth_sessions SET revoked_at/);
+    assert.match(fake.calls[4].sql, /UPDATE story_rewrite_trust_passes SET revoked_at/);
     assert.ok(fake.calls.every(call => !/^DELETE FROM accounts\b/i.test(call.sql)));
 });
 
