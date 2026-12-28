@@ -93,5 +93,7 @@ test("backend patch installs soft deletion, deleted-login rejection, and cookie 
     const patch = fs.readFileSync(path.join(__dirname, "..", "server-v35.js"), "utf8");
     assert.match(patch, /StoryRewriteAccountLifecycle\.softDeleteAccount/);
     assert.match(patch, /deleted_at IS NULL/);
+    const cookiePatch = fs.readFileSync(path.join(__dirname, "..", "server-v32.js"), "utf8");
+    assert.ok(cookiePatch.includes("ClearStoryAuthCookie(Response)"));
     assert.match(patch, /ClearStoryRewriteAuthCookies\(Response\)/);
 });
