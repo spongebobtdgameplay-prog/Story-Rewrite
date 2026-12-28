@@ -18,12 +18,12 @@ Module.prototype._compile = function(Content, Filename) {
         Source = Source.replace(VersionAnchor, "const BackendVersion = 85;");
 
         const LoginAccountAnchor = "            const Account = await GetAccountByUsername(Username);";
-        const LoginAccountReplacement = LoginAccountAnchor + "\\n" + [
+        const LoginAccountReplacement = LoginAccountAnchor + "\n" + [
             "            const ActiveAccount = Account ? await Database.query(",
             "                \"SELECT 1 FROM accounts WHERE account_id = $1 AND deleted_at IS NULL LIMIT 1\",",
             "                [Account.accountId]",
             "            ) : null;"
-        ].join("\\n");
+        ].join("\n");
         if (Source.split(LoginAccountAnchor).length !== 2) {
             throw new Error("server-v35 account lifecycle patch failed: login account anchor.");
         }
@@ -35,12 +35,31 @@ Module.prototype._compile = function(Content, Filename) {
             throw new Error("server-v35 account lifecycle patch failed: deleted-account login guard.");
         }
         Source = Source.replace(LoginFailureAnchor, ActiveLoginFailure);
-        const DeleteAccountQueryAnchor = '            const Result = await Database.query("DELETE FROM accounts WHERE username_key = $1", [Account.usernameKey || UsernameKey(Account.username)]);';
-        const SoftDeleteAccountQuery = '            const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);';
-        if (Source.split(DeleteAccountQueryAnchor).length !== 2) {
-            throw new Error("server-v35 account lifecycle patch failed: account deletion route anchor.");
+        const DeleteAccountStart = '    if (RequestPath === "/api/account" && Request.method === "DELETE") {';
+        const DeleteAccountEnd = '    if (RequestPath === "/api/account/reset" && Request.method === "POST") {';
+        const DeleteAccountStartIndex = Source.indexOf(DeleteAccountStart);
+        const DeleteAccountEndIndex = Source.indexOf(DeleteAccountEnd, DeleteAccountStartIndex + DeleteAccountStart.length);
+        if (DeleteAccountStartIndex < 0 || DeleteAccountEndIndex <= DeleteAccountStartIndex) {
+            throw new Error("server-v35 account lifecycle patch failed: account deletion route boundaries.");
         }
-        Source = Source.replace(DeleteAccountQueryAnchor, SoftDeleteAccountQuery);
+        const SoftDeleteRoute = String.raw`    if (RequestPath === "/api/account" && Request.method === "DELETE") {
+        try {
+            const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);
+            if (Result.rowCount === 0) return SendJson(Response, 404, { error: "Account not found." }, Origin);
+            await Database.query("DELETE FROM story_rewrite_sessions WHERE username_key = $1", [Account.usernameKey || UsernameKey(Account.username)]);
+            RemoveUsernameFromRooms(Account.username);
+            DisconnectDeletedAccountSockets(Account.username);
+            ClearStorySessionCookie(Response);
+            ClearStoryRewriteAuthCookies(Response);
+            return SendJson(Response, 200, { ok: true }, Origin);
+        } catch (Error) {
+            console.error("Account deletion failed", Error);
+            return SendJson(Response, 500, { error: "Could not delete the account." }, Origin);
+        }
+    }
+
+`;
+        Source = Source.slice(0, DeleteAccountStartIndex) + SoftDeleteRoute + Source.slice(DeleteAccountEndIndex);
 
         const DeleteCookieAnchor = "            DisconnectDeletedAccountSockets(Account.username);";
         if (Source.split(DeleteCookieAnchor).length !== 2) {
