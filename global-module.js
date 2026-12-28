@@ -806,8 +806,7 @@
         ".Trail", ".TrailLine", ".TrailDot", ".SceneEyes",
         ".IconBackButton", ".IconNavButton", ".GameBackButton",
         ".PrimaryButton", ".SecondaryButton", ".UiButton",
-        ".WorldTab", ".StageNode", ".BriefingPlay",
-        "button", "a", "input", "select", "textarea", "[role='button']"
+        ".BriefingPlay", "button", "a", "input", "select", "textarea", "[role='button']"
     ].join(", ");
     const GradientSnapshotMaxEntries = 128;
 
@@ -897,7 +896,8 @@
 
     function IsGradientSnapshotCandidate(Element) {
         if (!Element || Element.nodeType !== 1 || Element === Root || !Element.isConnected) return false;
-        if (Element.closest(GradientSnapshotExclusions)) return false;
+        const IsStableChapterMapControl = Element.matches(".WorldTab, .StageNode");
+        if (Element.closest(GradientSnapshotExclusions) && !IsStableChapterMapControl) return false;
         if (Element.id === "StoryGlobalGradientBackdrop") return false;
         if (typeof Element.getClientRects === "function" && Element.getClientRects().length === 0) return false;
         return true;
@@ -1031,8 +1031,9 @@
         return Count;
     }
 
-    function CacheGameScenePseudo(Element, Pseudo) {
-        if (!Element || !Element.isConnected || !Element.classList?.contains("GameScene")) return false;
+    function CacheGradientPseudo(Element, Pseudo) {
+        if (!Element || !Element.isConnected || Element.nodeType !== 1) return false;
+        if (Element.closest(GradientSnapshotExclusions)) return false;
         const Attribute = Pseudo === "::before"
             ? "data-story-gradient-before-cache" : "data-story-gradient-after-cache";
         const Variable = Pseudo === "::before"
@@ -1058,8 +1059,9 @@
             State[Pseudo] = Previous;
             return false;
         }
-        const Width = Math.max(1, Math.min(2048, Math.round(Element.clientWidth || Element.getBoundingClientRect().width || 0)));
-        const Height = Math.max(1, Math.min(2048, Math.round(Element.clientHeight || Element.getBoundingClientRect().height || 0)));
+        const Rect = Element.getBoundingClientRect();
+        const Width = Math.max(1, Math.min(2048, Math.round(Element.clientWidth || Rect.width || 0)));
+        const Height = Math.max(1, Math.min(2048, Math.round(Element.clientHeight || Rect.height || 0)));
         if (!Width || !Height) return false;
         const Padding = {
             top: Math.max(0, parseFloat(Style.paddingTop) || 0),
@@ -1085,18 +1087,18 @@
         return true;
     }
 
-    function CacheGameScenePseudos(Element) {
-        if (!Element?.matches?.(".GameScene")) return 0;
+    function CacheGradientPseudos(Element) {
+        if (!Element || Element.nodeType !== 1) return 0;
         let Count = 0;
-        if (CacheGameScenePseudo(Element, "::before")) Count += 1;
-        if (CacheGameScenePseudo(Element, "::after")) Count += 1;
+        if (CacheGradientPseudo(Element, "::before")) Count += 1;
+        if (CacheGradientPseudo(Element, "::after")) Count += 1;
         return Count;
     }
 
-    function CacheGameScenePseudoTree(Element = document.body) {
+    function CacheGradientPseudoTree(Element = document.body) {
         if (!Element || Element.nodeType !== 1) return 0;
-        let Count = CacheGameScenePseudos(Element);
-        for (const Scene of Element.querySelectorAll(".GameScene")) Count += CacheGameScenePseudos(Scene);
+        let Count = CacheGradientPseudos(Element);
+        for (const Child of Element.querySelectorAll("*")) Count += CacheGradientPseudos(Child);
         return Count;
     }
 
@@ -1106,7 +1108,7 @@
         const RegisteredSurfaces = ApplySurfaceTree(document.body);
         const TaggedElements = TagGradientTree(document.body);
         ApplyGradientSnapshotTree(document.body);
-        CacheGameScenePseudoTree(document.body);
+        CacheGradientPseudoTree(document.body);
         return {
             theme: Root.dataset.storyGradient || "",
             registeredSurfaces: RegisteredSurfaces,
@@ -1226,13 +1228,13 @@
         if (StylesheetChanged) {
             TagGradientTree(document.body);
             ApplyGradientSnapshotTree(document.body, true);
-            CacheGameScenePseudoTree(document.body);
+            CacheGradientPseudoTree(document.body);
         }
         for (const Element of AddedSubtrees) {
             ApplySurfaceTree(Element);
             TagGradientTree(Element);
             ApplyGradientSnapshotTree(Element);
-            CacheGameScenePseudoTree(Element);
+            CacheGradientPseudoTree(Element);
         }
         for (const [Element, AttributeName] of ChangedElements) {
             if (IsGameplayPage && !Element.matches?.(".GameScene, .Overlay")) continue;
@@ -1242,13 +1244,13 @@
             if (!IsGameplayPage || Element.matches?.(".GameScene, .Overlay")) {
                 if (Element.matches?.(".Overlay")) {
                     ApplyGradientSnapshotTree(Element);
-                    CacheGameScenePseudoTree(Element);
+                    CacheGradientPseudoTree(Element);
                 } else RefreshGradientSnapshot(Element, true);
             }
             TagGradientElement(Element);
             if (AttributeName === "class" && Element.classList?.contains("GameScene")) {
                 Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
-                CacheGameScenePseudos(Element);
+                CacheGradientPseudos(Element);
             }
         }
     }
@@ -1258,7 +1260,7 @@
     ApplySurfaceTree(document.body);
     TagGradientTree(document.body);
     ApplyGradientSnapshotTree(document.body);
-    CacheGameScenePseudoTree(document.body);
+    CacheGradientPseudoTree(document.body);
 
     if (typeof MutationObserver === "function" && document.body) {
         const GradientObserver = new MutationObserver(HandleGradientMutations);
