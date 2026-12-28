@@ -41,7 +41,9 @@ for (const Pattern of [
     /Root\.dataset\.storyGradientTagger = "4"/,
     /version: "2\.3\.0"/,
     /ObserverOptions\.attributeFilter = IsGameplayPage/,
-    /GradientSnapshotExclusions/
+    /GradientSnapshotExclusions/,
+    /Element\.matches\("\.WorldTab, \.StageNode"\)/,
+    /function CacheGradientPseudos\(/
 ]) {
     assert.match(Source, Pattern, `Missing gradient stability contract: ${Pattern}`);
 }
@@ -68,8 +70,8 @@ assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain
 
 assert.doesNotMatch(Css, /will-change:\s*opacity/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
-assert.match(Css, /\.GameScene\[data-story-gradient-before-cache="global-module"\]::before/);
-assert.match(Css, /\.GameScene\[data-story-gradient-after-cache="global-module"\]::after/);
+assert.match(Css, /\\[data-story-gradient-before-cache="global-module"\\]::before/);
+assert.match(Css, /\\[data-story-gradient-after-cache="global-module"\\]::after/);
 
 for (const Page of ["main.html", "levels.html", "dialog.html", "multiplayer.html"]) {
     const Html = fs.readFileSync(Page, "utf8");
