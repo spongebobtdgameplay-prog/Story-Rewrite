@@ -184,13 +184,24 @@ function SocialRenderUsers(Users, EmptyMessage = "No matching Story Rewrite user
     }
 
     List.innerHTML = Users.map(function(User) {
-        const Active = String(SocialActiveUsername || "").toLowerCase() === String(User.username).toLowerCase();
+        const Username = String(User.username || "");
+        if (User.deleted) {
+            return '<div class="StorySocialUserButton StorySocialDeletedUser" role="status" aria-label="Account deleted">' +
+                '<span class="StorySocialAvatar" aria-hidden="true">' + SocialInitial(Username) + '</span>' +
+                '<span class="StorySocialUserCopy">' +
+                    '<span class="StorySocialUserName">' + Username + '</span>' +
+                    '<span class="StorySocialUserMeta">Account deleted</span>' +
+                '</span>' +
+            '</div>';
+        }
+
+        const Active = String(SocialActiveUsername || "").toLowerCase() === Username.toLowerCase();
         return '<button class="StorySocialUserButton' + (Active ? ' Active' : '') +
             '" type="button" aria-pressed="' + (Active ? 'true' : 'false') +
-            '" data-social-username="' + String(User.username).replace(/"/g, '&quot;') + '">' +
-            '<span class="StorySocialAvatar" aria-hidden="true">' + SocialInitial(User.username) + '</span>' +
+            '" data-social-username="' + Username.replace(/"/g, '&quot;') + '">' +
+            '<span class="StorySocialAvatar" aria-hidden="true">' + SocialInitial(Username) + '</span>' +
             '<span class="StorySocialUserCopy">' +
-                '<span class="StorySocialUserName">' + String(User.username) + '</span>' +
+                '<span class="StorySocialUserName">' + Username + '</span>' +
                 '<span class="StorySocialUserMeta">' + String(User.userId) + ' · ' + SocialPresenceLabel(User.presence) + '</span>' +
             '</span>' +
             '<span class="StorySocialPresenceDot ' + String(User.presence) + '" aria-label="' + SocialPresenceLabel(User.presence) + '"></span>' +
