@@ -285,7 +285,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
     }
     if (Result.surfaces.some(Surface => Surface.surfaceToken
-        && !/^token-\\d{3}$/.test(Surface.surfaceToken))) {
+        && !/^token-\d{3}$/.test(Surface.surfaceToken))) {
         throw new Error("GlobalModule overwrote authored data-story-gradient surface tokens: "
             + JSON.stringify(Result.surfaces.filter(Surface => Surface.surfaceToken)));
     }
