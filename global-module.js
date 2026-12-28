@@ -143,10 +143,18 @@
 
     function RestoreSurfaceState(Element, State) {
         if (!State) return;
-        for (const [Property, AppliedValue] of Object.entries(State.applied)) {
-            const CurrentValue = Element.style.getPropertyValue(Property);
-            const CurrentPriority = Element.style.getPropertyPriority(Property);
-            if (CurrentValue !== AppliedValue || CurrentPriority) continue;
+        for (const [Property, Applied] of Object.entries(State.applied)) {
+            const Current = {
+                value: Element.style.getPropertyValue(Property),
+                priority: Element.style.getPropertyPriority(Property)
+            };
+            if (Current.value !== Applied.value || Current.priority !== Applied.priority) {
+                // Another script changed this inline declaration after the
+                // gradient engine applied it. Preserve that newer value as the
+                // next restore target instead of overwriting it.
+                State.original[Property] = Current;
+                continue;
+            }
             const Original = State.original[Property] || { value: "", priority: "" };
             if (Original.value) Element.style.setProperty(Property, Original.value, Original.priority);
             else Element.style.removeProperty(Property);
@@ -167,7 +175,13 @@
         const CurrentValue = Element.style.getPropertyValue(Property);
         const CurrentPriority = Element.style.getPropertyPriority(Property);
         if (CurrentValue !== Value || CurrentPriority) Element.style.setProperty(Property, Value);
-        State.applied[Property] = Value;
+        // CSSOM serializes CSS gradients (spacing, colour channels, and
+        // interpolation syntax). Store the serialized declaration so restore
+        // compares like with like in the browser.
+        State.applied[Property] = {
+            value: Element.style.getPropertyValue(Property),
+            priority: Element.style.getPropertyPriority(Property)
+        };
     }
 
     function ApplyRegisteredSurface(Element) {
