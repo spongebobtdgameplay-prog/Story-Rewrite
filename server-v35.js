@@ -109,7 +109,7 @@ Module.prototype._compile = function(Content, Filename) {
 }`;
         Source = Source.slice(0, SocialSearchStartIndex)
             + SocialSearchFunction
-            + Source.slice(SocialSearchEndIndex + "\n\n".length);
+            + Source.slice(SocialSearchEndIndex);
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
         if (Source.split(HttpServerAnchor).length !== 2) {
