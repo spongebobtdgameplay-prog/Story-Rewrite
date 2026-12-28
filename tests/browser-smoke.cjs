@@ -22,12 +22,14 @@ async function StartStaticPreviewServer() {
     const Server = http.createServer(async (Request, Response) => {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
-            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture") {
+            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture" || Url.pathname === "/__game-gradient-fixture") {
                 const FixtureFile = Url.pathname === "/__shell-gradient-fixture"
                     ? "index.html"
                     : (Url.pathname === "/__auth-gradient-fixture"
                         ? "auth.html"
-                        : (Url.pathname === "/__surface-gradient-fixture" ? "social.html" : "main.html"));
+                        : (Url.pathname === "/__surface-gradient-fixture"
+                            ? "social.html"
+                            : (Url.pathname === "/__game-gradient-fixture" ? "dialog.html" : "main.html")));
                 let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
@@ -689,6 +691,81 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     return { initial: Initial, hoverChecks: HoverChecks, resizeChecks: ResizeChecks };
 }
 
+async function InspectGameGradientCoverage(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => window.GlobalModule?.version === "2.1.0"
+            && document.documentElement.dataset.storyGradientTagger === "2",
+        null,
+        { timeout: 10000 }
+    );
+
+    const Result = await Page.evaluate(async () => {
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Style = document.createElement("style");
+        Style.textContent = [
+            "body.GamePage .SmokeSubmenuGradient{background-image:linear-gradient(135deg,#19334a,#10151f)}",
+            "body.GamePage .SmokeSubmenuGradient .BranchChoice::before{content:' ';display:block;width:12px;height:12px;background-image:radial-gradient(circle,#fff,#123456)}"
+        ].join("\n");
+        document.head.appendChild(Style);
+
+        const Scene = document.createElement("div");
+        Scene.className = "GameScene SceneTheme-fromville";
+        Scene.innerHTML = '<div class="SceneAtmosphere"></div><div class="SceneGeometry"></div>';
+        document.body.appendChild(Scene);
+
+        const Submenu = document.createElement("section");
+        Submenu.className = "BranchPanel SmokeSubmenuGradient";
+        Submenu.innerHTML = '<div class="BranchChoices"><button class="BranchChoice">First route</button></div>';
+        document.body.appendChild(Submenu);
+        await WaitForPaint();
+
+        const Choice = Submenu.querySelector(".BranchChoice");
+        const SceneBefore = getComputedStyle(Scene, "::before");
+        const SceneAfter = getComputedStyle(Scene, "::after");
+        const ChoiceBefore = getComputedStyle(Choice, "::before");
+        const State = {
+            isGamePage: document.body.classList.contains("GamePage"),
+            scene: {
+                managed: Scene.dataset.storyGradientManaged === "global-module",
+                before: Scene.dataset.storyGradientBefore === "native",
+                after: Scene.dataset.storyGradientAfter === "native",
+                beforeImage: SceneBefore.backgroundImage,
+                afterImage: SceneAfter.backgroundImage
+            },
+            submenu: {
+                managed: Submenu.dataset.storyGradientManaged === "global-module",
+                compositor: Submenu.dataset.storyGradientCompositor === "global-module",
+                backgroundImage: getComputedStyle(Submenu).backgroundImage
+            },
+            choice: {
+                managed: Choice.dataset.storyGradientManaged === "global-module",
+                before: Choice.dataset.storyGradientBefore === "native",
+                beforeImage: ChoiceBefore.backgroundImage,
+                willChange: ChoiceBefore.willChange
+            }
+        };
+        Scene.remove();
+        Submenu.remove();
+        Style.remove();
+        return State;
+    });
+
+    if (!Result.isGamePage
+        || !Result.scene.managed || !Result.scene.before || !Result.scene.after
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.beforeImage)
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
+        || !Result.submenu.managed || !Result.submenu.compositor
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.submenu.backgroundImage)
+        || !Result.choice.managed || !Result.choice.before
+        || !/radial-gradient\s*\(/i.test(Result.choice.beforeImage)
+        || !Result.choice.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        throw new Error("GlobalModule missed a gameplay scene or submenu gradient: " + JSON.stringify(Result));
+    }
+    return Result;
+}
+
 async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__surface-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
@@ -861,6 +938,9 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
             viewport: { width: 1440, height: 1000 },
             deviceScaleFactor: 1
         });
+        const GameGradientStability = await InspectGameGradientCoverage(SurfaceStabilityPage, PreviewUrl);
+        await SurfaceStabilityPage.screenshot({ path: "browser-artifacts/game-native-gradient-compositor.png", fullPage: true });
+
         const RegisteredSurfaceStability = await InspectRegisteredSurfaceStability(SurfaceStabilityPage, PreviewUrl);
         await SurfaceStabilityPage.screenshot({ path: "browser-artifacts/registered-native-gradient-surfaces.png", fullPage: true });
 
@@ -893,6 +973,7 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
             shellGradientStability: ShellGradientStability,
             authGradientStability: AuthGradientStability,
             registeredSurfaceStability: RegisteredSurfaceStability,
+            gameGradientStability: GameGradientStability,
             liveAuthBackdrop: LiveBackground
         };
         await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));
