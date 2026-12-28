@@ -389,19 +389,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     ];
     const ReferenceSurfaceSnapshots = new Map();
     const GradientSurfaceChecks = [];
-    await Page.mouse.move(1420, 980);
-    for (const Target of GradientPatchTargets) {
-        const Rect = await Page.locator(Target.selector).first().boundingBox();
-        if (!Rect) continue;
-        const Clip = {
-            x: Math.floor(Rect.x + Target.x),
-            y: Math.floor(Rect.y + Target.y),
-            width: Target.width,
-            height: Target.height
-        };
-        ReferenceSurfaceSnapshots.set(Target.selector,
-            await Page.screenshot({ clip: Clip, animations: "disabled" }));
-    }
     try {
         await Page.evaluate(() => {
             document.documentElement.style.scrollBehavior = "auto";
@@ -409,6 +396,21 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             window.scrollTo(0, 0);
         });
         await Page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        // Capture the topbar and main UI only after the vertical scrollbar has
+        // appeared, so before/after clips use exactly the same layout viewport.
+        await Page.mouse.move(1435, 5);
+        for (const Target of GradientPatchTargets) {
+            const Rect = await Page.locator(Target.selector).first().boundingBox();
+            if (!Rect) continue;
+            const Clip = {
+                x: Math.floor(Rect.x + Target.x),
+                y: Math.floor(Rect.y + Target.y),
+                width: Target.width,
+                height: Target.height
+            };
+            ReferenceSurfaceSnapshots.set(Target.selector,
+                await Page.screenshot({ clip: Clip, animations: "disabled" }));
+        }
         ReferenceBackgroundPatch = await Page.screenshot({ clip: BackgroundClip, animations: "disabled" });
         for (const Offset of [80, 160, 240, 320, 400, 480, 560]) {
             await Page.evaluate(async ScrollOffset => {
@@ -423,6 +425,28 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                     + Offset + "px (background patch at viewport " + JSON.stringify(BackgroundClip) + ").");
             }
         }
+        await Page.evaluate(() => window.scrollTo(0, 0));
+        await Page.evaluate(() => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        for (const Target of GradientPatchTargets) {
+            const Reference = ReferenceSurfaceSnapshots.get(Target.selector);
+            if (!Reference) continue;
+            const Rect = await Page.locator(Target.selector).first().boundingBox();
+            if (!Rect) throw new Error("Gradient surface disappeared after scrolling: " + Target.selector);
+            const Clip = {
+                x: Math.floor(Rect.x + Target.x),
+                y: Math.floor(Rect.y + Target.y),
+                width: Target.width,
+                height: Target.height
+            };
+            const AfterScroll = await Page.screenshot({ clip: Clip, animations: "disabled" });
+            const Identical = Reference.equals(AfterScroll);
+            GradientSurfaceChecks.push({ selector: Target.selector, identicalPixels: Identical });
+            if (!Identical) {
+                throw new Error("A text-free home-page gradient patch changed pixels after scrolling: "
+                    + JSON.stringify({ selector: Target.selector, clip: Clip }));
+            }
+        }
     } finally {
         await Page.evaluate(Original => {
             window.scrollTo(0, 0);
@@ -430,28 +454,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             document.documentElement.style.scrollBehavior = Original.scrollBehavior;
         }, OriginalScrollState);
     }
-    await Page.evaluate(() => new Promise(resolve =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    for (const Target of GradientPatchTargets) {
-        const Reference = ReferenceSurfaceSnapshots.get(Target.selector);
-        if (!Reference) continue;
-        const Rect = await Page.locator(Target.selector).first().boundingBox();
-        if (!Rect) throw new Error("Gradient surface disappeared after scrolling: " + Target.selector);
-        const Clip = {
-            x: Math.floor(Rect.x + Target.x),
-            y: Math.floor(Rect.y + Target.y),
-            width: Target.width,
-            height: Target.height
-        };
-        const AfterScroll = await Page.screenshot({ clip: Clip, animations: "disabled" });
-        const Identical = Reference.equals(AfterScroll);
-        GradientSurfaceChecks.push({ selector: Target.selector, identicalPixels: Identical });
-        if (!Identical) {
-            throw new Error("A text-free home-page gradient patch changed pixels after scrolling: "
-                + JSON.stringify({ selector: Target.selector, clip: Clip }));
-        }
-    }
-
     // Hover is a common source of page flashes. Home controls must retain their
     // native hover-state gradients rather than switching renderers.
     for (const Selector of [".TopActions .UiButton", ".HomeActions .PrimaryButton", ".HomeActions .SecondaryButton"]) {
