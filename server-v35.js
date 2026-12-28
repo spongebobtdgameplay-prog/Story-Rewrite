@@ -64,7 +64,7 @@ Module.prototype._compile = function(Content, Filename) {
 
 
         const SocialSearchStart = "async function SearchStorySocialUsers(CurrentUsername, QueryValue) {";
-        const SocialSearchEnd = "\\n}\\n\\nasync function LoadStoryConversation";
+        const SocialSearchEnd = "\n\nasync function LoadStoryConversation";
         const SocialSearchStartIndex = Source.indexOf(SocialSearchStart);
         const SocialSearchEndIndex = Source.indexOf(SocialSearchEnd, SocialSearchStartIndex + SocialSearchStart.length);
         if (SocialSearchStartIndex < 0 || SocialSearchEndIndex <= SocialSearchStartIndex) {
@@ -109,7 +109,7 @@ Module.prototype._compile = function(Content, Filename) {
 }`;
         Source = Source.slice(0, SocialSearchStartIndex)
             + SocialSearchFunction
-            + Source.slice(SocialSearchEndIndex + SocialSearchEnd.length - "\\n\\nasync function LoadStoryConversation".length);
+            + Source.slice(SocialSearchEndIndex + "\n\n".length);
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
         if (Source.split(HttpServerAnchor).length !== 2) {
