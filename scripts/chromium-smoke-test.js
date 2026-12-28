@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 
-// Real production-site browser diagnostics using Chromium hosted on this Render
-// instance. No Browserbase session or mocked DOM is used; this opens the live production site.
+// Real production-site browser diagnostics using the Chromium runtime hosted on this Render instance.
 
 const fs = require("node:fs");
 const os = require("node:os");
