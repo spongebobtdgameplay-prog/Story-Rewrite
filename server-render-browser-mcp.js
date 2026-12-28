@@ -20,6 +20,7 @@ const MAX_SCREENSHOT_BYTES = 1024 * 1024;
 
 let Browser = null;
 let BrowserPromise = null;
+let StartingSession = false;
 let LastStartAt = 0;
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -30,6 +31,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
 
 const TOOL_SCOPES = Object.freeze({
     browser_start_session: "chromium:run",
+    browser_list_sessions: "chromium:read",
     browser_navigate: "chromium:run",
     browser_login_test_account: "chromium:run",
     browser_click: "chromium:run",
@@ -59,6 +61,14 @@ function ToolDefinitions() {
             description: "Starts an isolated headless Chromium browser session on the Story Rewrite Render server. This is the server's own installed Chromium runtime, not Browserbase. The browser starts only when this tool is called. Returns a sessionId for the other browser tools.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             _meta: RunAuth
+        },
+        {
+            name: "browser_list_sessions",
+            title: "List active Render-hosted Chromium sessions",
+            description: "Lists active browser sessions with their session IDs, current Story Rewrite page, and idle/age metadata. Expired or closed pages are removed before listing.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            _meta: ReadAuth,
+            annotations: { readOnlyHint: true }
         },
         {
             name: "browser_navigate",
@@ -307,14 +317,58 @@ async function CloseSession(SessionId) {
 async function PruneExpiredSessions() {
     const Now = Date.now();
     const Expired = [];
+    const BrowserIsConnected = Boolean(Browser?.isConnected?.());
+
     for (const [SessionId, Session] of Sessions) {
+        let PageIsUsable = false;
+        try {
+            PageIsUsable = BrowserIsConnected
+                && !Session.page.isClosed()
+                && Session.context.pages().includes(Session.page);
+        } catch {
+            PageIsUsable = false;
+        }
+
         if (
-            Now - Session.lastUsedAt > IDLE_TIMEOUT_MS
+            !PageIsUsable
+            || Now - Session.lastUsedAt > IDLE_TIMEOUT_MS
             || Now - Session.createdAtMs > MAX_SESSION_AGE_MS
-            || !Session.context.pages().length
         ) Expired.push(SessionId);
     }
+
     for (const SessionId of Expired) await CloseSession(SessionId);
+}
+
+async function ListSessions() {
+    await PruneExpiredSessions();
+    const Now = Date.now();
+    const Items = [];
+
+    for (const Session of Sessions.values()) {
+        let Url = "";
+        let Title = "";
+        try {
+            Url = SafeUrl(Session.page.url());
+            Title = String(await Session.page.title().catch(() => "")).slice(0, 160);
+        } catch {}
+
+        Items.push({
+            sessionId: Session.sessionId,
+            createdAt: Session.createdAt,
+            lastUsedAt: new Date(Session.lastUsedAt).toISOString(),
+            idleMs: Math.max(0, Now - Session.lastUsedAt),
+            ageMs: Math.max(0, Now - Session.createdAtMs),
+            url: Url,
+            title: Title
+        });
+    }
+
+    return {
+        ok: true,
+        activeCount: Items.length,
+        maxSessions: MAX_SESSIONS,
+        sessions: Items
+    };
 }
 
 async function GetSession(SessionId) {
@@ -330,25 +384,48 @@ async function GetSession(SessionId) {
 
 async function StartSession() {
     await PruneExpiredSessions();
+
     if (Sessions.size >= MAX_SESSIONS) {
-        return { ok: false, error: "The Render browser session limit has been reached. Close an existing session first." };
+        const Existing = await ListSessions();
+        return {
+            ok: false,
+            code: "session_limit_reached",
+            error: "The Render browser session limit has been reached.",
+            activeSessions: Existing.sessions,
+            maxSessions: MAX_SESSIONS,
+            nextStep: "Reuse one of the listed sessionIds or close an unused session with browser_close_session."
+        };
     }
 
-    const Now = Date.now();
-    while (StartTimes.length && Now - StartTimes[0] > 60 * 60 * 1000) StartTimes.shift();
-    if (Now - LastStartAt < START_COOLDOWN_MS) {
-        return { ok: false, error: "A browser session was started recently. Wait before starting another." };
+    if (StartingSession) {
+        return { ok: false, code: "session_start_in_progress", error: "A browser session is already starting. Reuse that request instead of starting another." };
+    }
+
+    const BeforeStart = Date.now();
+    while (StartTimes.length && BeforeStart - StartTimes[0] > 60 * 60 * 1000) StartTimes.shift();
+    if (BeforeStart - LastStartAt < START_COOLDOWN_MS) {
+        return {
+            ok: false,
+            code: "start_cooldown",
+            error: "A browser session was started recently.",
+            retryAfterMs: START_COOLDOWN_MS - (BeforeStart - LastStartAt)
+        };
     }
     if (StartTimes.length >= MAX_STARTS_PER_HOUR) {
-        return { ok: false, error: "The browser session start limit has been reached for this hour." };
+        return {
+            ok: false,
+            code: "hourly_start_limit",
+            error: "The browser session start limit has been reached for this hour.",
+            retryAfterMs: 60 * 60 * 1000 - (BeforeStart - StartTimes[0])
+        };
     }
 
-    LastStartAt = Now;
-    StartTimes.push(Now);
+    StartingSession = true;
+    let Context = null;
 
     try {
         const Instance = await EnsureBrowser();
-        const Context = await Instance.newContext({
+        Context = await Instance.newContext({
             viewport: { width: 1280, height: 820 },
             deviceScaleFactor: 1,
             colorScheme: "dark"
@@ -367,16 +444,22 @@ async function StartSession() {
             await Route.continue().catch(() => {});
         });
 
+        const StartedAt = Date.now();
         const SessionId = crypto.randomUUID();
         const Session = {
             sessionId: SessionId,
             context: Context,
             page: Page,
-            createdAt: new Date(Now).toISOString(),
-            createdAtMs: Now,
-            lastUsedAt: Now
+            createdAt: new Date(StartedAt).toISOString(),
+            createdAtMs: StartedAt,
+            lastUsedAt: StartedAt
         };
         Sessions.set(SessionId, Session);
+
+        // Count only successful session creation against cooldown/hourly limits.
+        LastStartAt = StartedAt;
+        StartTimes.push(StartedAt);
+
         return {
             ok: true,
             sessionId: SessionId,
@@ -387,7 +470,10 @@ async function StartSession() {
             maximumLifetimeMinutes: MAX_SESSION_AGE_MS / 60000
         };
     } catch (ErrorValue) {
-        return { ok: false, error: "Could not start Chromium on the Render server: " + SafeError(ErrorValue) };
+        if (Context) await Context.close().catch(() => {});
+        return { ok: false, code: "browser_launch_failed", error: "Could not start Chromium on the Render server: " + SafeError(ErrorValue) };
+    } finally {
+        StartingSession = false;
     }
 }
 
@@ -447,6 +533,11 @@ async function CallTool(Name, Arguments) {
 
     try {
         if (!IsTool(Name)) return TextToolResult({ ok: false, error: "Unknown Render browser tool." }, true);
+
+        if (Name === "browser_list_sessions") {
+            if (Object.keys(Args).length) return TextToolResult({ ok: false, error: "This tool does not accept arguments." }, true);
+            return TextToolResult(await ListSessions());
+        }
 
         if (Name === "browser_start_session") {
             if (Object.keys(Args).length) return TextToolResult({ ok: false, error: "This tool does not accept arguments." }, true);

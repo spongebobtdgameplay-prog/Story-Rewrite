@@ -118,6 +118,7 @@ test("serves current MCP tools/list over Streamable HTTP", async () => {
         "get_chromium_test_report",
         "get_chromium_test_screenshot",
         "browser_start_session",
+        "browser_list_sessions",
         "browser_navigate",
         "browser_login_test_account",
         "browser_click",

@@ -75,6 +75,7 @@ The backend's existing Playwright and `@sparticuz/chromium` installation runs th
 Browser sessions are started only when `browser_start_session` is called. The MCP browser tools are:
 
 - `browser_start_session` — start an isolated Render-hosted Chromium session and return its `sessionId`
+- `browser_list_sessions` — recover active session IDs and inspect their current page/idle state without starting another browser
 - `browser_navigate` — navigate to an approved Story Rewrite HTTPS page
 - `browser_login_test_account` — explicitly sign in using `CHROMIUM_TEST_USERNAME` and `CHROMIUM_TEST_PASSWORD` stored on Render; credentials are never returned to the MCP client
 - `browser_click`, `browser_fill`, and `browser_press` — interact with page elements by CSS selector
@@ -82,7 +83,7 @@ Browser sessions are started only when `browser_start_session` is called. The MC
 - `browser_screenshot` — return a screenshot as MCP image content
 - `browser_close_session` — close the browser session and release its resources
 
-Navigation is restricted to `storyrewritegame.com`, `www.storyrewritegame.com`, and `story-rewrite-iota.vercel.app` over HTTPS. The server permits at most two active sessions per instance. Sessions expire after 20 minutes idle or two hours total; a Render restart clears active in-memory browser sessions. Browser launch is on demand: no browser test or browser session is started during server startup.
+Navigation is restricted to `storyrewritegame.com`, `www.storyrewritegame.com`, and `story-rewrite-iota.vercel.app` over HTTPS. The server permits at most two active sessions per instance. Sessions expire after 20 minutes idle or two hours total; a Render restart clears active in-memory browser sessions. Closed pages and contexts are now pruned automatically, and `browser_list_sessions` exposes current session IDs so an existing session can be reused or explicitly closed instead of filling both slots with unreachable sessions. Browser launch is on demand: no browser test or browser session is started during server startup.
 
 ## Remote Chromium MCP endpoint
 
