@@ -22,10 +22,12 @@ async function StartStaticPreviewServer() {
     const Server = http.createServer(async (Request, Response) => {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
-            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture") {
+            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture") {
                 const FixtureFile = Url.pathname === "/__shell-gradient-fixture"
                     ? "index.html"
-                    : (Url.pathname === "/__auth-gradient-fixture" ? "auth.html" : "main.html");
+                    : (Url.pathname === "/__auth-gradient-fixture"
+                        ? "auth.html"
+                        : (Url.pathname === "/__surface-gradient-fixture" ? "social.html" : "main.html"));
                 let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
@@ -181,7 +183,10 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             };
         };
 
-        const Surfaces = [...document.querySelectorAll("[data-story-gradient]")]
+        const Surfaces = [...document.querySelectorAll(
+                ".TopBar, .BrandMark, .TopActions .UiButton, .HomeHero, .HomeHeroGlow, " +
+                ".HomeActions .PrimaryButton, .HomeActions .SecondaryButton, .StatCard"
+            )]
             .filter(Element => Element !== document.documentElement && Element !== Backdrop)
             .map(Element => {
                 const Style = getComputedStyle(Element);
@@ -581,7 +586,10 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
             const Diagnostics = await StabilityPage.evaluate(() => ({
                 theme: document.body?.dataset.storyGradientTheme || "",
                 rasterizedElements: window.GlobalModule?.gradients?.rasterizedElements?.() ?? -1,
-                surfaces: [...document.querySelectorAll("[data-story-gradient]")]
+                surfaces: [...document.querySelectorAll(
+                ".TopBar, .BrandMark, .TopActions .UiButton, .HomeHero, .HomeHeroGlow, " +
+                ".HomeActions .PrimaryButton, .HomeActions .SecondaryButton, .StatCard"
+            )]
                     .filter(Element => Element !== document.documentElement && Element.id !== "StoryGlobalGradientBackdrop")
                     .map(Element => {
                     const Style = getComputedStyle(Element);
