@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const { HandleMcpRequest } = require("../server-chromium-mcp.js");
-const { HandleOAuthRequest, IsAuthorizationFlowBound } = require("../server-chromium-oauth.js");
+const { HandleOAuthRequest, IsAuthorizationFlowBound, IsAllowedRedirectUri } = require("../server-chromium-oauth.js");
 
 process.env.NODE_ENV = "test";
 process.env.STORY_REWRITE_MCP_TOKEN = "srmcp-test-token-012345678901234567890123456789";
@@ -249,6 +249,15 @@ test("rejects OAuth form submissions without the matching per-flow cookie", () =
     assert.equal(IsAuthorizationFlowBound({
         headers: { cookie: "story_rewrite_mcp_oauth_flow=" + FlowId }
     }, "invalid-flow"), false);
+});
+
+test("allows Claude's exact hosted MCP OAuth callback while rejecting lookalikes", () => {
+    assert.equal(IsAllowedRedirectUri("https://claude.ai/api/mcp/auth_callback"), true);
+    assert.equal(IsAllowedRedirectUri("https://claude.ai.evil.example/api/mcp/auth_callback"), false);
+    assert.equal(IsAllowedRedirectUri("https://claude.ai/api/mcp/other"), false);
+    assert.equal(IsAllowedRedirectUri("https://claude.ai:8443/api/mcp/auth_callback"), false);
+    assert.equal(IsAllowedRedirectUri("https://chatgpt.com/connector_platform_oauth_redirect"), true);
+    assert.equal(IsAllowedRedirectUri("http://127.0.0.1:6274/callback"), true);
 });
 
 test("publishes protected-resource and authorization-server metadata", async () => {
