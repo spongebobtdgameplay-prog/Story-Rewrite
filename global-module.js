@@ -744,9 +744,11 @@
         }
     }
 
-    // This is optional diagnostic metadata. It never changes how a gradient is drawn.
+    // Discover native CSS gradients across every page, including gameplay and
+    // dynamically-created submenu nodes. This is a browser-compositor hint only:
+    // the module never replaces a gradient or mutates its visual CSS declaration.
     function TagGradientElement(Element) {
-        if (!Element || Element.nodeType !== 1) return;
+        if (!Element || Element.nodeType !== 1) return false;
         const Style = window.getComputedStyle(Element);
         const OwnTag = IsCssGradientImage(Style.backgroundImage) ? "native" : "";
         const BeforeStyle = window.getComputedStyle(Element, "::before");
@@ -755,22 +757,29 @@
         const AfterStyle = window.getComputedStyle(Element, "::after");
         const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             && IsCssGradientImage(AfterStyle.backgroundImage) ? "native" : "";
+        const HasGradient = Boolean(OwnTag || BeforeTag || AfterTag);
+        const IsCompositorHost = Boolean(OwnTag)
+            && Element !== Root
+            && Element !== document.body
+            && Element.id !== "StoryGlobalGradientBackdrop";
 
+        // data-story-gradient is reserved for authored surface tokens such as
+        // "token-001". Never overwrite application-owned semantic metadata.
         if (Element === Root) SetGradientTag(Element, "data-story-gradient-root", OwnTag);
-        else SetGradientTag(Element, "data-story-gradient", OwnTag);
         SetGradientTag(Element, "data-story-gradient-before", BeforeTag);
         SetGradientTag(Element, "data-story-gradient-after", AfterTag);
         SetGradientTag(Element, "data-story-gradient-managed",
-            OwnTag || BeforeTag || AfterTag ? "global-module" : "");
+            HasGradient ? "global-module" : "");
+        SetGradientTag(Element, "data-story-gradient-compositor",
+            IsCompositorHost ? "global-module" : "");
+        return HasGradient;
     }
 
-    function TagGradientTree(Element = Root) {
+    function TagGradientTree(Element = document.body || Root) {
         if (!Element || Element.nodeType !== 1) return 0;
-        TagGradientElement(Element);
-        let Count = Element.hasAttribute("data-story-gradient-managed") ? 1 : 0;
+        let Count = TagGradientElement(Element) ? 1 : 0;
         for (const Child of Element.querySelectorAll("*")) {
-            TagGradientElement(Child);
-            if (Child.hasAttribute("data-story-gradient-managed")) Count += 1;
+            if (TagGradientElement(Child)) Count += 1;
         }
         return Count;
     }
@@ -779,15 +788,18 @@
         ApplyTheme();
         EnsureGlobalGradientBackdrop();
         const RegisteredSurfaces = ApplySurfaceTree(document.body);
+        const TaggedElements = TagGradientTree(document.body);
         return {
             theme: Root.dataset.storyGradient || "",
             registeredSurfaces: RegisteredSurfaces,
+            taggedElements: TaggedElements,
+            compositedElements: document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
             rasterizedElements: 0
         };
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.0.0",
+        version: "2.1.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -801,19 +813,32 @@
             surfaceThemes: () => Array.from(SurfaceRegistry.keys()),
             tag: TagGradientTree,
             taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
+            compositedElements: () => document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
             rasterizedElements: () => 0
         })
     });
 
     function HandleGradientMutations(Records) {
         let ThemeChanged = false;
+        let StylesheetChanged = false;
         const AddedSubtrees = new Set();
         const ChangedElements = new Set();
 
         for (const Record of Records) {
             if (Record.type === "childList") {
+                if (Record.target?.nodeType === 1
+                    && (Record.target.matches("style") || Record.target.matches('link[rel="stylesheet"]'))) {
+                    StylesheetChanged = true;
+                }
                 for (const Added of Record.addedNodes) {
-                    if (Added.nodeType === 1) AddedSubtrees.add(Added);
+                    if (Added.nodeType !== 1) continue;
+                    AddedSubtrees.add(Added);
+                    if (Added.matches("style, link[rel='stylesheet']")) {
+                        StylesheetChanged = true;
+                        if (Added.matches("link[rel='stylesheet']")) {
+                            Added.addEventListener("load", () => TagGradientTree(document.body), { once: true });
+                        }
+                    }
                 }
                 continue;
             }
@@ -824,8 +849,15 @@
                 ThemeChanged = true;
                 continue;
             }
-
+            if (Record.target === Root || Record.target === document.body
+                || (Record.target.nodeType === 1
+                    && Record.target.matches("style, link[rel='stylesheet']")
+                    && (Record.attributeName === "href" || Record.attributeName === "rel"))) {
+                StylesheetChanged = true;
+                continue;
+            }
             if (Record.attributeName === "class"
+                || Record.attributeName === "style"
                 || Record.attributeName === "data-story-gradient-surface") {
                 ChangedElements.add(Record.target);
             }
@@ -838,11 +870,19 @@
             const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
             if (Backdrop) Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
             if (PreviousTheme !== CurrentTheme) ApplySurfaceTree(document.body);
+            StylesheetChanged = true;
         }
 
-        for (const Element of AddedSubtrees) ApplySurfaceTree(Element);
+        if (StylesheetChanged) TagGradientTree(document.body);
+        for (const Element of AddedSubtrees) {
+            ApplySurfaceTree(Element);
+            TagGradientTree(Element);
+        }
         for (const Element of ChangedElements) {
             ApplyRegisteredSurface(Element);
+            // Class and inline custom-property changes can affect descendant
+            // gradients through inherited CSS selectors/variables.
+            TagGradientTree(Element);
             if (Element.classList?.contains("GameScene")) {
                 Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
             }
@@ -852,16 +892,27 @@
     ApplyTheme();
     EnsureGlobalGradientBackdrop();
     ApplySurfaceTree(document.body);
+    TagGradientTree(document.body);
+
+    let GradientResizeFrame = 0;
+    function HandleGradientViewportChange() {
+        if (GradientResizeFrame) return;
+        GradientResizeFrame = window.requestAnimationFrame(() => {
+            GradientResizeFrame = 0;
+            TagGradientTree(document.body);
+        });
+    }
+    window.addEventListener("resize", HandleGradientViewportChange, { passive: true });
 
     if (typeof MutationObserver === "function" && document.body) {
         const GradientObserver = new MutationObserver(HandleGradientMutations);
-        GradientObserver.observe(document.body, {
+        GradientObserver.observe(Root, {
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ["class", "data-story-gradient-theme", "data-story-gradient-surface"]
+            attributeFilter: ["class", "style", "data-story-gradient-theme", "data-story-gradient-surface", "href", "rel"]
         });
     }
 
-    Root.dataset.storyGradientTagger = "1";
+    Root.dataset.storyGradientTagger = "2";
 })();

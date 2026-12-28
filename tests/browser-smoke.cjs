@@ -22,12 +22,14 @@ async function StartStaticPreviewServer() {
     const Server = http.createServer(async (Request, Response) => {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
-            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture") {
+            if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture" || Url.pathname === "/__game-gradient-fixture") {
                 const FixtureFile = Url.pathname === "/__shell-gradient-fixture"
                     ? "index.html"
                     : (Url.pathname === "/__auth-gradient-fixture"
                         ? "auth.html"
-                        : (Url.pathname === "/__surface-gradient-fixture" ? "social.html" : "main.html"));
+                        : (Url.pathname === "/__surface-gradient-fixture"
+                            ? "social.html"
+                            : (Url.pathname === "/__game-gradient-fixture" ? "dialog.html" : "main.html")));
                 let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
@@ -152,6 +154,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             cssImports: GlobalCssCount,
             scriptImports: GlobalScriptCount,
             backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
+            taggedGradientElements: window.GlobalModule?.gradients?.taggedElements?.() ?? -1,
+            compositedGradientElements: window.GlobalModule?.gradients?.compositedElements?.() ?? -1,
             repairAvailable: typeof window.GlobalModule?.gradients?.repair === "function"
         };
         const InitialRect = Backdrop.getBoundingClientRect();
@@ -205,6 +209,9 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 return {
                     name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
                     backgroundImage: Style.backgroundImage,
+                    surfaceToken: Element.getAttribute("data-story-gradient") || "",
+                    managed: Element.dataset.storyGradientManaged === "global-module",
+                    compositor: Element.dataset.storyGradientCompositor === "global-module",
                     renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
                     nativeGradient: IsGradient(Style.backgroundImage)
                 };
@@ -226,6 +233,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 count: Elements.length,
                 native: Elements.length > 0 && Elements.every(Element =>
                     Element.dataset.storyGradientRendered !== "global-module"
+                    && Element.dataset.storyGradientCompositor === "global-module"
                     && IsGradient(getComputedStyle(Element).backgroundImage)
                 )
             };
@@ -255,8 +263,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.0.0"
-        || Result.globalModule.startupMarker !== "1"
+    if (Result.globalModule.version !== "2.1.0"
+        || Result.globalModule.startupMarker !== "2"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -269,6 +277,19 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             cached: Result.rasterizedElements,
             surfaces: Result.surfaces
         }));
+    }
+    const UntaggedNativeSurfaces = Result.surfaces.filter(Surface =>
+        Surface.nativeGradient && (!Surface.managed || !Surface.compositor)
+    );
+    if (UntaggedNativeSurfaces.length || Result.globalModule.taggedGradientElements < 1
+        || Result.globalModule.compositedGradientElements < 1) {
+        throw new Error("GlobalModule did not discover and compositor-register every main-page CSS gradient: "
+            + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
+    }
+    if (Result.surfaces.some(Surface => Surface.surfaceToken
+        && !/^token-\d{3}$/.test(Surface.surfaceToken))) {
+        throw new Error("GlobalModule overwrote authored data-story-gradient surface tokens: "
+            + JSON.stringify(Result.surfaces.filter(Surface => Surface.surfaceToken)));
     }
     for (const Surface of Result.surfaces) {
         if (Surface.renderedByGlobalModule || !Surface.nativeGradient) {
@@ -290,6 +311,61 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     }
     if (!Result.backdrop.scrollStable) {
         throw new Error("Home gradient backdrop shifted during document scrolling: " + JSON.stringify(Result.backdrop));
+    }
+
+    const DynamicGradientCoverage = await Page.evaluate(async () => {
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Style = document.createElement("style");
+        Style.textContent = ".SmokePseudoGradient::before{content:\" \";display:block;width:20px;height:20px;background-image:linear-gradient(45deg,#123456,#654321)}";
+        document.head.appendChild(Style);
+
+        const Inline = document.createElement("div");
+        Inline.id = "SmokeInlineGradient";
+        Inline.style.backgroundImage = "linear-gradient(45deg, #123456, #654321)";
+        document.body.appendChild(Inline);
+        await WaitForPaint();
+        const InlineInitial = {
+            managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositor: Inline.dataset.storyGradientCompositor === "global-module",
+            backgroundImage: getComputedStyle(Inline).backgroundImage,
+            willChange: getComputedStyle(Inline).willChange
+        };
+        Inline.style.backgroundImage = "radial-gradient(circle, #123456, #654321)";
+        await WaitForPaint();
+        const InlineUpdated = {
+            managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositor: Inline.dataset.storyGradientCompositor === "global-module",
+            backgroundImage: getComputedStyle(Inline).backgroundImage,
+            willChange: getComputedStyle(Inline).willChange
+        };
+
+        const Pseudo = document.createElement("div");
+        Pseudo.id = "SmokePseudoGradient";
+        Pseudo.className = "SmokePseudoGradient";
+        document.body.appendChild(Pseudo);
+        await WaitForPaint();
+        const PseudoResult = {
+            managed: Pseudo.dataset.storyGradientManaged === "global-module",
+            beforeTag: Pseudo.dataset.storyGradientBefore === "native",
+            backgroundImage: getComputedStyle(Pseudo, "::before").backgroundImage,
+            willChange: getComputedStyle(Pseudo, "::before").willChange
+        };
+        Inline.remove();
+        Pseudo.remove();
+        Style.remove();
+        return { inlineInitial: InlineInitial, inlineUpdated: InlineUpdated, pseudo: PseudoResult };
+    });
+    if (!DynamicGradientCoverage.inlineInitial.managed
+        || !DynamicGradientCoverage.inlineInitial.compositor
+        || !DynamicGradientCoverage.inlineInitial.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+        || !DynamicGradientCoverage.inlineUpdated.managed
+        || !DynamicGradientCoverage.inlineUpdated.compositor
+        || !DynamicGradientCoverage.pseudo.managed
+        || !DynamicGradientCoverage.pseudo.beforeTag
+        || !DynamicGradientCoverage.pseudo.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        throw new Error("GlobalModule missed a newly inserted, inline-updated, or pseudo-element gradient: "
+            + JSON.stringify(DynamicGradientCoverage));
     }
 
     const OriginalScrollState = await Page.evaluate(() => ({
@@ -615,6 +691,81 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
     return { initial: Initial, hoverChecks: HoverChecks, resizeChecks: ResizeChecks };
 }
 
+async function InspectGameGradientCoverage(Page, BaseUrl) {
+    await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await Page.waitForFunction(
+        () => window.GlobalModule?.version === "2.1.0"
+            && document.documentElement.dataset.storyGradientTagger === "2",
+        null,
+        { timeout: 10000 }
+    );
+
+    const Result = await Page.evaluate(async () => {
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const Style = document.createElement("style");
+        Style.textContent = [
+            "body.GamePage .SmokeSubmenuGradient{background-image:linear-gradient(135deg,#19334a,#10151f)}",
+            "body.GamePage .SmokeSubmenuGradient .BranchChoice::before{content:' ';display:block;width:12px;height:12px;background-image:radial-gradient(circle,#fff,#123456)}"
+        ].join("\n");
+        document.head.appendChild(Style);
+
+        const Scene = document.createElement("div");
+        Scene.className = "GameScene SceneTheme-fromville";
+        Scene.innerHTML = '<div class="SceneAtmosphere"></div><div class="SceneGeometry"></div>';
+        document.body.appendChild(Scene);
+
+        const Submenu = document.createElement("section");
+        Submenu.className = "BranchPanel SmokeSubmenuGradient";
+        Submenu.innerHTML = '<div class="BranchChoices"><button class="BranchChoice">First route</button></div>';
+        document.body.appendChild(Submenu);
+        await WaitForPaint();
+
+        const Choice = Submenu.querySelector(".BranchChoice");
+        const SceneBefore = getComputedStyle(Scene, "::before");
+        const SceneAfter = getComputedStyle(Scene, "::after");
+        const ChoiceBefore = getComputedStyle(Choice, "::before");
+        const State = {
+            isGamePage: document.body.classList.contains("GamePage"),
+            scene: {
+                managed: Scene.dataset.storyGradientManaged === "global-module",
+                before: Scene.dataset.storyGradientBefore === "native",
+                after: Scene.dataset.storyGradientAfter === "native",
+                beforeImage: SceneBefore.backgroundImage,
+                afterImage: SceneAfter.backgroundImage
+            },
+            submenu: {
+                managed: Submenu.dataset.storyGradientManaged === "global-module",
+                compositor: Submenu.dataset.storyGradientCompositor === "global-module",
+                backgroundImage: getComputedStyle(Submenu).backgroundImage
+            },
+            choice: {
+                managed: Choice.dataset.storyGradientManaged === "global-module",
+                before: Choice.dataset.storyGradientBefore === "native",
+                beforeImage: ChoiceBefore.backgroundImage,
+                willChange: ChoiceBefore.willChange
+            }
+        };
+        Scene.remove();
+        Submenu.remove();
+        Style.remove();
+        return State;
+    });
+
+    if (!Result.isGamePage
+        || !Result.scene.managed || !Result.scene.before || !Result.scene.after
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.beforeImage)
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
+        || !Result.submenu.managed || !Result.submenu.compositor
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.submenu.backgroundImage)
+        || !Result.choice.managed || !Result.choice.before
+        || !/radial-gradient\s*\(/i.test(Result.choice.beforeImage)
+        || !Result.choice.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        throw new Error("GlobalModule missed a gameplay scene or submenu gradient: " + JSON.stringify(Result));
+    }
+    return Result;
+}
+
 async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__surface-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
@@ -787,6 +938,9 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
             viewport: { width: 1440, height: 1000 },
             deviceScaleFactor: 1
         });
+        const GameGradientStability = await InspectGameGradientCoverage(SurfaceStabilityPage, PreviewUrl);
+        await SurfaceStabilityPage.screenshot({ path: "browser-artifacts/game-native-gradient-compositor.png", fullPage: true });
+
         const RegisteredSurfaceStability = await InspectRegisteredSurfaceStability(SurfaceStabilityPage, PreviewUrl);
         await SurfaceStabilityPage.screenshot({ path: "browser-artifacts/registered-native-gradient-surfaces.png", fullPage: true });
 
@@ -819,6 +973,7 @@ async function InspectRegisteredSurfaceStability(Page, BaseUrl) {
             shellGradientStability: ShellGradientStability,
             authGradientStability: AuthGradientStability,
             registeredSurfaceStability: RegisteredSurfaceStability,
+            gameGradientStability: GameGradientStability,
             liveAuthBackdrop: LiveBackground
         };
         await fs.writeFile("browser-artifacts/results.json", JSON.stringify(Results, null, 2));

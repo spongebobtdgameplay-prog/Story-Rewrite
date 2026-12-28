@@ -24,7 +24,7 @@ Story Rewrite is a browser puzzle game where players cross out sentences to chan
 
 ## Gradient rendering
 
-GlobalModule uses one native-CSS rendering path. Registered multi-layer surfaces are compiled to CSS linear/radial gradients; one MutationObserver reconciles inserted surfaces and page-theme changes. Gradients are not copied to canvas/PNG images, swapped on hover or focus, or repainted on resize. Gameplay scene and board gradients remain native CSS as well.
+GlobalModule provides one page-wide native-CSS gradient discovery and compositor-registration path. It scans element backgrounds and visible ::before/::after layers on startup, then reconciles inserted nodes, class changes, inline style changes, theme changes, and added stylesheets through one MutationObserver. Gradient surfaces receive a compositor hint without replacing their native CSS backgrounds, changing authored data-story-gradient tokens, or creating transformed containing blocks for fixed descendants. The named surface registry remains available for theme-specific templates, but it is no longer required for a gradient to be discovered. No canvas/PNG rasterization or hover/focus background swaps are used.
 
 ## Run the full game locally
 
