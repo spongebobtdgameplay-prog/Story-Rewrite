@@ -371,6 +371,8 @@ function AttachVisualTrace(Frame) {
                         /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(getComputedStyle(Element).backgroundImage)
                     ).length,
                     decodedElementSnapshots: document.querySelectorAll('[data-story-gradient-cache="ready"]').length,
+                sharedBackdropCached: Boolean(document.querySelector('body > .StoryGlobalGradientBackdrop[data-story-gradient-cache="ready"]')),
+                    sharedBackdropCached: Boolean(document.querySelector('body > .StoryGlobalGradientBackdrop[data-story-gradient-cache="ready"]')),
                     cachedBeforePseudoLayers: document.querySelectorAll('[data-story-gradient-before-cache="global-module"]').length,
                     cachedAfterPseudoLayers: document.querySelectorAll('[data-story-gradient-after-cache="global-module"]').length,
                     nativeScenePseudoGradients: GradientElements.reduce((Count, Element) => {
