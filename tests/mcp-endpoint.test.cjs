@@ -100,6 +100,24 @@ test("rejects unapproved Origin values", async () => {
     assert.equal(Result.status, 403);
 });
 
+test("allows the Claude connector origin from the production default allowlist", async () => {
+    const PreviousOrigins = process.env.STORY_REWRITE_MCP_ORIGINS;
+    delete process.env.STORY_REWRITE_MCP_ORIGINS;
+    try {
+        const Result = await Post({
+            jsonrpc: "2.0",
+            id: 21,
+            method: "tools/list",
+            params: { _meta: ModernMeta() }
+        }, { Origin: "https://claude.ai" });
+        assert.equal(Result.status, 200);
+        assert.equal(Result.headers.get("access-control-allow-origin"), "https://claude.ai");
+    } finally {
+        if (PreviousOrigins === undefined) delete process.env.STORY_REWRITE_MCP_ORIGINS;
+        else process.env.STORY_REWRITE_MCP_ORIGINS = PreviousOrigins;
+    }
+});
+
 test("serves current MCP tools/list over Streamable HTTP", async () => {
     const Result = await Post({
         jsonrpc: "2.0",
