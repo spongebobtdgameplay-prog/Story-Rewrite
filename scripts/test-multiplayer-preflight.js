@@ -81,11 +81,31 @@ Assert(
     ChapterEndStart >= 0
         && ChapterEndEnd > ChapterEndStart
         && ChapterEnd.includes("RenderChapterEndingScene();")
-        && !ChapterEnd.includes("ChapterArt").includes("innerHTML")
+        && !ChapterEnd.includes("innerHTML")
         && ChapterScene.includes("if (!Scene)")
         && ChapterScene.includes('Container.innerHTML = BuildSceneVisual("chapter")')
         && ChapterScene.includes('UpdateSceneVisual(Scene, "chapter")'),
     "Chapter-ending artwork must stay mounted and update its native gradient scene in place."
+);
+
+
+
+const WorldRailStart = Levels.indexOf("function RenderWorldRail()");
+const WorldRailEnd = Levels.indexOf("\nfunction RenderSelectedWorld", WorldRailStart);
+const WorldRail = Levels.slice(WorldRailStart, WorldRailEnd);
+const OverviewStart = Levels.indexOf("function RenderOverviewStats()");
+const OverviewEnd = Levels.indexOf("\nfunction RenderWorldRail", OverviewStart);
+const Overview = Levels.slice(OverviewStart, OverviewEnd);
+Assert(
+    WorldRailStart >= 0
+        && WorldRailEnd > WorldRailStart
+        && !WorldRail.includes("Rail.innerHTML")
+        && WorldRail.includes("const ExistingTabs = new Map")
+        && WorldRail.includes("Rail.insertBefore(Button, CurrentPosition)")
+        && WorldRail.includes('Rail.addEventListener("click"')
+        && Overview.includes("const RetainedKeys = new Set()")
+        && !Overview.includes("Container.innerHTML"),
+    "Returning to the chapter map must preserve existing world-tab and overview gradient surfaces."
 );
 
 
