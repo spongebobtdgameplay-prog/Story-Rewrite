@@ -55,7 +55,7 @@ test("LoadStoryInbox returns conversation summaries in the shape used by SocialR
     assert.equal(Result[0].lastMessageFromMe, false);
     assert.equal(Result[0].lastMessageAt, Timestamp.toISOString());
     assert.equal(Context.Calls.length, 1);
-    assert.deepEqual(Context.Calls[0].values, ["alice", 20]);
+    assert.deepEqual(Array.from(Context.Calls[0].values), ["alice", 20]);
 });
 
 test("LoadStoryInbox bounds its limit and excludes deleted users in SQL", async () => {
