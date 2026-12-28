@@ -17,21 +17,24 @@ Module.prototype._compile = function(Content, Filename) {
         }
         Source = Source.replace(VersionAnchor, "const BackendVersion = 85;");
 
-        const AccountLookupAnchor = [
-            "         FROM accounts",
-            "         WHERE username_key = $1",
-            "         LIMIT 1`,"
-        ].join("\n");
-        const ActiveAccountLookup = [
-            "         FROM accounts",
-            "         WHERE username_key = $1 AND deleted_at IS NULL",
-            "         LIMIT 1`,"
-        ].join("\n");
-        if (Source.split(AccountLookupAnchor).length !== 2) {
-            throw new Error("server-v35 account lifecycle patch failed: active account lookup anchor.");
+        const LoginAccountAnchor = "            const Account = await GetAccountByUsername(Username);";
+        const LoginAccountReplacement = LoginAccountAnchor + "\\n" + [
+            "            const ActiveAccount = Account ? await Database.query(",
+            "                \"SELECT 1 FROM accounts WHERE account_id = $1 AND deleted_at IS NULL LIMIT 1\",",
+            "                [Account.accountId]",
+            "            ) : null;"
+        ].join("\\n");
+        if (Source.split(LoginAccountAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: login account anchor.");
         }
-        Source = Source.replace(AccountLookupAnchor, ActiveAccountLookup);
+        Source = Source.replace(LoginAccountAnchor, LoginAccountReplacement);
 
+        const LoginFailureAnchor = "            if (!Account || !UsernameIsValid || !PasswordIsValid || !PasswordMatchesResult) {";
+        const ActiveLoginFailure = "            if (!Account || !ActiveAccount?.rowCount || !UsernameIsValid || !PasswordIsValid || !PasswordMatchesResult) {";
+        if (Source.split(LoginFailureAnchor).length !== 2) {
+            throw new Error("server-v35 account lifecycle patch failed: deleted-account login guard.");
+        }
+        Source = Source.replace(LoginFailureAnchor, ActiveLoginFailure);
         const DeleteAccountQueryAnchor = '            const Result = await Database.query("DELETE FROM accounts WHERE username_key = $1", [Account.usernameKey || UsernameKey(Account.username)]);';
         const SoftDeleteAccountQuery = '            const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);';
         if (Source.split(DeleteAccountQueryAnchor).length !== 2) {
