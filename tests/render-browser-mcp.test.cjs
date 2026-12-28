@@ -24,6 +24,13 @@ test("defines on-demand tools for the Render-hosted Chromium browser", () => {
     assert.equal(BrowserMcp.RequiredScope("browser_start_session"), "chromium:run");
     assert.equal(BrowserMcp.RequiredScope("browser_list_sessions"), "chromium:read");
     assert.equal(BrowserMcp.RequiredScope("browser_observe"), "chromium:read");
+    const StartDescription = Tools.find(Tool => Tool.name === "browser_start_session").description;
+    const LoginDescription = Tools.find(Tool => Tool.name === "browser_login_test_account").description;
+    const NavigateDescription = Tools.find(Tool => Tool.name === "browser_navigate").description;
+    assert.match(StartDescription, /immediately call browser_login_test_account/);
+    assert.match(LoginDescription, /browser_navigate is not needed first/);
+    assert.match(LoginDescription, /browser_observe and browser_screenshot/);
+    assert.match(NavigateDescription, /call browser_login_test_account directly/);
 });
 
 test("allows only HTTPS Story Rewrite navigation origins", () => {

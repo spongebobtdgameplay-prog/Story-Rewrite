@@ -8,7 +8,7 @@
         "dev": "node server.js",
         "check:syntax": "node scripts/check-syntax.js",
         "test:browser:chromium": "node scripts/chromium-smoke-test.js",
-        "test:mcp:protocol": "node --test tests/mcp-endpoint.test.cjs tests/render-browser-mcp.test.cjs"
+        "test:mcp:protocol": "node --test tests/mcp-endpoint.test.cjs tests/render-browser-mcp.test.cjs tests/test-story-inbox.cjs"
     },
     "engines": {
         "node": ">=20"
