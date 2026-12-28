@@ -46,7 +46,7 @@ Module.prototype._compile = function(Content, Filename) {
         try {
             const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);
             if (Result.rowCount === 0) return SendJson(Response, 404, { error: "Account not found." }, Origin);
-            await Database.query("DELETE FROM story_rewrite_sessions WHERE username_key = $1", [Account.usernameKey || UsernameKey(Account.username)]);
+
             RemoveUsernameFromRooms(Account.username);
             DisconnectDeletedAccountSockets(Account.username);
             ClearStorySessionCookie(Response);
@@ -61,11 +61,6 @@ Module.prototype._compile = function(Content, Filename) {
 `;
         Source = Source.slice(0, DeleteAccountStartIndex) + SoftDeleteRoute + Source.slice(DeleteAccountEndIndex);
 
-        const DeleteCookieAnchor = "            DisconnectDeletedAccountSockets(Account.username);";
-        if (Source.split(DeleteCookieAnchor).length !== 2) {
-            throw new Error("server-v35 account lifecycle patch failed: delete cookie anchor.");
-        }
-        Source = Source.replace(DeleteCookieAnchor, DeleteCookieAnchor + "\n            ClearStoryRewriteAuthCookies(Response);");
 
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
