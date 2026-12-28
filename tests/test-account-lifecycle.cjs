@@ -98,3 +98,36 @@ test("backend patch installs soft deletion, deleted-login rejection, and cookie 
     assert.ok(cookiePatch.includes("ClearStoryAuthCookie(Response)"));
     assert.match(patch, /ClearStoryRewriteAuthCookies\(Response\)/);
 });
+
+
+test("social search exposes only an exact-match account-deleted tombstone", () => {
+    const backend = fs.readFileSync(path.join(__dirname, "..", "server-v35.js"), "utf8");
+    const social = fs.readFileSync(path.join(__dirname, "..", "social.js"), "utf8");
+    const style = fs.readFileSync(path.join(__dirname, "..", "social.css"), "utf8");
+
+    assert.match(backend, /SearchStorySocialUsers\(CurrentUsername, QueryValue\)/);
+    assert.match(backend, /SELECT username FROM accounts WHERE username_key = \$1 AND deleted_at IS NOT NULL LIMIT 1/);
+    assert.match(backend, /A-Za-z0-9_\]\{3,20\}/);
+    assert.match(backend, /username: String\(DeletedResult\.rows\[0\]\.username \|\| RawQuery\),\s+deleted: true/);
+    assert.match(backend, /WHERE username_key LIKE \$1 AND deleted_at IS NULL/);
+    assert.match(social, /if \(User\.deleted\)/);
+    assert.match(social, /StorySocialDeletedUser/);
+    assert.match(social, /Account deleted/);
+    assert.match(style, /\.StorySocialDeletedUser/);
+});
+
+test("Browserbase smoke tests use the configured Chromium account without deleting it", () => {
+    const browserbase = fs.readFileSync(path.join(__dirname, "..", "scripts", "browserbase-smoke-test.js"), "utf8");
+    const start = browserbase.indexOf("async function RunConfiguredAccountFlow");
+    const end = browserbase.indexOf("async function RunAccountFlow", start);
+    assert.ok(start >= 0 && end > start, "configured Browserbase account flow must exist");
+    const configuredFlow = browserbase.slice(start, end);
+
+    assert.match(configuredFlow, /process\.env\.CHROMIUM_TEST_USERNAME/);
+    assert.match(configuredFlow, /process\.env\.CHROMIUM_TEST_PASSWORD/);
+    assert.match(configuredFlow, /\/api\/session/);
+    assert.match(configuredFlow, /accountDeleted: false/);
+    assert.doesNotMatch(configuredFlow, /\/api\/account/);
+    assert.match(browserbase, /RunConfiguredAccountFlow\(Context, BaseUrl\)/);
+    assert.match(browserbase, /BROWSERBASE_TEST_DISPOSABLE_ACCOUNT_FLOW/);
+});
