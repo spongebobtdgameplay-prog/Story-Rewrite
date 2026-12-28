@@ -6,7 +6,7 @@ const { Pool } = require("pg");
 const ISSUER = "https://story-rewrite-backend.onrender.com";
 const RESOURCE = ISSUER;
 const PROTECTED_RESOURCE_METADATA = ISSUER + "/.well-known/oauth-protected-resource";
-const SCOPES = new Set(["chromium:read", "chromium:run"]);
+const SCOPES = new Set(["chromium:read", "chromium:run", "offline_access"]);
 const ACCESS_TOKEN_LIFETIME_SECONDS = 3600;
 const REFRESH_TOKEN_LIFETIME_DAYS = 30;
 const AUTH_CODE_LIFETIME_SECONDS = 120;
@@ -342,7 +342,7 @@ async function BeginAuthorization(Request, Response, Url) {
     const RedirectUri = String(Url.searchParams.get("redirect_uri") || "");
     const State = String(Url.searchParams.get("state") || "");
     const Resource = String(Url.searchParams.get("resource") || "");
-    const Scope = AllowedScopes(Url.searchParams.get("scope") || "chromium:read chromium:run");
+    const Scope = AllowedScopes(Url.searchParams.get("scope") || "chromium:read chromium:run offline_access");
     const Challenge = String(Url.searchParams.get("code_challenge") || "");
     const ChallengeMethod = String(Url.searchParams.get("code_challenge_method") || "");
     const PoolValue = GetDatabase();
@@ -618,7 +618,7 @@ async function HandleOAuthRequest(Request, Response, RequestPath, Url) {
         SendJson(Response, 200, {
             resource: RESOURCE,
             authorization_servers: [ISSUER],
-            scopes_supported: ["chromium:read", "chromium:run"],
+            scopes_supported: ["chromium:read", "chromium:run", "offline_access"],
             bearer_methods_supported: ["header"],
             resource_documentation: "https://www.storyrewritegame.com"
         });
@@ -637,7 +637,7 @@ async function HandleOAuthRequest(Request, Response, RequestPath, Url) {
             grant_types_supported: ["authorization_code", "refresh_token"],
             token_endpoint_auth_methods_supported: ["none"],
             code_challenge_methods_supported: ["S256"],
-            scopes_supported: ["chromium:read", "chromium:run"],
+            scopes_supported: ["chromium:read", "chromium:run", "offline_access"],
             client_id_metadata_document_supported: false
         });
         return true;
