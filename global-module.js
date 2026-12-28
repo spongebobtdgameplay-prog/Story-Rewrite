@@ -720,10 +720,6 @@
     }
 
 
-    function IsCssGradientImage(Value) {
-        return /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
-    }
-
     function SetGradientTag(Element, Attribute, Value) {
         const Current = Element.getAttribute(Attribute) || "";
         if (Value) {
