@@ -42,7 +42,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (DeleteAccountStartIndex < 0 || DeleteAccountEndIndex <= DeleteAccountStartIndex) {
             throw new Error("server-v35 account lifecycle patch failed: account deletion route boundaries.");
         }
-        const SoftDeleteRoute = String.raw`    if (RequestPath === "/api/account" && Request.method === "DELETE") {
+        const SoftDeleteRoute = `    if (RequestPath === "/api/account" && Request.method === "DELETE") {
         try {
             const Result = await StoryRewriteAccountLifecycle.softDeleteAccount(Database, Account, EnsureStoryTrustPassSchema, UsernameKey);
             if (Result.rowCount === 0) return SendJson(Response, 404, { error: "Account not found." }, Origin);
