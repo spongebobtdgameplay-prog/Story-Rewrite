@@ -1248,9 +1248,12 @@
                 } else RefreshGradientSnapshot(Element, true);
             }
             TagGradientElement(Element);
-            if (AttributeName === "class" && Element.classList?.contains("GameScene")) {
-                Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
+            if (AttributeName === "class") {
                 CacheGradientPseudos(Element);
+                if (Element.classList?.contains("GameScene")) {
+                    Element.querySelectorAll(".SceneAtmosphere").forEach(ApplyRegisteredSurface);
+                    CacheGradientPseudos(Element);
+                }
             }
         }
     }
