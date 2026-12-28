@@ -43,7 +43,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(DeleteCookieAnchor).length !== 2) {
             throw new Error("server-v35 account lifecycle patch failed: delete cookie anchor.");
         }
-        Source = Source.replace(DeleteCookieAnchor, DeleteCookieAnchor + "\\n            ClearStoryRewriteAuthCookies(Response);");
+        Source = Source.replace(DeleteCookieAnchor, DeleteCookieAnchor + "\n            ClearStoryRewriteAuthCookies(Response);");
 
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
