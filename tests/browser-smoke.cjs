@@ -23,13 +23,13 @@ async function StartStaticPreviewServer() {
         try {
             const Url = new URL(Request.url || "/", "http://127.0.0.1");
             if (Url.pathname === "/__main-first-paint" || Url.pathname === "/__shell-gradient-fixture" || Url.pathname === "/__auth-gradient-fixture" || Url.pathname === "/__surface-gradient-fixture" || Url.pathname === "/__game-gradient-fixture" || Url.pathname === "/__levels-gradient-fixture") {
-                const FixtureFile = Url.pathname === "/__shell-gradient-fixture"
-                    ? "index.html"
-                    : (Url.pathname === "/__auth-gradient-fixture"
-                        ? "auth.html"
-                        : (Url.pathname === "/__surface-gradient-fixture"
-                            ? "social.html"
-                            : (Url.pathname === "/__game-gradient-fixture" ? "dialog.html" : "main.html")));
+                const FixtureFile = ({
+                    "/__shell-gradient-fixture": "index.html",
+                    "/__auth-gradient-fixture": "auth.html",
+                    "/__surface-gradient-fixture": "social.html",
+                    "/__game-gradient-fixture": "dialog.html",
+                    "/__levels-gradient-fixture": "levels.html"
+                })[Url.pathname] || "main.html";
                 let Html = await fs.readFile(path.join(Root, FixtureFile), "utf8");
                 // Keep GlobalModule loaded so the regression test exercises
                 // its real gradient renderer, but strip app/auth scripts so the
