@@ -402,7 +402,7 @@ html::before {
 
 /* Stable snapshots for the gameplay scene's full-bleed gradient pseudo layers.
    The original CSS stays the fallback until the decoded image is ready. */
-.GameScene[data-story-gradient-before-cache="global-module"]::before {
+[data-story-gradient-before-cache="global-module"]::before {
     background-image: var(--story-gradient-before-snapshot) !important;
     background-color: transparent !important;
     background-repeat: no-repeat !important;
@@ -412,7 +412,7 @@ html::before {
     background-blend-mode: normal !important;
 }
 
-.GameScene[data-story-gradient-after-cache="global-module"]::after {
+[data-story-gradient-after-cache="global-module"]::after {
     background-image: var(--story-gradient-after-snapshot) !important;
     background-color: transparent !important;
     background-repeat: no-repeat !important;
