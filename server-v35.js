@@ -15,7 +15,7 @@ Module.prototype._compile = function(Content, Filename) {
         if (Source.split(VersionAnchor).length !== 2) {
             throw new Error("server-v35 MCP patch failed: expected backend version 83 exactly once.");
         }
-        Source = Source.replace(VersionAnchor, "const BackendVersion = 85;");
+        Source = Source.replace(VersionAnchor, "const BackendVersion = 86;");
 
         const LoginAccountAnchor = "            const Account = await GetAccountByUsername(Username);";
         const LoginAccountReplacement = LoginAccountAnchor + "\n" + [
@@ -62,6 +62,54 @@ Module.prototype._compile = function(Content, Filename) {
         Source = Source.slice(0, DeleteAccountStartIndex) + SoftDeleteRoute + Source.slice(DeleteAccountEndIndex);
 
 
+
+        const SocialSearchStart = "async function SearchStorySocialUsers(CurrentUsername, QueryValue) {";
+        const SocialSearchEnd = "\\n}\\n\\nasync function LoadStoryConversation";
+        const SocialSearchStartIndex = Source.indexOf(SocialSearchStart);
+        const SocialSearchEndIndex = Source.indexOf(SocialSearchEnd, SocialSearchStartIndex + SocialSearchStart.length);
+        if (SocialSearchStartIndex < 0 || SocialSearchEndIndex <= SocialSearchStartIndex) {
+            throw new Error("server-v35 account tombstone patch failed: social search boundaries.");
+        }
+        const SocialSearchFunction = `async function SearchStorySocialUsers(CurrentUsername, QueryValue) {
+    await EnsureStorySocialSchema();
+    const RawQuery = String(QueryValue || "").trim().slice(0, 40);
+    const QueryKey = UsernameKey(RawQuery);
+    if (!QueryKey) return [];
+
+    const CurrentKey = UsernameKey(CurrentUsername);
+    const Pattern = QueryKey + "%";
+    let DeletedMatch = null;
+
+    // Only an exact, valid username lookup can reveal the public tombstone.
+    // Prefix searches never enumerate deleted accounts or expose their details.
+    if (/^[A-Za-z0-9_]{3,20}$/.test(RawQuery)) {
+        const DeletedResult = await Database.query(
+            "SELECT username FROM accounts WHERE username_key = $1 AND deleted_at IS NOT NULL LIMIT 1",
+            [QueryKey]
+        );
+        if (DeletedResult.rowCount) {
+            DeletedMatch = {
+                username: String(DeletedResult.rows[0].username || RawQuery),
+                deleted: true
+            };
+        }
+    }
+
+    const Result = await Database.query(
+        "SELECT username_key, username, save_data, created_at, presence_status, presence_until, last_seen_at " +
+        "FROM accounts " +
+        "WHERE username_key LIKE $1 AND deleted_at IS NULL " +
+        "ORDER BY CASE WHEN username_key = $2 THEN 0 WHEN username_key LIKE $1 THEN 1 ELSE 2 END, username_key ASC " +
+        "LIMIT $3",
+        [Pattern, CurrentKey, Math.max(1, StorySocialSearchMaxResults - (DeletedMatch ? 1 : 0))]
+    );
+
+    const Users = Result.rows.map(Row => BuildStorySocialUser(Row, CurrentKey));
+    return DeletedMatch ? [DeletedMatch, ...Users] : Users;
+}`;
+        Source = Source.slice(0, SocialSearchStartIndex)
+            + SocialSearchFunction
+            + Source.slice(SocialSearchEndIndex + SocialSearchEnd.length - "\\n\\nasync function LoadStoryConversation".length);
 
         const HttpServerAnchor = "const HttpServer = http.createServer(async (Request, Response) => {";
         if (Source.split(HttpServerAnchor).length !== 2) {
