@@ -125,6 +125,7 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
 
 
 async function InspectMainGradientStability(Page, BaseUrl) {
+    await Page.setViewportSize({ width: 1768, height: 831 });
     // The Home page deliberately keeps its gradients in native CSS. GlobalModule
     // owns tagging/theme/backdrop there, but does not swap these surfaces to PNGs.
     // Check the actual contract: native gradients stay present through DOM changes,
@@ -287,24 +288,13 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         throw new Error("GlobalModule did not discover every main-page CSS gradient: "
             + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
     }
-    const HeroSurface = Result.surfaces.find(Surface => Surface.name.endsWith(".HomeHero"));
-    const HeroGlowSurface = Result.surfaces.find(Surface => Surface.name.includes("HomeHeroGlow"));
-    const HasTransformPromotion = Surface => Surface?.willChange.split(",")
-        .map(Value => Value.trim()).includes("transform");
-    if (!HeroSurface?.managed || HasTransformPromotion(HeroSurface)) {
-        throw new Error("The large homepage hero must remain GlobalModule-managed without a promoted full-panel texture: "
-            + JSON.stringify(HeroSurface));
-    }
-    if (!HeroGlowSurface?.managed || !HasTransformPromotion(HeroGlowSurface)) {
-        throw new Error("The compact hero glow must remain managed on its own compositor surface: "
-            + JSON.stringify(HeroGlowSurface));
-    }
-    const OverPromotedSurfaces = Result.surfaces.filter(Surface =>
-        Surface.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+    const PerSurfaceCompositorPromotions = Result.surfaces.filter(Surface =>
+        Surface.willChange.split(",").map(Value => Value.trim())
+            .some(Value => Value === "transform" || Value === "opacity")
     );
-    if (OverPromotedSurfaces.length) {
-        throw new Error("Main-page gradients must not each be forced onto an opacity compositor layer: "
-            + JSON.stringify(OverPromotedSurfaces));
+    if (PerSurfaceCompositorPromotions.length) {
+        throw new Error("Homepage gradients must remain on native per-element CSS paint; only the shared backdrop is composited: "
+            + JSON.stringify(PerSurfaceCompositorPromotions));
     }
     if (Result.surfaces.some(Surface => Surface.surfaceToken
         && !/^token-\d{3}$/.test(Surface.surfaceToken))) {
@@ -388,7 +378,13 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         scrollBehavior: document.documentElement.style.scrollBehavior,
         minHeight: document.body.style.minHeight
     }));
-    const BackgroundClip = { x: 1300, y: 960, width: 24, height: 24 };
+    const HomeViewport = Page.viewportSize();
+    const BackgroundClip = {
+        x: Math.max(0, HomeViewport.width - 80),
+        y: Math.max(0, HomeViewport.height - 80),
+        width: 24,
+        height: 24
+    };
     let ReferenceBackgroundPatch = null;
     const BackgroundPatchChecks = [];
     const GradientPatchTargets = [
@@ -424,6 +420,15 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 await Page.screenshot({ clip: Clip, animations: "disabled" }));
         }
         ReferenceBackgroundPatch = await Page.screenshot({ clip: BackgroundClip, animations: "disabled" });
+        const InitialHeroRect = await Page.locator(".HomeHero").boundingBox();
+        if (!InitialHeroRect) throw new Error("Home hero bounds unavailable for seam-pixel capture.");
+        const HeroSeamClip = {
+            x: Math.floor(InitialHeroRect.x + InitialHeroRect.width * 0.5),
+            y: Math.floor(InitialHeroRect.y + InitialHeroRect.height * 0.63),
+            width: 24,
+            height: 8
+        };
+        const ReferenceHeroSeamPatch = await Page.screenshot({ clip: HeroSeamClip, animations: "disabled" });
         for (const Offset of [80, 160, 240, 320, 400, 480, 560]) {
             await Page.evaluate(async ScrollOffset => {
                 window.scrollTo(0, ScrollOffset);
@@ -440,6 +445,20 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await Page.evaluate(() => window.scrollTo(0, 0));
         await Page.evaluate(() => new Promise(resolve =>
             requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const FinalHeroRect = await Page.locator(".HomeHero").boundingBox();
+        if (!FinalHeroRect) throw new Error("Home hero bounds unavailable after scroll.");
+        const FinalHeroSeamClip = {
+            x: Math.floor(FinalHeroRect.x + FinalHeroRect.width * 0.5),
+            y: Math.floor(FinalHeroRect.y + FinalHeroRect.height * 0.63),
+            width: 24,
+            height: 8
+        };
+        const FinalHeroSeamPatch = await Page.screenshot({ clip: FinalHeroSeamClip, animations: "disabled" });
+        const HeroSeamPatchIdenticalPixels = ReferenceHeroSeamPatch.equals(FinalHeroSeamPatch);
+        if (!HeroSeamPatchIdenticalPixels) {
+            throw new Error("Homepage hero seam-zone pixels changed after scroll: "
+                + JSON.stringify({ before: HeroSeamClip, after: FinalHeroSeamClip }));
+        }
         for (const Target of GradientPatchTargets) {
             const Reference = ReferenceSurfaceSnapshots.get(Target.selector);
             if (!Reference) continue;
@@ -459,6 +478,12 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                     + JSON.stringify({ selector: Target.selector, clip: Clip }));
             }
         }
+        await Page.evaluate(async () => {
+            window.scrollTo(0, 96);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        });
+        await Page.screenshot({ path: "browser-artifacts/main-home-1768x831-scroll-96.png" });
+        await Page.evaluate(() => window.scrollTo(0, 0));
     } finally {
         await Page.evaluate(Original => {
             window.scrollTo(0, 0);
@@ -480,7 +505,12 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             throw new Error("Home native gradient changed during hover for " + Selector + ": " + JSON.stringify(State));
         }
     }
-    return { ...Result, backgroundPatchChecks: BackgroundPatchChecks, gradientSurfaceChecks: GradientSurfaceChecks };
+    return {
+        ...Result,
+        backgroundPatchChecks: BackgroundPatchChecks,
+        gradientSurfaceChecks: GradientSurfaceChecks,
+        testedViewport: { width: 1768, height: 831 }
+    };
 }
 
 async function InspectMainHeaderLayout(Page, BaseUrl) {
