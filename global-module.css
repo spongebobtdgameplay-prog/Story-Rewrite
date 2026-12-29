@@ -399,10 +399,11 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
-/* Home-page gradient surfaces are stable across scroll. Let the browser retain
-   each GlobalModule-discovered gradient as a compositor-backed surface. Keep
-   promotion scoped to home; gameplay and high-churn routes remain native CSS. */
-body[data-story-gradient-theme="home"] [data-story-gradient],
-body[data-story-gradient-theme="home"] [data-story-gradient-managed="global-module"] {
+/* Promote compact home gradient surfaces, but keep the full-size hero
+   board in normal paint. A compositor texture for this tall panel can expose
+   a horizontal tile seam at browser zoom/high-DPI scale factors. The hero
+   remains discovered and tracked by GlobalModule. */
+body[data-story-gradient-theme="home"] [data-story-gradient]:not(.HomeHero),
+body[data-story-gradient-theme="home"] [data-story-gradient-managed="global-module"]:not(.HomeHero) {
     will-change: transform;
 }

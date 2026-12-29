@@ -57,14 +57,11 @@ const Css = fs.readFileSync("global-module.css", "utf8");
 assert.doesNotMatch(Css, /will-change:\s*opacity/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
 assert.ok(
-    Css.includes(`body[data-story-gradient-theme="home"] [data-story-gradient],
-body[data-story-gradient-theme="home"] [data-story-gradient-managed="global-module"] {
-    will-change: transform;
-}`),
-    "Every authored and GlobalModule-discovered homepage gradient must be compositor-promoted."
+    Css.includes("body[data-story-gradient-theme=\"home\"] [data-story-gradient]:not(.HomeHero),\nbody[data-story-gradient-theme=\"home\"] [data-story-gradient-managed=\"global-module\"]:not(.HomeHero) {\n    will-change: transform;\n}"),
+    "Compact homepage gradients should use compositor surfaces while the full-size hero stays in normal paint."
 );
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261229-home-gradient-compositor1"));
+assert.ok(MainHtml.includes("global-module.css?v=20261229-home-gradient-compositor2"));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");

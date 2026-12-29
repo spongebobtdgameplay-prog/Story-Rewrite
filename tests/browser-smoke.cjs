@@ -287,6 +287,18 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         throw new Error("GlobalModule did not discover every main-page CSS gradient: "
             + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
     }
+    const HeroSurface = Result.surfaces.find(Surface => Surface.name.endsWith(".HomeHero"));
+    const HeroGlowSurface = Result.surfaces.find(Surface => Surface.name.includes("HomeHeroGlow"));
+    const HasTransformPromotion = Surface => Surface?.willChange.split(",")
+        .map(Value => Value.trim()).includes("transform");
+    if (!HeroSurface?.managed || HasTransformPromotion(HeroSurface)) {
+        throw new Error("The large homepage hero must remain GlobalModule-managed without a promoted full-panel texture: "
+            + JSON.stringify(HeroSurface));
+    }
+    if (!HeroGlowSurface?.managed || !HasTransformPromotion(HeroGlowSurface)) {
+        throw new Error("The compact hero glow must remain managed on its own compositor surface: "
+            + JSON.stringify(HeroGlowSurface));
+    }
     const OverPromotedSurfaces = Result.surfaces.filter(Surface =>
         Surface.willChange.split(",").map(Value => Value.trim()).includes("opacity")
     );
