@@ -66,8 +66,5 @@ body[data-story-gradient-theme="home"] [data-story-gradient-managed="global-modu
 const MainHtml = fs.readFileSync("main.html", "utf8");
 assert.ok(MainHtml.includes("global-module.css?v=20261229-home-gradient-compositor1"));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.match(MainHtml, /global-module\\.css\\?v=20261229-home-gradient-compositor1/);
-assert.match(MainHtml, /body data-story-gradient-theme="home"/);
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
