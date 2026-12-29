@@ -56,5 +56,13 @@ assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain
 const Css = fs.readFileSync("global-module.css", "utf8");
 assert.doesNotMatch(Css, /will-change:\s*opacity/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
+assert.match(
+    Css,
+    /body\\[data-story-gradient-theme="home"\\] \\[data-story-gradient\\],\\s*body\\[data-story-gradient-theme="home"\\] \\[data-story-gradient-managed="global-module"\\]\\s*\\{\\s*will-change:\\s*transform;\\s*\\}/,
+    "Every authored and GlobalModule-discovered homepage gradient must be compositor-promoted."
+);
+const MainHtml = fs.readFileSync("main.html", "utf8");
+assert.match(MainHtml, /global-module\\.css\\?v=20261229-home-gradient-compositor1/);
+assert.match(MainHtml, /body data-story-gradient-theme="home"/);
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");

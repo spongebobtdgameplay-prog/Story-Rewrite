@@ -24,7 +24,7 @@ Story Rewrite is a browser puzzle game where players cross out sentences to chan
 
 ## Gradient rendering
 
-GlobalModule provides one page-wide native-CSS gradient discovery path. It scans element backgrounds and visible ::before/::after layers at startup, then discovers inserted subtrees and targeted gradient changes. Gameplay uses a child-list-only observer so timer, vote, focus, and typing updates do not trigger computed-style scans. Root layout-variable changes are filtered from gradient-theme changes. The browser paints the original CSS gradients; the module does not promote every gradient to a separate compositor layer, replace backgrounds, overwrite authored data-story-gradient tokens, or rasterize gradients to PNG.
+GlobalModule provides one page-wide native-CSS gradient discovery path. It scans element backgrounds and visible ::before/::after layers at startup, then discovers inserted subtrees and targeted gradient changes. On the homepage, authored `data-story-gradient` surfaces and gradients discovered by GlobalModule are promoted with `will-change: transform`, asking the browser to retain their rasterized backing as compositor layers while the page scrolls. This promotion is intentionally limited to the stable homepage; gameplay and other high-churn routes keep native CSS gradients without blanket per-element promotion. Gameplay uses a child-list-only observer so timer, vote, focus, and typing updates do not trigger computed-style scans. The module does not replace backgrounds, overwrite authored gradient tokens, or rasterize gradients to canvas/PNG.
 
 ## Run the full game locally
 
