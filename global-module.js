@@ -758,6 +758,10 @@
         const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             && IsCssGradientImage(AfterStyle.backgroundImage) ? "native" : "";
         const HasGradient = Boolean(OwnTag || BeforeTag || AfterTag);
+        const IsCompositorHost = Boolean(OwnTag)
+            && Element !== Root
+            && Element !== document.body
+            && Element.id !== "StoryGlobalGradientBackdrop";
 
         // data-story-gradient is reserved for authored surface tokens such as
         // "token-001". Never overwrite application-owned semantic metadata.
@@ -766,6 +770,8 @@
         SetGradientTag(Element, "data-story-gradient-after", AfterTag);
         SetGradientTag(Element, "data-story-gradient-managed",
             HasGradient ? "global-module" : "");
+        SetGradientTag(Element, "data-story-gradient-compositor",
+            IsCompositorHost ? "global-module" : "");
         return HasGradient;
     }
 
@@ -787,12 +793,13 @@
             theme: Root.dataset.storyGradient || "",
             registeredSurfaces: RegisteredSurfaces,
             taggedElements: TaggedElements,
+            compositedElements: document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
             rasterizedElements: 0
         };
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.2.0",
+        version: "2.3.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -807,6 +814,7 @@
             tag: TagGradientTree,
             taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
             discoveredElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
+            compositedElements: () => document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
             rasterizedElements: () => 0
         })
     });
@@ -929,5 +937,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "3";
+    Root.dataset.storyGradientTagger = "4";
 })();

@@ -399,7 +399,14 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
-/* Keep homepage gradient elements on the browser's native CSS paint path.
-   GlobalModule discovers/tags each surface; only the shared viewport backdrop
-   above is composited. Per-element will-change promotion reintroduced the
-   homepage's horizontal gradient seam, so do not add it to these surfaces. */
+/* GlobalModule-managed native compositor cache for the homepage.
+   Chromium retains each gradient-bearing surface as a composited paint layer.
+   The original CSS gradient remains intact: no canvas/PNG swap, transform, or
+   fixed-position trick is used on the individual cards and panels. */
+body[data-story-gradient-theme="home"] [data-story-gradient-compositor="global-module"] {
+    will-change: opacity;
+}
+body[data-story-gradient-theme="home"] [data-story-gradient-before="native"]::before,
+body[data-story-gradient-theme="home"] [data-story-gradient-after="native"]::after {
+    will-change: opacity;
+}

@@ -126,10 +126,9 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
 
 async function InspectMainGradientStability(Page, BaseUrl) {
     await Page.setViewportSize({ width: 1768, height: 831 });
-    // The Home page deliberately keeps its gradients in native CSS. GlobalModule
-    // owns tagging/theme/backdrop there, but does not swap these surfaces to PNGs.
-    // Check the actual contract: native gradients stay present through DOM changes,
-    // scrolling, pointer states, and button hover without a cache handoff.
+    // The Home page keeps authored CSS gradients intact while GlobalModule marks
+    // each gradient background/pseudo layer for native compositor retention.
+    // Check the live layer wiring through DOM changes, scrolling, and hover states.
     await Page.goto(BaseUrl + "/__main-first-paint", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
         () => typeof window.GlobalModule?.gradients?.rasterizedElements === "function",
@@ -157,6 +156,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             backdropCount: document.querySelectorAll("#StoryGlobalGradientBackdrop").length,
             taggedGradientElements: window.GlobalModule?.gradients?.taggedElements?.() ?? -1,
             discoveredGradientElements: window.GlobalModule?.gradients?.discoveredElements?.() ?? -1,
+            compositedGradientElements: window.GlobalModule?.gradients?.compositedElements?.() ?? -1,
             repairAvailable: typeof window.GlobalModule?.gradients?.repair === "function"
         };
         const InitialRect = Backdrop.getBoundingClientRect();
@@ -212,6 +212,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                     backgroundImage: Style.backgroundImage,
                     surfaceToken: Element.getAttribute("data-story-gradient") || "",
                     managed: Element.dataset.storyGradientManaged === "global-module",
+                    compositorManaged: Element.dataset.storyGradientCompositor === "global-module",
                     willChange: Style.willChange,
                     renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
                     nativeGradient: IsGradient(Style.backgroundImage)
@@ -235,7 +236,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
                 native: Elements.length > 0 && Elements.every(Element =>
                     Element.dataset.storyGradientRendered !== "global-module"
                     && Element.dataset.storyGradientManaged === "global-module"
-                    && !getComputedStyle(Element).willChange.split(",").map(Value => Value.trim()).includes("opacity")
+                    && Element.dataset.storyGradientCompositor === "global-module"
+                    && getComputedStyle(Element).willChange.split(",").map(Value => Value.trim()).includes("opacity")
                     && IsGradient(getComputedStyle(Element).backgroundImage)
                 )
             };
@@ -265,8 +267,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.2.0"
-        || Result.globalModule.startupMarker !== "3"
+    if (Result.globalModule.version !== "2.3.0"
+        || Result.globalModule.startupMarker !== "4"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -284,17 +286,27 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         Surface.nativeGradient && !Surface.managed
     );
     if (UntaggedNativeSurfaces.length || Result.globalModule.taggedGradientElements < 1
-        || Result.globalModule.discoveredGradientElements < 1) {
+        || Result.globalModule.discoveredGradientElements < 1
+        || Result.globalModule.compositedGradientElements < 1) {
         throw new Error("GlobalModule did not discover every main-page CSS gradient: "
             + JSON.stringify({ untagged: UntaggedNativeSurfaces, runtime: Result.globalModule }));
     }
-    const PerSurfaceCompositorPromotions = Result.surfaces.filter(Surface =>
-        Surface.willChange.split(",").map(Value => Value.trim())
-            .some(Value => Value === "transform" || Value === "opacity")
+    const UncachedNativeSurfaces = Result.surfaces.filter(Surface =>
+        Surface.nativeGradient && (
+            !Surface.compositorManaged
+            || !Surface.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+        )
     );
-    if (PerSurfaceCompositorPromotions.length) {
-        throw new Error("Homepage gradients must remain on native per-element CSS paint; only the shared backdrop is composited: "
-            + JSON.stringify(PerSurfaceCompositorPromotions));
+    if (UncachedNativeSurfaces.length) {
+        throw new Error("GlobalModule failed to retain one or more homepage gradient surfaces in the compositor: "
+            + JSON.stringify(UncachedNativeSurfaces));
+    }
+    const TransformPromotedSurfaces = Result.surfaces.filter(Surface =>
+        Surface.willChange.split(",").map(Value => Value.trim()).includes("transform")
+    );
+    if (TransformPromotedSurfaces.length) {
+        throw new Error("Individual homepage gradient surfaces must use opacity compositor hints, not transform promotion: "
+            + JSON.stringify(TransformPromotedSurfaces));
     }
     if (Result.surfaces.some(Surface => Surface.surfaceToken
         && !/^token-\d{3}$/.test(Surface.surfaceToken))) {
@@ -337,6 +349,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await WaitForPaint();
         const InlineInitial = {
             managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositorManaged: Inline.dataset.storyGradientCompositor === "global-module",
             backgroundImage: getComputedStyle(Inline).backgroundImage,
             willChange: getComputedStyle(Inline).willChange
         };
@@ -344,6 +357,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await WaitForPaint();
         const InlineUpdated = {
             managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositorManaged: Inline.dataset.storyGradientCompositor === "global-module",
             backgroundImage: getComputedStyle(Inline).backgroundImage,
             willChange: getComputedStyle(Inline).willChange
         };
@@ -356,8 +370,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         const PseudoResult = {
             managed: Pseudo.dataset.storyGradientManaged === "global-module",
             beforeTag: Pseudo.dataset.storyGradientBefore === "native",
-            backgroundImage: getComputedStyle(Pseudo, "::before").backgroundImage,
-            willChange: getComputedStyle(Pseudo, "::before").willChange
+            beforeWillChange: getComputedStyle(Pseudo, "::before").willChange,
+            backgroundImage: getComputedStyle(Pseudo, "::before").backgroundImage
         };
         Inline.remove();
         Pseudo.remove();
@@ -365,11 +379,13 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         return { inlineInitial: InlineInitial, inlineUpdated: InlineUpdated, pseudo: PseudoResult };
     });
     if (!DynamicGradientCoverage.inlineInitial.managed
+        || !DynamicGradientCoverage.inlineInitial.compositorManaged
         || !DynamicGradientCoverage.inlineUpdated.managed
+        || !DynamicGradientCoverage.inlineUpdated.compositorManaged
         || !DynamicGradientCoverage.pseudo.managed
         || !DynamicGradientCoverage.pseudo.beforeTag
-        || DynamicGradientCoverage.inlineInitial.willChange.split(",").map(Value => Value.trim()).includes("opacity")
-        || DynamicGradientCoverage.pseudo.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        || !DynamicGradientCoverage.inlineInitial.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+        || !DynamicGradientCoverage.pseudo.beforeWillChange.split(",").map(Value => Value.trim()).includes("opacity")) {
         throw new Error("GlobalModule missed a newly inserted, inline-updated, or pseudo-element gradient: "
             + JSON.stringify(DynamicGradientCoverage));
     }

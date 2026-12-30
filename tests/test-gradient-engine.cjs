@@ -38,7 +38,10 @@ assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
 assert.match(Source, /version: "2\.2\.0"/);
 assert.match(Source, /Root\.dataset\.storyGradientTagger = "3"/);
 assert.doesNotMatch(Source, /HandleGradientViewportChange|window\.addEventListener\("resize", HandleGradientViewportChange/);
-assert.doesNotMatch(Source, /data-story-gradient-compositor|compositedElements/);
+assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/);
+assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
+assert.match(Source, /version: "2\.3\.0"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "4"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
@@ -54,15 +57,16 @@ assert.ok(RegisteredSurfaceCount >= 30, "All named surface definitions should re
 assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain registered.");
 
 const Css = fs.readFileSync("global-module.css", "utf8");
-assert.doesNotMatch(Css, /will-change:\s*opacity/);
+assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-compositor="global-module"\]\s*\{\s*will-change:\s*opacity;\s*\}/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
-assert.doesNotMatch(
-    Css,
-    /body\[data-story-gradient-theme="home"\]\s+\[data-story-gradient/,
-    "Homepage gradients must stay on native CSS paint; only the shared viewport backdrop gets a compositor layer."
-);
+assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-before="native"\]::before/);
+assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-after="native"\]::after/);
+assert.doesNotMatch(Css, /body\[data-story-gradient-theme="home"\][^{}]*\{[^}]*will-change:\s*transform/);
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261229-gradient-native3"));
+assert.ok(MainHtml.includes("global-module.css?v=20261229-home-compositor-cache1"));
+assert.ok(MainHtml.includes("global-module.js?v=20261229-home-compositor-cache1"));
+assert.ok(MainHtml.includes("build-version.js?v=20261229-build-v334"));
+assert.ok(MainHtml.includes("shell-ui.js?v=20261229-build-v334"));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
