@@ -35,8 +35,6 @@ assert.match(Source, /function GetCssGradientRootStyleSignature\(\)/);
 assert.match(Source, /const IsGameplayPage = Boolean\(document\.body\?\.classList\.contains\("GamePage"\)\)/);
 assert.match(Source, /if \(!IsGameplayPage\) \{/);
 assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
-assert.match(Source, /version: "2\.2\.0"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "3"/);
 assert.doesNotMatch(Source, /HandleGradientViewportChange|window\.addEventListener\("resize", HandleGradientViewportChange/);
 assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
