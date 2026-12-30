@@ -323,8 +323,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.4.0"
-        || Result.globalModule.startupMarker !== "5"
+    if (Result.globalModule.version !== "2.4.1"
+        || Result.globalModule.startupMarker !== "6"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
