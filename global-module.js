@@ -319,6 +319,11 @@
                 { at: 0, color: "#2b1a12" },
                 { at: 0.62, color: "#160d09" },
                 { at: 1, color: "#21140e" }
+            ] },
+            { type: "radial", x: 0.18, y: 0.20, radiusScale: 0.22, stops: [
+                { at: 0, color: "rgba(222,174,100,.08)" },
+                { at: 0.22, color: "rgba(0,0,0,0)" },
+                { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -327,6 +332,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#223028" }, { at: 0.64, color: "#111713" }, { at: 1, color: "#0a0e0c" }
+            ] },
+            { type: "radial", x: 0.78, y: 0.20, radiusScale: 0.18, stops: [
+                { at: 0, color: "rgba(207,222,197,.12)" }, { at: 0.18, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -335,6 +343,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#2b1020" }, { at: 0.63, color: "#120c19" }, { at: 1, color: "#1d0d1a" }
+            ] },
+            { type: "radial", x: 0.78, y: 0.18, radiusScale: 0.20, stops: [
+                { at: 0, color: "rgba(255,93,178,.15)" }, { at: 0.20, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -343,6 +354,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#222535" }, { at: 0.65, color: "#101219" }, { at: 1, color: "#1a1720" }
+            ] },
+            { type: "radial", x: 0.76, y: 0.20, radiusScale: 0.18, stops: [
+                { at: 0, color: "rgba(174,183,219,.13)" }, { at: 0.18, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -351,6 +365,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#202e1c" }, { at: 0.65, color: "#0d150e" }, { at: 1, color: "#151e12" }
+            ] },
+            { type: "radial", x: 0.76, y: 0.18, radiusScale: 0.18, stops: [
+                { at: 0, color: "rgba(171,203,126,.12)" }, { at: 0.18, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -359,6 +376,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#1b2c38" }, { at: 0.65, color: "#0d141a" }, { at: 1, color: "#15222c" }
+            ] },
+            { type: "radial", x: 0.78, y: 0.16, radiusScale: 0.18, stops: [
+                { at: 0, color: "rgba(94,167,221,.13)" }, { at: 0.18, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -407,14 +427,14 @@
     });
     RegisterSurface("chapter-map-stage-node", {
         backgroundColor: "#301c12",
-        layers: [{ type: "linear", angle: 145, stops: [
+        layers: [{ type: "radial", x: 0.34, y: 0.27, radiusScale: 0.92, stops: [
             { at: 0, color: "#67432a" },
             { at: 1, color: "#301c12" }
         ] }]
     });
     RegisterSurface("chapter-map-stage-node-completed", {
         backgroundColor: "#a56b2a",
-        layers: [{ type: "linear", angle: 145, stops: [
+        layers: [{ type: "radial", x: 0.34, y: 0.27, radiusScale: 0.92, stops: [
             { at: 0, color: "#f0c575" },
             { at: 1, color: "#a56b2a" }
         ] }]
@@ -449,6 +469,13 @@
         layers: [
             { type: "linear", angle: 180, stops: [
                 { at: 0, color: "#202d29" }, { at: 0.46, color: "#121a17" }, { at: 1, color: "#080b0a" }
+            ] },
+            { type: "radial", x: 0.78, y: 0.17, radiusScale: 0.12, stops: [
+                { at: 0, color: "rgba(220,228,204,.6)" },
+                { at: 0.03, color: "rgba(220,228,204,.12)" },
+                { at: 0.035, color: "rgba(0,0,0,0)" },
+                { at: 0.12, color: "rgba(0,0,0,0)" },
+                { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -457,6 +484,9 @@
         layers: [
             { type: "linear", angle: 135, stops: [
                 { at: 0, color: "#2c1028" }, { at: 0.48, color: "#130d1a" }, { at: 1, color: "#35142e" }
+            ] },
+            { type: "radial", x: 0.76, y: 0.20, radiusScale: 0.20, stops: [
+                { at: 0, color: "rgba(255,68,166,.28)" }, { at: 0.20, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -465,6 +495,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#252839" }, { at: 0.52, color: "#11131b" }, { at: 1, color: "#211b26" }
+            ] },
+            { type: "radial", x: 0.72, y: 0.17, radiusScale: 0.17, stops: [
+                { at: 0, color: "rgba(196,203,235,.22)" }, { at: 0.17, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -473,6 +506,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#21351e" }, { at: 0.54, color: "#0d160e" }, { at: 1, color: "#182315" }
+            ] },
+            { type: "radial", x: 0.76, y: 0.20, radiusScale: 0.16, stops: [
+                { at: 0, color: "rgba(181,212,130,.18)" }, { at: 0.16, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -481,6 +517,9 @@
         layers: [
             { type: "linear", angle: 145, stops: [
                 { at: 0, color: "#1c3444" }, { at: 0.52, color: "#0c151c" }, { at: 1, color: "#152a37" }
+            ] },
+            { type: "radial", x: 0.72, y: 0.15, radiusScale: 0.19, stops: [
+                { at: 0, color: "rgba(83,170,230,.18)" }, { at: 0.19, color: "rgba(0,0,0,0)" }, { at: 1, color: "rgba(0,0,0,0)" }
             ] }
         ]
     });
@@ -522,12 +561,23 @@
             { type: "linear", angle: 180, stops: [
                 { at: 0, color: "rgba(141,19,16,.2)" },
                 { at: 1, color: "rgba(0,0,0,.72)" }
+            ] },
+            { type: "radial", x: 0.5, y: 0.5, radiusScale: 1, stops: [
+                { at: 0, color: "rgba(0,0,0,0)" },
+                { at: 0.16, color: "rgba(0,0,0,0)" },
+                { at: 0.70, color: "rgba(92,5,4,.42)" },
+                { at: 1, color: "rgba(40,0,0,.78)" }
             ] }
         ]
     });
     RegisterSurface("scene-vignette", {
         alpha: true,
         layers: [
+            { type: "radial", x: 0.5, y: 0.5, radiusScale: 1, stops: [
+                { at: 0, color: "rgba(0,0,0,0)" },
+                { at: 0.35, color: "rgba(0,0,0,0)" },
+                { at: 1, color: "rgba(0,0,0,.38)" }
+            ] },
             { type: "linear", angle: 180, stops: [
                 { at: 0, color: "rgba(0,0,0,.08)" },
                 { at: 0.42, color: "rgba(0,0,0,.02)" },
@@ -561,7 +611,7 @@
         position: "0 0, 0 0, center center, center center, center center"
     });
     RegisterTheme("home", {
-        image: "var(--story-theme-image-home)",
+        image: "var(--story-theme-image-parchment)",
         repeat: "repeat, repeat, no-repeat, no-repeat, no-repeat",
         size: "120px 96px, 120px 96px, 100vw 100vh, 100vw 100vh, 100vw 100vh",
         position: "0 0, 0 0, center center, center center, center center",
@@ -755,7 +805,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.4",
+        version: "2.4.5",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -893,5 +943,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "9";
+    Root.dataset.storyGradientTagger = "10";
 })();
