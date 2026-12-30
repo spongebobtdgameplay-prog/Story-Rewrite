@@ -397,6 +397,25 @@ async function EmitScreenshot(Page, Name) {
     }
 }
 
+async function EmitFrameScreenshot(Frame, Name) {
+    try {
+        const FrameElement = await Frame.frameElement();
+        const BufferValue = await FrameElement.screenshot({
+            type: "jpeg",
+            quality: 55,
+            timeout: 12000
+        });
+        Log("SCREENSHOT", {
+            name: Name,
+            mime: "image/jpeg",
+            bytes: BufferValue.length,
+            data: BufferValue.toString("base64")
+        });
+    } catch (ErrorValue) {
+        Log("SCREENSHOT_FAILED", { name: Name, error: SafeError(ErrorValue) });
+    }
+}
+
 async function LoginTestAccount(Page, AuthFrame) {
     if (!TEST_USERNAME || !TEST_PASSWORD) {
         return { status: "skipped_missing_chromium_test_credentials" };
@@ -446,7 +465,7 @@ async function RunGameInteractionTest(Page) {
 
     try {
         await AttachVisualTrace(LobbyFrame);
-        await EmitScreenshot(Page, "multiplayer-before-temporary-room");
+        await EmitFrameScreenshot(LobbyFrame, "multiplayer-before-temporary-room");
 
         // Use the real game's Create Game action. It creates a fresh code and
         // joins the room with the authenticated test account.
@@ -521,7 +540,7 @@ async function RunGameInteractionTest(Page) {
             const LobbyTrace = await LobbyFrame.evaluate(() =>
                 window.__storyRewriteChromiumTrace?.stop?.() || null
             );
-            await EmitScreenshot(Page, "multiplayer-temporary-room-created");
+            await EmitFrameScreenshot(LobbyFrame, "multiplayer-temporary-room-created");
 
             Outcome = {
                 status: "temporary_room_lobby_test_completed",
