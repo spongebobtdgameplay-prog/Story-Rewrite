@@ -213,8 +213,8 @@ html::before {
     --story-gradient-token-051: linear-gradient(145deg, #1b2c38, #0d141a 65%, #15222c);
     --story-gradient-token-052: repeating-linear-gradient(90deg, rgba(213, 166, 96, .55) 0 12px, transparent 12px 22px);
     --story-gradient-token-053: repeating-linear-gradient(180deg, rgba(213, 166, 96, .55) 0 12px, transparent 12px 22px);
-    --story-gradient-token-054: radial-gradient(circle at 34% 27%, #67432a, #301c12 70%);
-    --story-gradient-token-055: radial-gradient(circle at 34% 27%, #f0c575, #a56b2a 73%);
+    --story-gradient-token-054: linear-gradient(145deg, #67432a, #301c12);
+    --story-gradient-token-055: linear-gradient(145deg, #f0c575, #a56b2a);
     --story-gradient-token-056: linear-gradient(180deg, #2f1c13, #1d110c);
     --story-gradient-token-057: linear-gradient(180deg, #f0c574, #ba7730);
     --story-gradient-token-058: linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.02) 42%, rgba(0,0,0,.72));

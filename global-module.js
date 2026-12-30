@@ -407,14 +407,14 @@
     });
     RegisterSurface("chapter-map-stage-node", {
         backgroundColor: "#301c12",
-        layers: [{ type: "radial", x: 0.34, y: 0.27, radiusScale: 0.92, stops: [
+        layers: [{ type: "linear", angle: 145, stops: [
             { at: 0, color: "#67432a" },
             { at: 1, color: "#301c12" }
         ] }]
     });
     RegisterSurface("chapter-map-stage-node-completed", {
         backgroundColor: "#a56b2a",
-        layers: [{ type: "radial", x: 0.34, y: 0.27, radiusScale: 0.92, stops: [
+        layers: [{ type: "linear", angle: 145, stops: [
             { at: 0, color: "#f0c575" },
             { at: 1, color: "#a56b2a" }
         ] }]
@@ -761,7 +761,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.2",
+        version: "2.4.3",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -899,5 +899,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "7";
+    Root.dataset.storyGradientTagger = "8";
 })();

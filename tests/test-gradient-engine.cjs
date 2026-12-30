@@ -63,6 +63,20 @@ for (const [, Name, Definition] of LargeBackgroundSurfaces) {
     assert.doesNotMatch(Definition, /type:\s*"radial"/,
         Name + " must use linear-only background layers.");
 }
+const StageNodeSurfaceDefinitions = [
+    Source.match(/RegisterSurface\("chapter-map-stage-node",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "",
+    Source.match(/RegisterSurface\("chapter-map-stage-node-completed",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || ""
+];
+assert.equal(StageNodeSurfaceDefinitions.length, 2);
+for (const Definition of StageNodeSurfaceDefinitions) {
+    assert.ok(Definition, "Both chapter-map stage node surfaces must stay registered.");
+    assert.doesNotMatch(Definition, /type:\s*"radial"/,
+        "Chapter-map stage nodes must not use radial background layers.");
+}
+for (const Number of ["054", "055"]) {
+    assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
+        "Chapter-map stage-node fallback token " + Number + " must not be radial.");
+}
 const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
 assert.doesNotMatch(SceneVignette, /type:\s*"radial"/,
@@ -110,6 +124,6 @@ const BuildVersionDigits = BuildVersion.replace(/[^0-9]/g, "");
 assert.ok(MainHtml.includes(`build-version.js?v=20261230-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes(`shell-ui.js?v=20261230-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.2"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.3"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
