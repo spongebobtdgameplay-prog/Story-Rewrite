@@ -41,7 +41,7 @@ assert.ok(Source.includes('const IsHomeHero = document.body?.dataset.storyGradie
 assert.match(Source, /!IsHomeHero/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
 assert.match(Source, /version: "2\.4.1"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "6"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "7"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
@@ -55,6 +55,19 @@ const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
 const RegisteredThemeCount = Source.split('RegisterTheme("').length - 1;
 assert.ok(RegisteredSurfaceCount >= 30, "All named surface definitions should remain registered.");
 assert.equal(RegisteredThemeCount, 10, "All ten shared page themes should remain registered.");
+const LargeBackgroundSurfaces = Array.from(Source.matchAll(
+    /RegisterSurface\("((?:stage-map|scene-background)-[^"]+)",\s*\{([\s\S]*?)\n    \}\);/g
+));
+assert.equal(LargeBackgroundSurfaces.length, 11, "All stage-map and scene background surfaces should remain registered.");
+for (const [, Name, Definition] of LargeBackgroundSurfaces) {
+    assert.doesNotMatch(Definition, /type:\s*"radial"/,
+        Name + " must use linear-only background layers.");
+}
+const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
+assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
+assert.doesNotMatch(SceneVignette, /type:\s*"radial"/,
+    "The full-scene vignette must not reintroduce a radial background layer.");
+
 
 const Css = fs.readFileSync("global-module.css", "utf8");
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-compositor="global-module"\]\s*\{\s*will-change:\s*opacity;\s*\}/);
@@ -65,6 +78,21 @@ assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story
 assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-before="native"\]::before/);
 assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-after="native"\]::after/);
 assert.doesNotMatch(Css, /body\[data-story-gradient-theme="home"\][^{}]*\{[^}]*will-change:\s*transform/);
+const ReadCssVariable = Name => Css.match(new RegExp(\`--\${Name}:([\\s\\S]*?);\`))?.[1] || "";
+for (const Name of [
+    "story-theme-image-parchment", "story-theme-image-paper", "story-theme-image-social",
+    "story-theme-image-account", "story-theme-image-levels", "story-theme-image-think"
+]) {
+    assert.doesNotMatch(ReadCssVariable(Name), /radial-gradient/i,
+        Name + " must remain a linear-only iframe backdrop.");
+}
+assert.match(ReadCssVariable("story-theme-image-home"), /radial-gradient/i,
+    "The established homepage background must remain unchanged.");
+for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "060", "061", "062", "063"]) {
+    assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
+        "Large subpage background token " + Number + " must not contain radial gradients.");
+}
+
 const MainHtml = fs.readFileSync("main.html", "utf8");
 assert.ok(MainHtml.includes("global-module.css?v=20261229-subframe-gradient-cache1"));
 assert.ok(MainHtml.includes("global-module.js?v=20261229-subframe-gradient-cache1"));
@@ -77,6 +105,6 @@ const BuildVersionDigits = BuildVersion.replace(/[^0-9]/g, "");
 assert.ok(MainHtml.includes(`build-version.js?v=20261229-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes(`shell-ui.js?v=20261229-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.1"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.2"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");

@@ -323,8 +323,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.4.1"
-        || Result.globalModule.startupMarker !== "6"
+    if (Result.globalModule.version !== "2.4.2"
+        || Result.globalModule.startupMarker !== "7"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -882,8 +882,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 async function InspectGameGradientCoverage(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
-        () => window.GlobalModule?.version === "2.4.1"
-            && document.documentElement.dataset.storyGradientTagger === "6",
+        () => window.GlobalModule?.version === "2.4.2"
+            && document.documentElement.dataset.storyGradientTagger === "7",
         null,
         { timeout: 10000 }
     );
@@ -948,6 +948,8 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         || !Result.scene.managed || !Result.scene.before || !Result.scene.after
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.beforeImage)
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
+        || /radial-gradient\s*\(/i.test(Result.scene.beforeImage)
+        || /radial-gradient\s*\(/i.test(Result.scene.afterImage)
         || !HasOpacityCache(Result.scene.beforeWillChange)
         || !HasOpacityCache(Result.scene.afterWillChange)
         || !Result.submenu.managed || !Result.submenu.compositorManaged
@@ -1022,6 +1024,9 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
             requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const Same = (Selector, Node) => Boolean(Node && Root.querySelector(Selector) === Node);
         const InitialGradient = getComputedStyle(InitialNodes.firstNode).backgroundImage;
+        const InitialMapBackgroundImage = getComputedStyle(InitialNodes.mapArea).backgroundImage;
+        const PageBackdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const InitialPageBackdropImage = PageBackdrop ? getComputedStyle(PageBackdrop).backgroundImage : "";
 
         Root.querySelector('[data-stage-node="stage-2"]').click();
         await WaitForPaint();
@@ -1054,13 +1059,16 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
             previousWorldNodesRemoved: !Root.querySelector('[data-stage-node="stage-1"]'),
             nextWorldNodesPresent: Boolean(Root.querySelector('[data-stage-node="stage-11"]'))
                 && Boolean(Root.querySelector('[data-stage-node="stage-12"]')),
-            currentStageGradient: getComputedStyle(Root.querySelector('[data-stage-node="stage-11"]')).backgroundImage
+            currentStageGradient: getComputedStyle(Root.querySelector('[data-stage-node="stage-11"]')).backgroundImage,
+            mapBackgroundImage: getComputedStyle(InitialNodes.mapArea).backgroundImage
         };
 
         return {
             afterStageSelect: AfterStageSelect,
             thirdStageSelectKeepsNodes: ThirdStageSelectKeepsNodes,
             afterWorldSelect: AfterWorldSelect,
+            initialMapBackgroundImage: InitialMapBackgroundImage,
+            initialPageBackdropImage: InitialPageBackdropImage,
             rasterizedElements: window.GlobalModule.gradients.rasterizedElements()
         };
     });
@@ -1070,10 +1078,22 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
             throw new Error("Chapter-map stage selection replaced a gradient-bearing node (" + Name + "): " + JSON.stringify(Result));
         }
     }
+    const IsLinearOnly = Value => /linear-gradient\s*\(/i.test(Value)
+        && !/radial-gradient\s*\(/i.test(Value);
+    if (!IsLinearOnly(Result.initialMapBackgroundImage)
+        || !IsLinearOnly(Result.initialPageBackdropImage)
+        || !IsLinearOnly(Result.afterWorldSelect.mapBackgroundImage)) {
+        throw new Error("A chapter-map iframe background still contains a radial gradient: " + JSON.stringify({
+            initialMapBackgroundImage: Result.initialMapBackgroundImage,
+            initialPageBackdropImage: Result.initialPageBackdropImage,
+            afterWorldMapBackgroundImage: Result.afterWorldSelect.mapBackgroundImage
+        }));
+    }
     if (!Result.thirdStageSelectKeepsNodes
         || !Object.entries(Result.afterWorldSelect).every(([Name, Value]) => Name === "selectedWorldId"
             ? Value === "world-two" : Name === "currentStageGradient"
-                ? /(?:linear|radial)-gradient\s*\(/i.test(Value) : Boolean(Value))
+                ? /(?:linear|radial)-gradient\s*\(/i.test(Value)
+                : Name === "mapBackgroundImage" ? IsLinearOnly(Value) : Boolean(Value))
         || Result.rasterizedElements !== 0) {
         throw new Error("Chapter-map world switching did not preserve shared gradient surfaces: " + JSON.stringify(Result));
     }
