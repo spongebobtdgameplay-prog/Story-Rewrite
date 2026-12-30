@@ -412,12 +412,12 @@ async function LoginTestAccount(Page, AuthFrame) {
     try {
         CurrentRoute = await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || ""));
     } catch {}
-    const AuthStillOpen = Page.frames().some(Child => {
-        try { return new URL(Child.url()).pathname.split("/").pop().toLowerCase() === "auth.html"; }
-        catch { return false; }
-    });
+    // The shell keeps hidden route iframes alive after navigation. Only its active
+    // route determines whether authentication completed; a stale hidden auth frame
+    // must not block the gameplay smoke test.
+    const AuthStillOpen = !CurrentRoute || /(?:^|\/)auth\.html(?:[?#]|$)/i.test(CurrentRoute);
     const Result = {
-        status: AuthStillOpen ? "login_not_completed" : "logged_in",
+        status: !CurrentRoute ? "route_unknown" : AuthStillOpen ? "login_not_completed" : "logged_in",
         currentRoute: CurrentRoute.slice(0, 80)
     };
     if (AuthStillOpen) {
