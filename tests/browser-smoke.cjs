@@ -1098,7 +1098,7 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
     if (!Result.thirdStageSelectKeepsNodes
         || !Object.entries(Result.afterWorldSelect).every(([Name, Value]) => Name === "selectedWorldId"
             ? Value === "world-two" : Name === "currentStageGradient"
-                ? /(?:linear|radial)-gradient\s*\(/i.test(Value)
+                ? IsLinearOnly(Value)
                 : Name === "mapBackgroundImage" ? IsLinearOnly(Value) : Boolean(Value))
         || Result.rasterizedElements !== 0) {
         throw new Error("Chapter-map world switching did not preserve shared gradient surfaces: " + JSON.stringify(Result));
