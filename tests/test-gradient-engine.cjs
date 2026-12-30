@@ -73,10 +73,6 @@ for (const Definition of StageNodeSurfaceDefinitions) {
     assert.doesNotMatch(Definition, /type:\s*"radial"/,
         "Chapter-map stage nodes must not use radial background layers.");
 }
-for (const Number of ["054", "055"]) {
-    assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
-        "Chapter-map stage-node fallback token " + Number + " must not be radial.");
-}
 const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
 assert.doesNotMatch(SceneVignette, /type:\s*"radial"/,
@@ -98,6 +94,10 @@ const ReadCssVariable = Name => {
     const End = Css.indexOf(";", Start);
     return End < 0 ? "" : Css.slice(Start, End);
 };
+for (const Number of ["054", "055"]) {
+    assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
+        "Chapter-map stage-node fallback token " + Number + " must not be radial.");
+}
 for (const Name of [
     "story-theme-image-parchment", "story-theme-image-paper", "story-theme-image-social",
     "story-theme-image-account", "story-theme-image-levels", "story-theme-image-think"
