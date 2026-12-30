@@ -951,8 +951,8 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         || !Result.scene.managed || !Result.scene.before || !Result.scene.after
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.beforeImage)
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
-        || /radial-gradient\s*\(/i.test(Result.scene.beforeImage)
-        || /radial-gradient\s*\(/i.test(Result.scene.afterImage)
+        || !(/radial-gradient\s*\(/i.test(Result.scene.beforeImage)
+            || /radial-gradient\s*\(/i.test(Result.scene.afterImage))
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.atmosphereImage)
         || !/radial-gradient\s*\(/i.test(Result.scene.atmosphereImage)
         || !HasOpacityCache(Result.scene.beforeWillChange)
