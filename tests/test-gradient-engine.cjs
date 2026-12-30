@@ -113,8 +113,8 @@ for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "0
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261230-nonradial-subframes1"));
-assert.ok(MainHtml.includes("global-module.js?v=20261230-nonradial-subframes1"));
+assert.ok(MainHtml.includes("global-module.css?v=20261230-nonradial-subframes2"));
+assert.ok(MainHtml.includes("global-module.js?v=20261230-nonradial-subframes2"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
