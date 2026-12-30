@@ -399,14 +399,35 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
-/* GlobalModule-managed native compositor cache for the homepage.
-   Chromium retains each gradient-bearing surface as a composited paint layer.
-   The original CSS gradient remains intact: no canvas/PNG swap, transform, or
-   fixed-position trick is used on the individual cards and panels. */
+/* GlobalModule-managed compositor cache for native homepage gradients.
+   Background-only cards/buttons are retained as their own paint layers. The
+   large hero panel uses a dedicated ::after gradient surface so text/content
+   updates never invalidate the cached hero gradient backing. */
 body[data-story-gradient-theme="home"] [data-story-gradient-compositor="global-module"] {
     will-change: opacity;
 }
 body[data-story-gradient-theme="home"] [data-story-gradient-before="native"]::before,
 body[data-story-gradient-theme="home"] [data-story-gradient-after="native"]::after {
     will-change: opacity;
+}
+
+/* Isolate only the hero's gradient pixels: keep the panel box, text, buttons,
+   border and shadow in normal layout/paint. GlobalModule detects this ::after
+   gradient and applies the compositor cache hint to the pseudo-element. */
+body[data-story-gradient-theme="home"] .HomeHero {
+    background-color: transparent;
+    background-image: none;
+    isolation: isolate;
+}
+body[data-story-gradient-theme="home"] .HomeHero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: #caa675;
+    background-image: var(--story-gradient-token-009, linear-gradient(180deg, #e3c99d, #caa675));
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    pointer-events: none;
 }

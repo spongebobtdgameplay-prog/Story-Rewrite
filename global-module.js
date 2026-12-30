@@ -758,10 +758,16 @@
         const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             && IsCssGradientImage(AfterStyle.backgroundImage) ? "native" : "";
         const HasGradient = Boolean(OwnTag || BeforeTag || AfterTag);
+        // The home hero's large panel background is rendered on a dedicated
+        // ::after layer below. Do not promote the entire panel (text and controls
+        // included) into one large compositor texture.
+        const IsHomeHero = document.body?.dataset.storyGradientTheme === "home"
+            && Element.classList.contains("HomeHero");
         const IsCompositorHost = Boolean(OwnTag)
             && Element !== Root
             && Element !== document.body
-            && Element.id !== "StoryGlobalGradientBackdrop";
+            && Element.id !== "StoryGlobalGradientBackdrop"
+            && !IsHomeHero;
 
         // data-story-gradient is reserved for authored surface tokens such as
         // "token-001". Never overwrite application-owned semantic metadata.
@@ -793,13 +799,13 @@
             theme: Root.dataset.storyGradient || "",
             registeredSurfaces: RegisteredSurfaces,
             taggedElements: TaggedElements,
-            compositedElements: document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
+            compositedElements: document.querySelectorAll('[data-story-gradient-compositor="global-module"], [data-story-gradient-before="native"], [data-story-gradient-after="native"]').length,
             rasterizedElements: 0
         };
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.3.0",
+        version: "2.4.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -814,7 +820,7 @@
             tag: TagGradientTree,
             taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
             discoveredElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
-            compositedElements: () => document.querySelectorAll('[data-story-gradient-compositor="global-module"]').length,
+            compositedElements: () => document.querySelectorAll('[data-story-gradient-compositor="global-module"], [data-story-gradient-before="native"], [data-story-gradient-after="native"]').length,
             rasterizedElements: () => 0
         })
     });
@@ -937,5 +943,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "4";
+    Root.dataset.storyGradientTagger = "5";
 })();

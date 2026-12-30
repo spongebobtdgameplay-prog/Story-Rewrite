@@ -207,15 +207,42 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             .filter(Element => Element !== document.documentElement && Element !== Backdrop)
             .map(Element => {
                 const Style = getComputedStyle(Element);
+                const BeforeStyle = getComputedStyle(Element, "::before");
+                const AfterStyle = getComputedStyle(Element, "::after");
+                const GradientLayers = [];
+                if (IsGradient(Style.backgroundImage)) {
+                    GradientLayers.push({
+                        kind: "background",
+                        managed: Element.dataset.storyGradientCompositor === "global-module",
+                        willChange: Style.willChange
+                    });
+                }
+                if (IsGradient(BeforeStyle.backgroundImage)) {
+                    GradientLayers.push({
+                        kind: "before",
+                        managed: Element.dataset.storyGradientBefore === "native",
+                        willChange: BeforeStyle.willChange
+                    });
+                }
+                if (IsGradient(AfterStyle.backgroundImage)) {
+                    GradientLayers.push({
+                        kind: "after",
+                        managed: Element.dataset.storyGradientAfter === "native",
+                        willChange: AfterStyle.willChange
+                    });
+                }
                 return {
-                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\s+/).slice(0, 2).join("."),
+                    name: Element.id || String(Element.className || Element.tagName).toString().split(/\\s+/).slice(0, 2).join("."),
                     backgroundImage: Style.backgroundImage,
+                    beforeBackgroundImage: BeforeStyle.backgroundImage,
+                    afterBackgroundImage: AfterStyle.backgroundImage,
                     surfaceToken: Element.getAttribute("data-story-gradient") || "",
                     managed: Element.dataset.storyGradientManaged === "global-module",
                     compositorManaged: Element.dataset.storyGradientCompositor === "global-module",
                     willChange: Style.willChange,
                     renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
-                    nativeGradient: IsGradient(Style.backgroundImage)
+                    gradientLayers: GradientLayers,
+                    nativeGradient: GradientLayers.length > 0
                 };
             });
 
@@ -233,13 +260,36 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             return {
                 label: Label,
                 count: Elements.length,
-                native: Elements.length > 0 && Elements.every(Element =>
-                    Element.dataset.storyGradientRendered !== "global-module"
-                    && Element.dataset.storyGradientManaged === "global-module"
-                    && Element.dataset.storyGradientCompositor === "global-module"
-                    && getComputedStyle(Element).willChange.split(",").map(Value => Value.trim()).includes("opacity")
-                    && IsGradient(getComputedStyle(Element).backgroundImage)
-                )
+                native: Elements.length > 0 && Elements.every(Element => {
+                    const Style = getComputedStyle(Element);
+                    const Before = getComputedStyle(Element, "::before");
+                    const After = getComputedStyle(Element, "::after");
+                    const Layers = [];
+                    if (IsGradient(Style.backgroundImage)) {
+                        Layers.push({
+                            managed: Element.dataset.storyGradientCompositor === "global-module",
+                            willChange: Style.willChange
+                        });
+                    }
+                    if (IsGradient(Before.backgroundImage)) {
+                        Layers.push({
+                            managed: Element.dataset.storyGradientBefore === "native",
+                            willChange: Before.willChange
+                        });
+                    }
+                    if (IsGradient(After.backgroundImage)) {
+                        Layers.push({
+                            managed: Element.dataset.storyGradientAfter === "native",
+                            willChange: After.willChange
+                        });
+                    }
+                    return Element.dataset.storyGradientRendered !== "global-module"
+                        && Element.dataset.storyGradientManaged === "global-module"
+                        && Layers.length > 0
+                        && Layers.every(Layer => Layer.managed
+                            && Layer.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+                            && !Layer.willChange.split(",").map(Value => Value.trim()).includes("transform"));
+                })
             };
         });
 
@@ -267,8 +317,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.3.0"
-        || Result.globalModule.startupMarker !== "4"
+    if (Result.globalModule.version !== "2.4.0"
+        || Result.globalModule.startupMarker !== "5"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -293,8 +343,11 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     }
     const UncachedNativeSurfaces = Result.surfaces.filter(Surface =>
         Surface.nativeGradient && (
-            !Surface.compositorManaged
-            || !Surface.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+            !Surface.managed
+            || !Surface.gradientLayers.length
+            || Surface.gradientLayers.some(Layer => !Layer.managed
+                || !Layer.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+                || Layer.willChange.split(",").map(Value => Value.trim()).includes("transform"))
         )
     );
     if (UncachedNativeSurfaces.length) {
@@ -303,6 +356,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     }
     const TransformPromotedSurfaces = Result.surfaces.filter(Surface =>
         Surface.willChange.split(",").map(Value => Value.trim()).includes("transform")
+        || Surface.gradientLayers.some(Layer => Layer.willChange.split(",").map(Value => Value.trim()).includes("transform"))
     );
     if (TransformPromotedSurfaces.length) {
         throw new Error("Individual homepage gradient surfaces must use opacity compositor hints, not transform promotion: "
@@ -440,11 +494,12 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         if (!InitialHeroRect) throw new Error("Home hero bounds unavailable for seam-pixel capture.");
         const HeroSeamClip = {
             x: Math.floor(InitialHeroRect.x + InitialHeroRect.width * 0.5),
-            y: Math.floor(InitialHeroRect.y + InitialHeroRect.height * 0.63),
-            width: 24,
-            height: 8
+            y: Math.floor(InitialHeroRect.y + InitialHeroRect.height * 0.51),
+            width: 72,
+            height: 16
         };
         const ReferenceHeroSeamPatch = await Page.screenshot({ clip: HeroSeamClip, animations: "disabled" });
+        const HeroSeamPatchChecks = [];
         for (const Offset of [80, 160, 240, 320, 400, 480, 560]) {
             await Page.evaluate(async ScrollOffset => {
                 window.scrollTo(0, ScrollOffset);
@@ -461,20 +516,31 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         await Page.evaluate(() => window.scrollTo(0, 0));
         await Page.evaluate(() => new Promise(resolve =>
             requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const FinalHeroRect = await Page.locator(".HomeHero").boundingBox();
-        if (!FinalHeroRect) throw new Error("Home hero bounds unavailable after scroll.");
-        const FinalHeroSeamClip = {
-            x: Math.floor(FinalHeroRect.x + FinalHeroRect.width * 0.5),
-            y: Math.floor(FinalHeroRect.y + FinalHeroRect.height * 0.63),
-            width: 24,
-            height: 8
-        };
-        const FinalHeroSeamPatch = await Page.screenshot({ clip: FinalHeroSeamClip, animations: "disabled" });
-        const HeroSeamPatchIdenticalPixels = ReferenceHeroSeamPatch.equals(FinalHeroSeamPatch);
-        if (!HeroSeamPatchIdenticalPixels) {
-            throw new Error("Homepage hero seam-zone pixels changed after scroll: "
-                + JSON.stringify({ before: HeroSeamClip, after: FinalHeroSeamClip }));
+        for (const Offset of [48, 96, 144, 192, 240, 288, 320]) {
+            await Page.evaluate(async ScrollOffset => {
+                window.scrollTo(0, ScrollOffset);
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }, Offset);
+            const HeroRect = await Page.locator(".HomeHero").boundingBox();
+            if (!HeroRect) throw new Error("Home hero bounds unavailable at scroll " + Offset);
+            const SeamClip = {
+                x: Math.floor(HeroRect.x + HeroRect.width * 0.5),
+                y: Math.floor(HeroRect.y + HeroRect.height * 0.51),
+                width: 72,
+                height: 16
+            };
+            const SeamPatch = await Page.screenshot({ clip: SeamClip, animations: "disabled" });
+            const Identical = ReferenceHeroSeamPatch.equals(SeamPatch);
+            HeroSeamPatchChecks.push({ scrollY: Offset, identicalPixels: Identical });
+            if (!Identical) {
+                throw new Error("Homepage hero gradient seam pixels changed during scroll at "
+                    + Offset + "px: " + JSON.stringify({ before: HeroSeamClip, after: SeamClip }));
+            }
         }
+        await Page.evaluate(() => window.scrollTo(0, 0));
+        await Page.evaluate(() => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await Page.screenshot({ path: "browser-artifacts/main-home-1768x831-isolated-gradient-layer.png" });
         for (const Target of GradientPatchTargets) {
             const Reference = ReferenceSurfaceSnapshots.get(Target.selector);
             if (!Reference) continue;
@@ -525,6 +591,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
         ...Result,
         backgroundPatchChecks: BackgroundPatchChecks,
         gradientSurfaceChecks: GradientSurfaceChecks,
+        heroSeamPatchChecks: HeroSeamPatchChecks,
         testedViewport: { width: 1768, height: 831 }
     };
 }
