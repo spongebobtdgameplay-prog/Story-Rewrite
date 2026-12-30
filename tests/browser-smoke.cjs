@@ -705,7 +705,9 @@ async function InspectShellGradientStability(Page, BaseUrl) {
             loaderBackgroundImage: LoaderStyle?.backgroundImage || "",
             loaderRenderedByGlobalModule: Loader?.dataset.storyGradientRendered === "global-module",
             frameBackgroundImage: FrameStyle?.backgroundImage || "",
-            frameRenderedByGlobalModule: Frame?.dataset.storyGradientRendered === "global-module"
+            frameRenderedByGlobalModule: Frame?.dataset.storyGradientRendered === "global-module",
+            frameCompositorManaged: Frame?.dataset.storyGradientCompositor === "global-module",
+            frameWillChange: FrameStyle?.willChange || ""
         };
     });
 
@@ -716,6 +718,11 @@ async function InspectShellGradientStability(Page, BaseUrl) {
     if (Result.backdropPosition !== "fixed" || Result.backdropTransform === "none"
         || !Result.backdropWillChange.split(",").map(Value => Value.trim()).includes("transform")) {
         throw new Error("Shell gradient backdrop is not held on its dedicated compositor layer.");
+    }
+    if (!Result.frameCompositorManaged
+        || !Result.frameWillChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        throw new Error("The iframe page surface is not retained as a GlobalModule compositor backing: "
+            + JSON.stringify({ managed: Result.frameCompositorManaged, willChange: Result.frameWillChange }));
     }
     for (const Name of ["loader", "frame"]) {
         const Background = Name === "loader" ? Result.loaderBackgroundImage : Result.frameBackgroundImage;
@@ -875,8 +882,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 async function InspectGameGradientCoverage(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
-        () => window.GlobalModule?.version === "2.2.0"
-            && document.documentElement.dataset.storyGradientTagger === "3",
+        () => window.GlobalModule?.version === "2.4.1"
+            && document.documentElement.dataset.storyGradientTagger === "6",
         null,
         { timeout: 10000 }
     );
@@ -913,10 +920,13 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
                 before: Scene.dataset.storyGradientBefore === "native",
                 after: Scene.dataset.storyGradientAfter === "native",
                 beforeImage: SceneBefore.backgroundImage,
-                afterImage: SceneAfter.backgroundImage
+                afterImage: SceneAfter.backgroundImage,
+                beforeWillChange: SceneBefore.willChange,
+                afterWillChange: SceneAfter.willChange
             },
             submenu: {
                 managed: Submenu.dataset.storyGradientManaged === "global-module",
+                compositorManaged: Submenu.dataset.storyGradientCompositor === "global-module",
                 willChange: getComputedStyle(Submenu).willChange,
                 backgroundImage: getComputedStyle(Submenu).backgroundImage
             },
@@ -924,7 +934,7 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
                 managed: Choice.dataset.storyGradientManaged === "global-module",
                 before: Choice.dataset.storyGradientBefore === "native",
                 beforeImage: ChoiceBefore.backgroundImage,
-                willChange: ChoiceBefore.willChange
+                beforeWillChange: ChoiceBefore.willChange
             }
         };
         Scene.remove();
@@ -933,16 +943,19 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         return State;
     });
 
+    const HasOpacityCache = Value => Value.split(",").map(Item => Item.trim()).includes("opacity");
     if (!Result.isGamePage
         || !Result.scene.managed || !Result.scene.before || !Result.scene.after
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.beforeImage)
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
-        || !Result.submenu.managed
-        || Result.submenu.willChange.split(",").map(Value => Value.trim()).includes("opacity")
+        || !HasOpacityCache(Result.scene.beforeWillChange)
+        || !HasOpacityCache(Result.scene.afterWillChange)
+        || !Result.submenu.managed || !Result.submenu.compositorManaged
+        || !HasOpacityCache(Result.submenu.willChange)
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.submenu.backgroundImage)
         || !Result.choice.managed || !Result.choice.before
         || !/radial-gradient\s*\(/i.test(Result.choice.beforeImage)
-        || Result.choice.willChange.split(",").map(Value => Value.trim()).includes("opacity")) {
+        || !HasOpacityCache(Result.choice.beforeWillChange)) {
         throw new Error("GlobalModule missed a gameplay scene or submenu gradient: " + JSON.stringify(Result));
     }
     return Result;

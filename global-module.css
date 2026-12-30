@@ -399,6 +399,20 @@ html::before {
     --story-gradient-mobile-dock-active: linear-gradient(180deg, #efc982, #c8873f);
 }
 
+/* Iframe subpages are separate documents from the shell and homepage.
+   GlobalModule tags their native background gradients and pseudo-element layers
+   as they load or are inserted. Apply a retained compositor backing in every
+   non-home document so cached subpages do not repaint their gradients on frame
+   activation, scrolling, or route restoration. The shared viewport backdrop
+   remains the one dedicated page-level layer. */
+body:not([data-story-gradient-theme="home"]) [data-story-gradient-compositor="global-module"] {
+    will-change: opacity;
+}
+body:not([data-story-gradient-theme="home"]) [data-story-gradient-before="native"]::before,
+body:not([data-story-gradient-theme="home"]) [data-story-gradient-after="native"]::after {
+    will-change: opacity;
+}
+
 /* GlobalModule-managed compositor cache for native homepage gradients.
    Background-only cards/buttons are retained as their own paint layers. The
    large hero panel uses a dedicated ::after gradient surface so text/content

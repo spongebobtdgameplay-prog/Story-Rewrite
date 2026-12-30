@@ -805,7 +805,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.0",
+        version: "2.4.1",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -943,5 +943,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "5";
+    Root.dataset.storyGradientTagger = "6";
 })();

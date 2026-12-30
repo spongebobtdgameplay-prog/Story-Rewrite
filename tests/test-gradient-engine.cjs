@@ -40,8 +40,8 @@ assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/
 assert.ok(Source.includes('const IsHomeHero = document.body?.dataset.storyGradientTheme === "home"'));
 assert.match(Source, /!IsHomeHero/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4\.0"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "5"/);
+assert.match(Source, /version: "2\.4.1"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "6"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
@@ -61,13 +61,16 @@ assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradien
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-before="native"\]::before/);
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-after="native"\]::after/);
+assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-compositor="global-module"\]\s*\{\s*will-change:\s*opacity;\s*\}/);
+assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-before="native"\]::before/);
+assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-after="native"\]::after/);
 assert.doesNotMatch(Css, /body\[data-story-gradient-theme="home"\][^{}]*\{[^}]*will-change:\s*transform/);
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261230-home-background-layer1"));
-assert.ok(MainHtml.includes("global-module.js?v=20261230-home-background-layer1"));
-assert.ok(MainHtml.includes("build-version.js?v=20261230-build-v335"));
-assert.ok(MainHtml.includes("shell-ui.js?v=20261230-build-v335"));
+assert.ok(MainHtml.includes("global-module.css?v=20261229-subframe-gradient-cache1"));
+assert.ok(MainHtml.includes("global-module.js?v=20261229-subframe-gradient-cache1"));
+assert.ok(MainHtml.includes("build-version.js?v=20261229-build-v336"));
+assert.ok(MainHtml.includes("shell-ui.js?v=20261229-build-v336"));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.0"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.1"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
