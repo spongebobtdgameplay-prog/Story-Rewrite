@@ -73,7 +73,7 @@ const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
 const ShellVersion = ShellUiScript.match(/const STORY_FRONTEND_VERSION = "([^"]+)"/)?.[1] || "";
 assert.ok(BuildVersion && BuildVersion === ShellVersion, "Visible and shell fallback frontend versions must match.");
-const BuildVersionDigits = BuildVersion.replace(/\\D/g, "");
+const BuildVersionDigits = BuildVersion.replace(/[^0-9]/g, "");
 assert.ok(MainHtml.includes(`build-version.js?v=20261229-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes(`shell-ui.js?v=20261229-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
