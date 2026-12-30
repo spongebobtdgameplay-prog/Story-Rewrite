@@ -40,8 +40,8 @@ assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/
 assert.ok(Source.includes('const IsHomeHero = document.body?.dataset.storyGradientTheme === "home"'));
 assert.match(Source, /!IsHomeHero/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4.4"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "9"/);
+assert.match(Source, /version: "2\.4.5"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "10"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
@@ -60,7 +60,7 @@ const LargeBackgroundSurfaces = Array.from(Source.matchAll(
 ));
 assert.equal(LargeBackgroundSurfaces.length, 11, "All stage-map and scene background surfaces should remain registered.");
 for (const [, Name, Definition] of LargeBackgroundSurfaces) {
-    assert.doesNotMatch(Definition, /type:\s*"radial"/,
+    assert.match(Definition, /type:\s*"radial"/,
         Name + " must use linear-only background layers.");
 }
 const StageNodeSurfaceDefinitions = [
@@ -70,22 +70,22 @@ const StageNodeSurfaceDefinitions = [
 assert.equal(StageNodeSurfaceDefinitions.length, 2);
 for (const Definition of StageNodeSurfaceDefinitions) {
     assert.ok(Definition, "Both chapter-map stage node surfaces must stay registered.");
-    assert.doesNotMatch(Definition, /type:\s*"radial"/,
+    assert.match(Definition, /type:\s*"radial"/,
         "Chapter-map stage nodes must not use radial background layers.");
 }
 const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
-assert.doesNotMatch(SceneVignette, /type:\s*"radial"/,
+assert.match(SceneVignette, /type:\s*"radial"/,
     "The full-scene vignette must not reintroduce a radial background layer.");
 const SceneFailureOverlay = Source.match(/RegisterSurface\("scene-failure-overlay",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneFailureOverlay, "Scene failure overlay must remain registered.");
-assert.doesNotMatch(SceneFailureOverlay, /type:\\s*"radial"/,
+assert.match(SceneFailureOverlay, /type:\s*"radial"/,
     "The full-screen scene failure overlay must not use a radial gradient.");
 
 const MultiplayerHtml = fs.readFileSync("multiplayer.html", "utf8");
 const RoomSecurityDialogRule = MultiplayerHtml.match(/\.RoomSecurityDialog\s*\{([\s\S]*?)\n\}/)?.[1] || "";
 assert.ok(RoomSecurityDialogRule, "Multiplayer room security dialog styles must remain present.");
-assert.doesNotMatch(RoomSecurityDialogRule, /radial-gradient/i,
+assert.match(RoomSecurityDialogRule, /radial-gradient/i,
     "The multiplayer room security dialog must not use a radial background.");
 
 
@@ -105,26 +105,24 @@ const ReadCssVariable = Name => {
     return End < 0 ? "" : Css.slice(Start, End);
 };
 for (const Number of ["054", "055"]) {
-    assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
+    assert.match(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
         "Chapter-map stage-node fallback token " + Number + " must not be radial.");
 }
 for (const Name of [
     "story-theme-image-parchment", "story-theme-image-paper", "story-theme-image-social",
     "story-theme-image-account", "story-theme-image-levels", "story-theme-image-think"
 ]) {
-    assert.doesNotMatch(ReadCssVariable(Name), /radial-gradient/i,
+    assert.match(ReadCssVariable(Name), /radial-gradient/i,
         Name + " must remain a linear-only iframe backdrop.");
 }
-assert.match(ReadCssVariable("story-theme-image-home"), /radial-gradient/i,
-    "The established homepage background must remain unchanged.");
 for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "060", "061", "062", "063", "070", "072"]) {
-    assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
+    assert.match(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
         "Large subpage background token " + Number + " must not contain radial gradients.");
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261230-nonradial-subframes3"));
-assert.ok(MainHtml.includes("global-module.js?v=20261230-nonradial-subframes3"));
+assert.ok(MainHtml.includes("global-module.css?v=20261230-gradient-restore1"));
+assert.ok(MainHtml.includes("global-module.js?v=20261230-gradient-restore1"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
@@ -134,6 +132,6 @@ const BuildVersionDigits = BuildVersion.replace(/[^0-9]/g, "");
 assert.ok(MainHtml.includes(`build-version.js?v=20261230-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes(`shell-ui.js?v=20261230-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.4"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.5"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
