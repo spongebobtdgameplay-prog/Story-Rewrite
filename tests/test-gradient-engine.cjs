@@ -40,7 +40,7 @@ assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/
 assert.ok(Source.includes('const IsHomeHero = document.body?.dataset.storyGradientTheme === "home"'));
 assert.match(Source, /!IsHomeHero/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4.2"/);
+assert.match(Source, /version: "2\.4.3"/);
 assert.match(Source, /Root\.dataset\.storyGradientTagger = "7"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
