@@ -1,4 +1,4 @@
-const STORY_BUILD_VERSION = "v3.49";
+const STORY_BUILD_VERSION = "v3.50";
 
 function ApplyStoryBuildVersion() {
     for (const Badge of document.querySelectorAll(".StoryBuildVersion")) {
