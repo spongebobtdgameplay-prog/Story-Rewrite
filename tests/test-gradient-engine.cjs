@@ -61,7 +61,7 @@ const LargeBackgroundSurfaces = Array.from(Source.matchAll(
 assert.equal(LargeBackgroundSurfaces.length, 11, "All stage-map and scene background surfaces should remain registered.");
 for (const [, Name, Definition] of LargeBackgroundSurfaces) {
     assert.match(Definition, /type:\s*"radial"/,
-        Name + " must use linear-only background layers.");
+        Name + " must retain their original radial lighting layers.");
 }
 const StageNodeSurfaceDefinitions = [
     Source.match(/RegisterSurface\("chapter-map-stage-node",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "",
@@ -71,22 +71,22 @@ assert.equal(StageNodeSurfaceDefinitions.length, 2);
 for (const Definition of StageNodeSurfaceDefinitions) {
     assert.ok(Definition, "Both chapter-map stage node surfaces must stay registered.");
     assert.match(Definition, /type:\s*"radial"/,
-        "Chapter-map stage nodes must not use radial background layers.");
+        "Chapter-map stage nodes must retain their original radial lighting.");
 }
 const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
 assert.match(SceneVignette, /type:\s*"radial"/,
-    "The full-scene vignette must not reintroduce a radial background layer.");
+    "The full-scene vignette must retain its radial edge shading.");
 const SceneFailureOverlay = Source.match(/RegisterSurface\("scene-failure-overlay",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneFailureOverlay, "Scene failure overlay must remain registered.");
 assert.match(SceneFailureOverlay, /type:\s*"radial"/,
-    "The full-screen scene failure overlay must not use a radial gradient.");
+    "The scene failure overlay must retain its radial shading.");
 
 const MultiplayerHtml = fs.readFileSync("multiplayer.html", "utf8");
 const RoomSecurityDialogRule = MultiplayerHtml.match(/\.RoomSecurityDialog\s*\{([\s\S]*?)\n\}/)?.[1] || "";
 assert.ok(RoomSecurityDialogRule, "Multiplayer room security dialog styles must remain present.");
 assert.match(RoomSecurityDialogRule, /radial-gradient/i,
-    "The multiplayer room security dialog must not use a radial background.");
+    "The multiplayer dialog must retain its original radial highlight.");
 
 
 const Css = fs.readFileSync("global-module.css", "utf8");
@@ -106,18 +106,18 @@ const ReadCssVariable = Name => {
 };
 for (const Number of ["054", "055"]) {
     assert.match(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
-        "Chapter-map stage-node fallback token " + Number + " must not be radial.");
+        "Chapter-map stage-node fallback token " + Number + " must retain radial shading.");
 }
 for (const Name of [
     "story-theme-image-parchment", "story-theme-image-paper", "story-theme-image-social",
     "story-theme-image-account", "story-theme-image-levels", "story-theme-image-think"
 ]) {
     assert.match(ReadCssVariable(Name), /radial-gradient/i,
-        Name + " must remain a linear-only iframe backdrop.");
+        Name + " must retain its original layered gradient backdrop.");
 }
 for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "060", "061", "062", "063", "070", "072"]) {
     assert.match(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
-        "Large subpage background token " + Number + " must not contain radial gradients.");
+        "Large background token " + Number + " must retain its radial lighting layer.");
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
