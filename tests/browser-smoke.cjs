@@ -323,8 +323,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.4.3"
-        || Result.globalModule.startupMarker !== "8"
+    if (Result.globalModule.version !== "2.4.4"
+        || Result.globalModule.startupMarker !== "9"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -882,8 +882,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 async function InspectGameGradientCoverage(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
-        () => window.GlobalModule?.version === "2.4.3"
-            && document.documentElement.dataset.storyGradientTagger === "8",
+        () => window.GlobalModule?.version === "2.4.4"
+            && document.documentElement.dataset.storyGradientTagger === "9",
         null,
         { timeout: 10000 }
     );
@@ -912,6 +912,8 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         const Choice = Submenu.querySelector(".BranchChoice");
         const SceneBefore = getComputedStyle(Scene, "::before");
         const SceneAfter = getComputedStyle(Scene, "::after");
+        const Atmosphere = Scene.querySelector(".SceneAtmosphere");
+        const AtmosphereBackgroundImage = Atmosphere ? getComputedStyle(Atmosphere).backgroundImage : "";
         const ChoiceBefore = getComputedStyle(Choice, "::before");
         const State = {
             isGamePage: document.body.classList.contains("GamePage"),
@@ -921,6 +923,7 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
                 after: Scene.dataset.storyGradientAfter === "native",
                 beforeImage: SceneBefore.backgroundImage,
                 afterImage: SceneAfter.backgroundImage,
+                atmosphereImage: AtmosphereBackgroundImage,
                 beforeWillChange: SceneBefore.willChange,
                 afterWillChange: SceneAfter.willChange
             },
@@ -950,6 +953,8 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.afterImage)
         || /radial-gradient\s*\(/i.test(Result.scene.beforeImage)
         || /radial-gradient\s*\(/i.test(Result.scene.afterImage)
+        || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.atmosphereImage)
+        || /radial-gradient\s*\(/i.test(Result.scene.atmosphereImage)
         || !HasOpacityCache(Result.scene.beforeWillChange)
         || !HasOpacityCache(Result.scene.afterWillChange)
         || !Result.submenu.managed || !Result.submenu.compositorManaged

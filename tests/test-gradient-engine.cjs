@@ -77,6 +77,16 @@ const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\
 assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
 assert.doesNotMatch(SceneVignette, /type:\s*"radial"/,
     "The full-scene vignette must not reintroduce a radial background layer.");
+const SceneFailureOverlay = Source.match(/RegisterSurface\\("scene-failure-overlay",\\s*\\{([\\s\\S]*?)\\n    \\}\\);/)?.[1] || "";
+assert.ok(SceneFailureOverlay, "Scene failure overlay must remain registered.");
+assert.doesNotMatch(SceneFailureOverlay, /type:\\s*"radial"/,
+    "The full-screen scene failure overlay must not use a radial gradient.");
+
+const MultiplayerHtml = fs.readFileSync("multiplayer.html", "utf8");
+const RoomSecurityDialogRule = MultiplayerHtml.match(/\\.RoomSecurityDialog\\s*\\{([\\s\\S]*?)\\n\\}/)?.[1] || "";
+assert.ok(RoomSecurityDialogRule, "Multiplayer room security dialog styles must remain present.");
+assert.doesNotMatch(RoomSecurityDialogRule, /radial-gradient/i,
+    "The multiplayer room security dialog must not use a radial background.");
 
 
 const Css = fs.readFileSync("global-module.css", "utf8");
@@ -107,14 +117,14 @@ for (const Name of [
 }
 assert.match(ReadCssVariable("story-theme-image-home"), /radial-gradient/i,
     "The established homepage background must remain unchanged.");
-for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "060", "061", "062", "063"]) {
+for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "060", "061", "062", "063", "070", "072"]) {
     assert.doesNotMatch(ReadCssVariable("story-gradient-token-" + Number), /radial-gradient/i,
         "Large subpage background token " + Number + " must not contain radial gradients.");
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261230-nonradial-subframes2"));
-assert.ok(MainHtml.includes("global-module.js?v=20261230-nonradial-subframes2"));
+assert.ok(MainHtml.includes("global-module.css?v=20261230-nonradial-subframes3"));
+assert.ok(MainHtml.includes("global-module.js?v=20261230-nonradial-subframes3"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
@@ -124,6 +134,6 @@ const BuildVersionDigits = BuildVersion.replace(/[^0-9]/g, "");
 assert.ok(MainHtml.includes(`build-version.js?v=20261230-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes(`shell-ui.js?v=20261230-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.3"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.4"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");

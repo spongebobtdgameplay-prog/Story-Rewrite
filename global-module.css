@@ -236,13 +236,15 @@ html::before {
     --story-gradient-token-069: repeating-linear-gradient(90deg, rgba(72,134,172,.08) 0 1px, transparent 1px 72px),
         repeating-linear-gradient(180deg, rgba(72,134,172,.07) 0 1px, transparent 1px 48px),
         linear-gradient(90deg, transparent 0 14%, rgba(206,223,232,.1) 14% 20%, transparent 20% 56%, rgba(206,223,232,.08) 56% 63%, transparent 63%);
-    --story-gradient-token-070: radial-gradient(circle at center, transparent 16%, rgba(92,5,4,.42) 70%, rgba(40,0,0,.78) 100%),
-        linear-gradient(180deg, rgba(141,19,16,.2), rgba(0,0,0,.72));
+    --story-gradient-token-070: linear-gradient(180deg, rgba(141,19,16,.2), rgba(0,0,0,.72));
     --story-gradient-token-071: radial-gradient(ellipse, #e8e3c7 0 23%, transparent 28%), radial-gradient(ellipse, #e8e3c7 0 23%, transparent 28%);
-    --story-gradient-token-072: radial-gradient(ellipse at 14% 30%, rgba(0, 0, 0, .34) 0%, rgba(0, 0, 0, .15) 28%, transparent 58%),
-        radial-gradient(ellipse at 82% 44%, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, .11) 30%, transparent 62%),
-        radial-gradient(ellipse at 50% 92%, rgba(93, 115, 101, .14) 0%, rgba(45, 61, 52, .06) 38%, transparent 70%),
-        linear-gradient(180deg, rgba(0, 0, 0, .03) 0%, rgba(0, 0, 0, .09) 48%, rgba(0, 0, 0, .34) 100%);
+    --story-gradient-token-072: linear-gradient(90deg,
+        rgba(0,0,0,.34) 0%,
+        rgba(0,0,0,.15) 28%,
+        rgba(0,0,0,0) 58%,
+        rgba(0,0,0,.11) 82%,
+        rgba(0,0,0,0) 100%),
+        linear-gradient(180deg, rgba(0,0,0,.03) 0%, rgba(0,0,0,.09) 48%, rgba(0,0,0,.34) 100%);
     --story-gradient-token-073: linear-gradient(180deg, #3a2418, #21130d);
     --story-gradient-token-074: linear-gradient(180deg, #f0d5a8, #c9995c);
     --story-gradient-token-075: linear-gradient(120deg, #4a2b1a, #24150e 70%);

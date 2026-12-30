@@ -522,12 +522,6 @@
             { type: "linear", angle: 180, stops: [
                 { at: 0, color: "rgba(141,19,16,.2)" },
                 { at: 1, color: "rgba(0,0,0,.72)" }
-            ] },
-            { type: "radial", x: 0.5, y: 0.5, radiusScale: 1, stops: [
-                { at: 0, color: "rgba(0,0,0,0)" },
-                { at: 0.16, color: "rgba(0,0,0,0)" },
-                { at: 0.70, color: "rgba(92,5,4,.42)" },
-                { at: 1, color: "rgba(40,0,0,.78)" }
             ] }
         ]
     });
@@ -761,7 +755,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.3",
+        version: "2.4.4",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -899,5 +893,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "8";
+    Root.dataset.storyGradientTagger = "9";
 })();
