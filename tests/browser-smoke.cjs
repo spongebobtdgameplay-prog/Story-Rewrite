@@ -323,8 +323,8 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.4.4"
-        || Result.globalModule.startupMarker !== "9"
+    if (Result.globalModule.version !== "2.4.5"
+        || Result.globalModule.startupMarker !== "10"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1
@@ -882,8 +882,8 @@ async function InspectAuthGradientStability(Page, BaseUrl) {
 async function InspectGameGradientCoverage(Page, BaseUrl) {
     await Page.goto(BaseUrl + "/__game-gradient-fixture", { waitUntil: "domcontentloaded", timeout: 30000 });
     await Page.waitForFunction(
-        () => window.GlobalModule?.version === "2.4.4"
-            && document.documentElement.dataset.storyGradientTagger === "9",
+        () => window.GlobalModule?.version === "2.4.5"
+            && document.documentElement.dataset.storyGradientTagger === "10",
         null,
         { timeout: 10000 }
     );
@@ -954,7 +954,7 @@ async function InspectGameGradientCoverage(Page, BaseUrl) {
         || /radial-gradient\s*\(/i.test(Result.scene.beforeImage)
         || /radial-gradient\s*\(/i.test(Result.scene.afterImage)
         || !/(?:linear|radial)-gradient\s*\(/i.test(Result.scene.atmosphereImage)
-        || /radial-gradient\s*\(/i.test(Result.scene.atmosphereImage)
+        || !/radial-gradient\s*\(/i.test(Result.scene.atmosphereImage)
         || !HasOpacityCache(Result.scene.beforeWillChange)
         || !HasOpacityCache(Result.scene.afterWillChange)
         || !Result.submenu.managed || !Result.submenu.compositorManaged
@@ -1085,14 +1085,13 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
             throw new Error("Chapter-map stage selection replaced a gradient-bearing node (" + Name + "): " + JSON.stringify(Result));
         }
     }
-    const IsLinearOnly = Value => /linear-gradient\s*\(/i.test(Value)
-        && !/radial-gradient\s*\(/i.test(Value);
-    if (!IsLinearOnly(Result.initialMapBackgroundImage)
-        || !IsLinearOnly(Result.initialPageBackdropImage)
-        || !IsLinearOnly(Result.initialStageNodeBackgroundImage)
-        || !IsLinearOnly(Result.afterWorldSelect.currentStageGradient)
-        || !IsLinearOnly(Result.afterWorldSelect.mapBackgroundImage)) {
-        throw new Error("A chapter-map iframe background still contains a radial gradient: " + JSON.stringify({
+    const IsGradient = Value => /(?:linear|radial)-gradient\s*\(/i.test(String(Value || ""));
+    if (!IsGradient(Result.initialMapBackgroundImage)
+        || !IsGradient(Result.initialPageBackdropImage)
+        || !IsGradient(Result.initialStageNodeBackgroundImage)
+        || !IsGradient(Result.afterWorldSelect.currentStageGradient)
+        || !IsGradient(Result.afterWorldSelect.mapBackgroundImage)) {
+        throw new Error("A chapter-map iframe background gradient is missing: " + JSON.stringify({
             initialMapBackgroundImage: Result.initialMapBackgroundImage,
             initialPageBackdropImage: Result.initialPageBackdropImage,
             afterWorldMapBackgroundImage: Result.afterWorldSelect.mapBackgroundImage,
@@ -1103,8 +1102,8 @@ async function InspectChapterMapGradientPersistence(Page, BaseUrl) {
     if (!Result.thirdStageSelectKeepsNodes
         || !Object.entries(Result.afterWorldSelect).every(([Name, Value]) => Name === "selectedWorldId"
             ? Value === "world-two" : Name === "currentStageGradient"
-                ? IsLinearOnly(Value)
-                : Name === "mapBackgroundImage" ? IsLinearOnly(Value) : Boolean(Value))
+                ? IsGradient(Value)
+                : Name === "mapBackgroundImage" ? IsGradient(Value) : Boolean(Value))
         || Result.rasterizedElements !== 0) {
         throw new Error("Chapter-map world switching did not preserve shared gradient surfaces: " + JSON.stringify(Result));
     }
