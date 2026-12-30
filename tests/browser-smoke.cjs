@@ -88,9 +88,15 @@ async function InspectMainFirstPaint(Page, BaseUrl) {
             const Element = document.querySelector(Selector);
             if (!Element) return { exists: false };
             const Style = getComputedStyle(Element);
+            const AfterStyle = getComputedStyle(Element, "::after");
+            const BackgroundImage = Style.backgroundImage !== "none"
+                ? Style.backgroundImage
+                : AfterStyle.backgroundImage;
             return {
                 exists: true,
-                backgroundImage: Style.backgroundImage,
+                backgroundImage: BackgroundImage,
+                elementBackgroundImage: Style.backgroundImage,
+                afterBackgroundImage: AfterStyle.backgroundImage,
                 backgroundColor: Style.backgroundColor
             };
         };
