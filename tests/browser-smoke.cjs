@@ -473,6 +473,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     ];
     const ReferenceSurfaceSnapshots = new Map();
     const GradientSurfaceChecks = [];
+    const HeroSeamPatchChecks = [];
     try {
         await Page.evaluate(() => {
             document.documentElement.style.scrollBehavior = "auto";
@@ -505,7 +506,6 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             height: 16
         };
         const ReferenceHeroSeamPatch = await Page.screenshot({ clip: HeroSeamClip, animations: "disabled" });
-        const HeroSeamPatchChecks = [];
         for (const Offset of [80, 160, 240, 320, 400, 480, 560]) {
             await Page.evaluate(async ScrollOffset => {
                 window.scrollTo(0, ScrollOffset);
