@@ -77,13 +77,13 @@ const SceneVignette = Source.match(/RegisterSurface\("scene-vignette",\s*\{([\s\
 assert.ok(SceneVignette, "Scene vignette surface must remain registered.");
 assert.doesNotMatch(SceneVignette, /type:\s*"radial"/,
     "The full-scene vignette must not reintroduce a radial background layer.");
-const SceneFailureOverlay = Source.match(/RegisterSurface\\("scene-failure-overlay",\\s*\\{([\\s\\S]*?)\\n    \\}\\);/)?.[1] || "";
+const SceneFailureOverlay = Source.match(/RegisterSurface\("scene-failure-overlay",\s*\{([\s\S]*?)\n    \}\);/)?.[1] || "";
 assert.ok(SceneFailureOverlay, "Scene failure overlay must remain registered.");
 assert.doesNotMatch(SceneFailureOverlay, /type:\\s*"radial"/,
     "The full-screen scene failure overlay must not use a radial gradient.");
 
 const MultiplayerHtml = fs.readFileSync("multiplayer.html", "utf8");
-const RoomSecurityDialogRule = MultiplayerHtml.match(/\\.RoomSecurityDialog\\s*\\{([\\s\\S]*?)\\n\\}/)?.[1] || "";
+const RoomSecurityDialogRule = MultiplayerHtml.match(/\.RoomSecurityDialog\s*\{([\s\S]*?)\n\}/)?.[1] || "";
 assert.ok(RoomSecurityDialogRule, "Multiplayer room security dialog styles must remain present.");
 assert.doesNotMatch(RoomSecurityDialogRule, /radial-gradient/i,
     "The multiplayer room security dialog must not use a radial background.");
