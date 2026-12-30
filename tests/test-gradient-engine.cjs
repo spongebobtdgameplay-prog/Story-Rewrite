@@ -36,7 +36,7 @@ assert.match(Source, /const IsGameplayPage = Boolean\(document\.body\?\.classLis
 assert.match(Source, /if \(!IsGameplayPage\) \{/);
 assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
 assert.doesNotMatch(Source, /HandleGradientViewportChange|window\.addEventListener\("resize", HandleGradientViewportChange/);
-assert.match(Source, /SetGradientTag\\(Element, "data-story-gradient-compositor"/);
+assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/);
 assert.match(Source, /const IsHomeHero = Boolean/);
 assert.match(Source, /!IsHomeHero/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
