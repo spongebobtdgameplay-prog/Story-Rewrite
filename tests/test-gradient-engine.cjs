@@ -78,7 +78,12 @@ assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story
 assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-before="native"\]::before/);
 assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-after="native"\]::after/);
 assert.doesNotMatch(Css, /body\[data-story-gradient-theme="home"\][^{}]*\{[^}]*will-change:\s*transform/);
-const ReadCssVariable = Name => Css.match(new RegExp(\`--\${Name}:([\\s\\S]*?);\`))?.[1] || "";
+const ReadCssVariable = Name => {
+    const Start = Css.indexOf("--" + Name + ":");
+    if (Start < 0) return "";
+    const End = Css.indexOf(";", Start);
+    return End < 0 ? "" : Css.slice(Start, End);
+};
 for (const Name of [
     "story-theme-image-parchment", "story-theme-image-paper", "story-theme-image-social",
     "story-theme-image-account", "story-theme-image-levels", "story-theme-image-think"
@@ -94,8 +99,8 @@ for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "0
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261229-subframe-gradient-cache1"));
-assert.ok(MainHtml.includes("global-module.js?v=20261229-subframe-gradient-cache1"));
+assert.ok(MainHtml.includes("global-module.css?v=20261230-nonradial-subframes1"));
+assert.ok(MainHtml.includes("global-module.js?v=20261230-nonradial-subframes1"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
