@@ -1,5 +1,5 @@
 (() => {
-    const FrontendVersion = "20261226.1";
+    const FrontendVersion = "20261231.1";
     const Root = document.getElementById("StoryShellRoot");
     const InitialFrame = document.getElementById("StoryShellFrame");
     if (!Root || !InitialFrame) return;
@@ -550,6 +550,11 @@
         if (ActiveFrame && ActiveFrame !== Frame) {
             DispatchFrameEvent(ActiveFrame, "StoryShellDeactivate", ActiveFrame.dataset.storyRoute || "");
         }
+
+        // Transfer viewport gradient ownership to the shell before revealing the
+        // destination. The child retains all authored surface gradients, but its
+        // duplicate page backdrop is hidden by GlobalModule.
+        window.GlobalModule?.gradients?.attachFrame?.(Frame);
 
         for (const Child of Root.querySelectorAll("iframe.StoryShellFrame")) HideFrame(Child);
 
