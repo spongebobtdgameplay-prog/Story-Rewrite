@@ -480,7 +480,9 @@ async function InspectProductionMainGradients(Page) {
         const IsGradient = Value => /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
         const HasOpacity = Value => String(Value || "").split(",").map(Item => Item.trim()).includes("opacity");
         const HasTransform = Value => String(Value || "").split(",").map(Item => Item.trim()).includes("transform");
-        const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const ChildBackdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const HostDocument = window.parent?.document || null;
+        const Backdrop = HostDocument?.getElementById("StoryGlobalGradientBackdrop") || null;
         const Hero = document.querySelector(".HomeHero");
         const GlobalCss = [...document.querySelectorAll('link[rel="stylesheet"]')]
             .filter(Link => /(?:^|\/)global-module\.css(?:\?|$)/.test(Link.href));
@@ -544,7 +546,8 @@ async function InspectProductionMainGradients(Page) {
         });
         const HeroStyle = Hero ? getComputedStyle(Hero) : null;
         const HeroAfter = Hero ? getComputedStyle(Hero, "::after") : null;
-        const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
+        const BackdropStyle = Backdrop && HostDocument ? HostDocument.defaultView.getComputedStyle(Backdrop) : null;
+        const ChildBackdropStyle = ChildBackdrop ? getComputedStyle(ChildBackdrop) : null;
         const Badge = document.querySelector(".StoryBuildVersion");
         return {
             theme: document.body.dataset.storyGradientTheme || "",
@@ -559,11 +562,20 @@ async function InspectProductionMainGradients(Page) {
                 metadata: document.querySelector('meta[name="story-rewrite-global-module"]')?.content || ""
             },
             buildBadge: Badge?.textContent?.trim() || "",
+            shell: {
+                theme: HostDocument?.body?.dataset?.storyGradientTheme || "",
+                moduleVersion: window.parent?.GlobalModule?.version || "",
+                frameHosted: document.documentElement.dataset.storyShellHosted === "1"
+            },
             backdrop: Backdrop && BackdropStyle ? {
                 position: BackdropStyle.position,
                 backgroundImage: BackdropStyle.backgroundImage,
                 willChange: BackdropStyle.willChange,
                 transform: BackdropStyle.transform
+            } : null,
+            childBackdrop: ChildBackdrop && ChildBackdropStyle ? {
+                display: ChildBackdropStyle.display,
+                backgroundImage: ChildBackdropStyle.backgroundImage
             } : null,
             hero: Hero && HeroStyle && HeroAfter ? {
                 marker: Hero.dataset.storyGradientCompositorLayer || "",
@@ -582,18 +594,25 @@ async function InspectProductionMainGradients(Page) {
     if (Result.theme !== "home") Failures.push("main route did not select the home gradient theme");
     if (Result.module.version !== "2.4.7" || Result.module.tagger !== "12"
         || Result.module.cssImports !== 1 || Result.module.jsImports !== 1
-        || Result.module.metadata !== "2.4.6" || Result.module.discovered < 1
+        || Result.module.metadata !== "2.4.7" || Result.module.discovered < 1
         || Result.module.composited < 1 || Result.module.rasterized !== 0) {
         Failures.push("GlobalModule did not initialize exactly once with the expected compositor registry");
     }
-    if (Result.buildBadge && !Result.buildBadge.includes("v3.53")) {
+    if (Result.buildBadge && !Result.buildBadge.includes("v3.54")) {
         Failures.push("visible frontend build badge is stale: " + Result.buildBadge);
+    }
+    if (!Result.shell || !Result.shell.frameHosted || Result.shell.theme !== Result.theme
+        || Result.shell.moduleVersion !== "2.4.7") {
+        Failures.push("the active route did not hand off its theme to the shell GlobalModule");
+    }
+    if (!Result.childBackdrop || Result.childBackdrop.display !== "none") {
+        Failures.push("the active iframe is still painting a duplicate viewport backdrop");
     }
     if (!Result.backdrop || Result.backdrop.position !== "fixed"
         || !IsGradientString(Result.backdrop.backgroundImage)
         || !HasOpacityOrTransform(Result.backdrop.willChange, "transform")
         || Result.backdrop.transform === "none") {
-        Failures.push("the shared viewport backdrop lost its dedicated compositor layer");
+        Failures.push("the shell-owned viewport backdrop lost its dedicated compositor layer");
     }
     if (!Result.hero || Result.hero.marker !== "after" || !Result.hero.managed
         || Result.hero.backgroundImage !== "none"
