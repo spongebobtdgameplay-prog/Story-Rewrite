@@ -675,6 +675,89 @@ async function InspectProductionMainGradients(Page) {
     };
 }
 
+
+async function InspectShellGradientHandoff(Page) {
+    async function InspectRoute(Route) {
+        const Accepted = await Page.evaluate(Value =>
+            Boolean(window.StoryShell?.Navigate?.(Value)), Route
+        );
+        if (!Accepted) throw new Error("The persistent shell rejected route " + Route + ".");
+
+        await Page.waitForFunction(
+            Value => window.StoryShell?.GetCurrentRoute?.() === Value,
+            Route,
+            { timeout: 25000 }
+        );
+        const Frame = await WaitForRoute(Page, Route, 25000);
+        await Frame.waitForFunction(
+            () => document.documentElement?.dataset.storyShellHosted === "1"
+                && Boolean(document.getElementById("StoryGlobalGradientBackdrop")),
+            null,
+            { timeout: 12000 }
+        );
+        await Page.waitForTimeout(100);
+
+        const Host = await Page.evaluate(Value => {
+            const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+            const FrameElement = [...document.querySelectorAll("iframe.StoryShellFrame")]
+                .find(Item => String(Item.dataset.storyRoute || "").split(/[?#]/)[0] === Value);
+            if (!Backdrop || !FrameElement) return null;
+            const BackdropStyle = getComputedStyle(Backdrop);
+            const FrameStyle = getComputedStyle(FrameElement);
+            return {
+                theme: document.body.dataset.storyGradientTheme || "",
+                backdropDisplay: BackdropStyle.display,
+                backdropPosition: BackdropStyle.position,
+                backdropImage: BackdropStyle.backgroundImage,
+                frameBackgroundColor: FrameStyle.backgroundColor,
+                frameBackgroundImage: FrameStyle.backgroundImage
+            };
+        }, Route);
+        const Child = await Frame.evaluate(() => {
+            const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+            const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
+            const Hero = document.querySelector(".HomeHero");
+            const HeroAfter = Hero ? getComputedStyle(Hero, "::after") : null;
+            return {
+                hosted: document.documentElement.dataset.storyShellHosted === "1",
+                moduleVersion: window.GlobalModule?.version || "",
+                theme: document.body.dataset.storyGradientTheme || window.GlobalModule?.gradients?.detectTheme?.() || "",
+                backdropDisplay: BackdropStyle?.display || "missing",
+                backdropImage: BackdropStyle?.backgroundImage || "",
+                heroAfterImage: HeroAfter?.backgroundImage || ""
+            };
+        });
+
+        if (!Host || Host.theme !== Child.theme
+            || Host.backdropDisplay !== "block"
+            || Host.backdropPosition !== "fixed"
+            || !IsGradientString(Host.backdropImage)
+            || Host.frameBackgroundColor !== "rgba(0, 0, 0, 0)"
+            || Host.frameBackgroundImage !== "none"
+            || !Child.hosted
+            || Child.moduleVersion !== "2.4.7"
+            || Child.backdropDisplay !== "none") {
+            throw new Error("Shell/iframe gradient ownership was not unified on " + Route + ": "
+                + JSON.stringify({ host: Host, child: Child }));
+        }
+        if (Route === "main.html" && !IsGradientString(Child.heroAfterImage)) {
+            throw new Error("The home hero's authored gradient did not survive shell canvas handoff.");
+        }
+        return { route: Route, host: Host, child: Child };
+    }
+
+    const Levels = await InspectRoute("levels.html");
+    const Home = await InspectRoute("main.html");
+    const HomeFrame = await WaitForRoute(Page, "main.html", 10000);
+    await EmitFrameScreenshot(HomeFrame, "production-main-gradient-shell-return");
+    return {
+        status: "passed",
+        singleBackdropAcrossRoutes: true,
+        levels: Levels,
+        homeAfterReturn: Home
+    };
+}
+
 function IsGradientString(Value) {
     return /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
 }
@@ -951,6 +1034,16 @@ async function Run() {
                     error: SafeError(GradientError)
                 };
             }
+            if (Report.mainPageGradients?.status === "passed") {
+                try {
+                    Report.shellGradientHandoff = await InspectShellGradientHandoff(Page);
+                } catch (GradientError) {
+                    Report.shellGradientHandoff = {
+                        status: "failed",
+                        error: SafeError(GradientError)
+                    };
+                }
+            }
             Report.gameplay = await RunGameInteractionTest(Page);
         } else {
             Report.gameplay = {
@@ -974,8 +1067,10 @@ async function Run() {
             "browser_actions_completed",
             "temporary_room_lobby_test_completed"
         ]);
-        const GradientPassed = Report.mainPageGradients?.status === "passed";
-        if (Report.mainPageGradients?.status === "failed") {
+        const GradientPassed = Report.mainPageGradients?.status === "passed"
+            && Report.shellGradientHandoff?.status === "passed";
+        if (Report.mainPageGradients?.status === "failed"
+            || Report.shellGradientHandoff?.status === "failed") {
             Report.status = "chromium_gradient_test_failed";
         } else if (CompletedStatuses.has(Report.gameplay?.status)) {
             Report.status = "chromium_multiplayer_test_completed";
