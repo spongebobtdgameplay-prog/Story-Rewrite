@@ -470,8 +470,8 @@ async function InspectProductionMainGradients(Page) {
 
     const MainFrame = await WaitForRoute(Page, "main.html", 15000);
     await MainFrame.waitForFunction(
-        () => window.GlobalModule?.version === "2.4.6"
-            && document.documentElement.dataset.storyGradientTagger === "11",
+        () => window.GlobalModule?.version === "2.4.7"
+            && document.documentElement.dataset.storyGradientTagger === "12",
         null,
         { timeout: 15000 }
     );
@@ -580,7 +580,7 @@ async function InspectProductionMainGradients(Page) {
 
     const Failures = [];
     if (Result.theme !== "home") Failures.push("main route did not select the home gradient theme");
-    if (Result.module.version !== "2.4.6" || Result.module.tagger !== "11"
+    if (Result.module.version !== "2.4.7" || Result.module.tagger !== "12"
         || Result.module.cssImports !== 1 || Result.module.jsImports !== 1
         || Result.module.metadata !== "2.4.6" || Result.module.discovered < 1
         || Result.module.composited < 1 || Result.module.rasterized !== 0) {
