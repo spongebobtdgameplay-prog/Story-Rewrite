@@ -445,3 +445,17 @@ body[data-story-gradient-theme="home"] .HomeHero::after {
     background-size: 100% 100%;
     pointer-events: none;
 }
+
+
+/* First-paint compositor hints for authored gradient surfaces.
+   These semantic markers exist in the HTML before GlobalModule's discovery
+   pass, so native CSS gradients are retained from their first rendered frame.
+   A dedicated pseudo-layer marker keeps large content hosts out of the cache. */
+[data-story-gradient^="token-"]:not([data-story-gradient-compositor-layer]) {
+    will-change: opacity;
+}
+[data-story-gradient-compositor-layer="before"]::before,
+[data-story-gradient-compositor-layer="after"]::after,
+[data-story-gradient-surface] {
+    will-change: opacity;
+}

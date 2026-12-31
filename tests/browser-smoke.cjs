@@ -200,6 +200,7 @@ async function InspectMainGradientStability(Page, BaseUrl) {
             const Style = getComputedStyle(Element);
             return {
                 exists: true,
+                compositorLayer: Element.dataset.storyGradientCompositorLayer || "",
                 backgroundImage: Style.backgroundImage,
                 renderedByGlobalModule: Element.dataset.storyGradientRendered === "global-module",
                 nativeGradient: IsGradient(Style.backgroundImage)
@@ -323,8 +324,12 @@ async function InspectMainGradientStability(Page, BaseUrl) {
     if (Result.theme !== "home") {
         throw new Error("Gradient stability fixture did not load the Home theme.");
     }
-    if (Result.globalModule.version !== "2.4.5"
-        || Result.globalModule.startupMarker !== "10"
+    if (Result.hero.compositorLayer !== "after") {
+        throw new Error("The hero must isolate its gradient on a dedicated pseudo surface: "
+            + JSON.stringify(Result.hero.compositorLayer));
+    }
+    if (Result.globalModule.version !== "2.4.6"
+        || Result.globalModule.startupMarker !== "11"
         || Result.globalModule.cssImports !== 1
         || Result.globalModule.scriptImports !== 1
         || Result.globalModule.backdropCount !== 1

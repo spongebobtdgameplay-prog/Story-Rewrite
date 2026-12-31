@@ -446,6 +446,229 @@ async function LoginTestAccount(Page, AuthFrame) {
     return Result;
 }
 
+async function InspectProductionMainGradients(Page) {
+    const ActiveRoute = await Page.evaluate(() =>
+        String(window.StoryShell?.GetCurrentRoute?.() || "")
+    );
+    if (!/(?:^|\/)main\.html(?:[?#]|$)/i.test(ActiveRoute)) {
+        return { status: "skipped_not_on_main_route", currentRoute: ActiveRoute.slice(0, 80) };
+    }
+
+    const MainFrame = await WaitForRoute(Page, "main.html", 15000);
+    await MainFrame.waitForFunction(
+        () => window.GlobalModule?.version === "2.4.6"
+            && document.documentElement.dataset.storyGradientTagger === "11",
+        null,
+        { timeout: 15000 }
+    );
+
+    const Result = await MainFrame.evaluate(() => {
+        const IsGradient = Value => /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
+        const HasOpacity = Value => String(Value || "").split(",").map(Item => Item.trim()).includes("opacity");
+        const HasTransform = Value => String(Value || "").split(",").map(Item => Item.trim()).includes("transform");
+        const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const Hero = document.querySelector(".HomeHero");
+        const GlobalCss = [...document.querySelectorAll('link[rel="stylesheet"]')]
+            .filter(Link => /(?:^|\/)global-module\.css(?:\?|$)/.test(Link.href));
+        const GlobalJs = [...document.querySelectorAll("script[src]")]
+            .filter(Script => /(?:^|\/)global-module\.js(?:\?|$)/.test(Script.src));
+        const Selectors = [
+            { name: "top bar", selector: ".TopBar" },
+            { name: "brand mark", selector: ".BrandMark" },
+            { name: "top navigation", selector: ".TopActions .UiButton" },
+            { name: "hero panel", selector: ".HomeHero" },
+            { name: "hero glow", selector: ".HomeHeroGlow" },
+            { name: "primary actions", selector: ".HomeActions .PrimaryButton" },
+            { name: "secondary actions", selector: ".HomeActions .SecondaryButton" },
+            { name: "stat cards", selector: ".StatCard" }
+        ];
+        const SurfaceGroups = Selectors.map(Group => {
+            const Elements = [...document.querySelectorAll(Group.selector)];
+            const Items = Elements.map(Element => {
+                const Style = getComputedStyle(Element);
+                const Before = getComputedStyle(Element, "::before");
+                const After = getComputedStyle(Element, "::after");
+                const Layers = [];
+                if (IsGradient(Style.backgroundImage)) {
+                    Layers.push({
+                        kind: "background",
+                        managed: Element.dataset.storyGradientCompositor === "global-module",
+                        willChange: Style.willChange
+                    });
+                }
+                if (IsGradient(Before.backgroundImage)) {
+                    Layers.push({
+                        kind: "before",
+                        managed: Element.dataset.storyGradientBefore === "native",
+                        willChange: Before.willChange
+                    });
+                }
+                if (IsGradient(After.backgroundImage)) {
+                    Layers.push({
+                        kind: "after",
+                        managed: Element.dataset.storyGradientAfter === "native",
+                        willChange: After.willChange
+                    });
+                }
+                return {
+                    managed: Element.dataset.storyGradientManaged === "global-module",
+                    token: Element.getAttribute("data-story-gradient") || "",
+                    layers: Layers,
+                    willChange: Style.willChange
+                };
+            });
+            return {
+                name: Group.name,
+                count: Elements.length,
+                passed: Elements.length > 0 && Items.every(Item =>
+                    Item.managed
+                    && Item.layers.length > 0
+                    && Item.layers.every(Layer =>
+                        Layer.managed && HasOpacity(Layer.willChange) && !HasTransform(Layer.willChange))
+                )
+            };
+        });
+        const HeroStyle = Hero ? getComputedStyle(Hero) : null;
+        const HeroAfter = Hero ? getComputedStyle(Hero, "::after") : null;
+        const BackdropStyle = Backdrop ? getComputedStyle(Backdrop) : null;
+        const Badge = document.querySelector(".StoryBuildVersion");
+        return {
+            theme: document.body.dataset.storyGradientTheme || "",
+            module: {
+                version: window.GlobalModule?.version || "",
+                tagger: document.documentElement.dataset.storyGradientTagger || "",
+                cssImports: GlobalCss.length,
+                jsImports: GlobalJs.length,
+                discovered: window.GlobalModule?.gradients?.discoveredElements?.() ?? -1,
+                composited: window.GlobalModule?.gradients?.compositedElements?.() ?? -1,
+                rasterized: window.GlobalModule?.gradients?.rasterizedElements?.() ?? -1,
+                metadata: document.querySelector('meta[name="story-rewrite-global-module"]')?.content || ""
+            },
+            buildBadge: Badge?.textContent?.trim() || "",
+            backdrop: Backdrop && BackdropStyle ? {
+                position: BackdropStyle.position,
+                backgroundImage: BackdropStyle.backgroundImage,
+                willChange: BackdropStyle.willChange,
+                transform: BackdropStyle.transform
+            } : null,
+            hero: Hero && HeroStyle && HeroAfter ? {
+                marker: Hero.dataset.storyGradientCompositorLayer || "",
+                managed: Hero.dataset.storyGradientManaged === "global-module",
+                backgroundImage: HeroStyle.backgroundImage,
+                willChange: HeroStyle.willChange,
+                afterImage: HeroAfter.backgroundImage,
+                afterTag: Hero.dataset.storyGradientAfter || "",
+                afterWillChange: HeroAfter.willChange
+            } : null,
+            surfaceGroups: SurfaceGroups
+        };
+    });
+
+    const Failures = [];
+    if (Result.theme !== "home") Failures.push("main route did not select the home gradient theme");
+    if (Result.module.version !== "2.4.6" || Result.module.tagger !== "11"
+        || Result.module.cssImports !== 1 || Result.module.jsImports !== 1
+        || Result.module.metadata !== "2.4.6" || Result.module.discovered < 1
+        || Result.module.composited < 1 || Result.module.rasterized !== 0) {
+        Failures.push("GlobalModule did not initialize exactly once with the expected compositor registry");
+    }
+    if (Result.buildBadge && !Result.buildBadge.includes("v3.53")) {
+        Failures.push("visible frontend build badge is stale: " + Result.buildBadge);
+    }
+    if (!Result.backdrop || Result.backdrop.position !== "fixed"
+        || !IsGradientString(Result.backdrop.backgroundImage)
+        || !HasOpacityOrTransform(Result.backdrop.willChange, "transform")
+        || Result.backdrop.transform === "none") {
+        Failures.push("the shared viewport backdrop lost its dedicated compositor layer");
+    }
+    if (!Result.hero || Result.hero.marker !== "after" || !Result.hero.managed
+        || Result.hero.backgroundImage !== "none"
+        || !IsGradientString(Result.hero.afterImage)
+        || Result.hero.afterTag !== "native"
+        || !HasOpacityOrTransform(Result.hero.afterWillChange, "opacity")
+        || HasOpacityOrTransform(Result.hero.willChange, "opacity")
+        || HasOpacityOrTransform(Result.hero.willChange, "transform")) {
+        Failures.push("the large hero is not isolated on its own cached ::after gradient surface");
+    }
+    const FailedGroups = Result.surfaceGroups.filter(Group => !Group.passed);
+    if (FailedGroups.length) Failures.push("uncached main-page surfaces: " + FailedGroups.map(Group => Group.name).join(", "));
+
+    const Dynamic = await MainFrame.evaluate(async () => {
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+        );
+        const Inline = document.createElement("div");
+        Inline.id = "StoryMainGradientProbe";
+        Inline.style.backgroundImage = "linear-gradient(45deg, #123456, #654321)";
+        document.body.appendChild(Inline);
+        await WaitForPaint();
+        const Initial = {
+            managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositor: Inline.dataset.storyGradientCompositor === "global-module",
+            willChange: getComputedStyle(Inline).willChange
+        };
+        Inline.style.backgroundImage = "radial-gradient(circle, #123456, #654321)";
+        await WaitForPaint();
+        const Updated = {
+            managed: Inline.dataset.storyGradientManaged === "global-module",
+            compositor: Inline.dataset.storyGradientCompositor === "global-module",
+            willChange: getComputedStyle(Inline).willChange,
+            backgroundImage: getComputedStyle(Inline).backgroundImage
+        };
+
+        const Style = document.createElement("style");
+        Style.textContent = "#StoryMainPseudoGradientProbe::before{content:'';display:block;width:24px;height:24px;background-image:linear-gradient(45deg,#123456,#654321)}";
+        const Pseudo = document.createElement("div");
+        Pseudo.id = "StoryMainPseudoGradientProbe";
+        document.head.appendChild(Style);
+        document.body.appendChild(Pseudo);
+        await WaitForPaint();
+        const PseudoState = {
+            managed: Pseudo.dataset.storyGradientManaged === "global-module",
+            beforeTag: Pseudo.dataset.storyGradientBefore === "native",
+            willChange: getComputedStyle(Pseudo, "::before").willChange,
+            backgroundImage: getComputedStyle(Pseudo, "::before").backgroundImage
+        };
+        Inline.remove();
+        Pseudo.remove();
+        Style.remove();
+        return { initial: Initial, updated: Updated, pseudo: PseudoState };
+    });
+    const DynamicPassed = Dynamic.initial.managed && Dynamic.initial.compositor
+        && HasOpacityOrTransform(Dynamic.initial.willChange, "opacity")
+        && Dynamic.updated.managed && Dynamic.updated.compositor
+        && HasOpacityOrTransform(Dynamic.updated.willChange, "opacity")
+        && IsGradientString(Dynamic.updated.backgroundImage)
+        && Dynamic.pseudo.managed && Dynamic.pseudo.beforeTag
+        && HasOpacityOrTransform(Dynamic.pseudo.willChange, "opacity")
+        && IsGradientString(Dynamic.pseudo.backgroundImage);
+    if (!DynamicPassed) Failures.push("GlobalModule missed a dynamically inserted or updated native gradient");
+
+    if (Failures.length) {
+        throw new Error("Production main-page gradient verification failed: "
+            + JSON.stringify({ failures: Failures, result: Result, dynamic: Dynamic }));
+    }
+
+    await EmitFrameScreenshot(MainFrame, "production-main-gradient-layout");
+    return {
+        status: "passed",
+        globalModule: Result.module,
+        buildBadge: Result.buildBadge,
+        backdrop: Result.backdrop,
+        hero: Result.hero,
+        surfaceGroups: Result.surfaceGroups,
+        dynamicGradientCoverage: Dynamic
+    };
+}
+
+function IsGradientString(Value) {
+    return /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
+}
+
+function HasOpacityOrTransform(Value, Property) {
+    return String(Value || "").split(",").map(Item => Item.trim()).includes(Property);
+}
+
 async function RunGameInteractionTest(Page) {
     if (!TEST_USERNAME || !TEST_PASSWORD) {
         return { status: "blocked_missing_test_account_credentials" };
@@ -706,6 +929,14 @@ async function Run() {
         const Login = await LoginTestAccount(Page, AuthFrame);
         Report.testAccount = Login;
         if (Login.status === "logged_in") {
+            try {
+                Report.mainPageGradients = await InspectProductionMainGradients(Page);
+            } catch (GradientError) {
+                Report.mainPageGradients = {
+                    status: "failed",
+                    error: SafeError(GradientError)
+                };
+            }
             Report.gameplay = await RunGameInteractionTest(Page);
         } else {
             Report.gameplay = {
@@ -729,9 +960,17 @@ async function Run() {
             "browser_actions_completed",
             "temporary_room_lobby_test_completed"
         ]);
-        Report.status = CompletedStatuses.has(Report.gameplay?.status)
-            ? "chromium_multiplayer_test_completed"
-            : "browser_started_multiplayer_test_not_completed";
+        const GradientPassed = Report.mainPageGradients?.status === "passed";
+        if (Report.mainPageGradients?.status === "failed") {
+            Report.status = "chromium_gradient_test_failed";
+        } else if (CompletedStatuses.has(Report.gameplay?.status)) {
+            Report.status = "chromium_multiplayer_test_completed";
+        } else if (GradientPassed
+            && Report.gameplay?.status === "blocked_turnstile_requires_real_browser_verification") {
+            Report.status = "chromium_gradient_test_completed_gameplay_blocked";
+        } else {
+            Report.status = "browser_started_multiplayer_test_not_completed";
+        }
         return Report;
     } catch (ErrorValue) {
         Report.status = "browser_test_error";
@@ -749,7 +988,11 @@ async function Run() {
 }
 
 Run().then(Report => {
-    if (Report.status !== "chromium_multiplayer_test_completed") process.exitCode = 1;
+    const SuccessfulStatuses = new Set([
+        "chromium_multiplayer_test_completed",
+        "chromium_gradient_test_completed_gameplay_blocked"
+    ]);
+    if (!SuccessfulStatuses.has(Report.status)) process.exitCode = 1;
 }).catch(ErrorValue => {
     Log("FATAL", { error: SafeError(ErrorValue) });
     process.exitCode = 1;

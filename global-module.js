@@ -761,13 +761,15 @@
         // The home hero's large panel background is rendered on a dedicated
         // ::after layer below. Do not promote the entire panel (text and controls
         // included) into one large compositor texture.
-        const IsHomeHero = document.body?.dataset.storyGradientTheme === "home"
-            && Element.classList.contains("HomeHero");
+        // A dedicated pseudo-element cache layer keeps the host's text/layout
+        // out of the compositor texture. This marker is generic, not page-specific.
+        const HasDedicatedCompositorLayer = ["before", "after"]
+            .includes(Element.dataset.storyGradientCompositorLayer || "");
         const IsCompositorHost = Boolean(OwnTag)
             && Element !== Root
             && Element !== document.body
             && Element.id !== "StoryGlobalGradientBackdrop"
-            && !IsHomeHero;
+            && !HasDedicatedCompositorLayer;
 
         // data-story-gradient is reserved for authored surface tokens such as
         // "token-001". Never overwrite application-owned semantic metadata.
@@ -805,7 +807,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.5",
+        version: "2.4.6",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -886,7 +888,8 @@
             }
             if (Record.attributeName === "class"
                 || Record.attributeName === "style"
-                || Record.attributeName === "data-story-gradient-surface") {
+                || Record.attributeName === "data-story-gradient-surface"
+                || Record.attributeName === "data-story-gradient-compositor-layer") {
                 ChangedElements.set(Record.target, Record.attributeName);
             }
         }
@@ -937,11 +940,11 @@
             ObserverOptions.attributes = true;
             ObserverOptions.attributeFilter = [
                 "class", "style", "data-story-gradient-theme",
-                "data-story-gradient-surface", "href", "rel"
+                "data-story-gradient-surface", "data-story-gradient-compositor-layer", "href", "rel"
             ];
         }
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "10";
+    Root.dataset.storyGradientTagger = "11";
 })();

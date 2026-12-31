@@ -37,18 +37,20 @@ assert.match(Source, /if \(!IsGameplayPage\) \{/);
 assert.match(Source, /ObserverOptions\.attributeFilter = \[/);
 assert.doesNotMatch(Source, /HandleGradientViewportChange|window\.addEventListener\("resize", HandleGradientViewportChange/);
 assert.match(Source, /SetGradientTag\(Element, "data-story-gradient-compositor"/);
-assert.ok(Source.includes('const IsHomeHero = document.body?.dataset.storyGradientTheme === "home"'));
-assert.match(Source, /!IsHomeHero/);
+assert.ok(Source.includes('const HasDedicatedCompositorLayer = ["before", "after"]'));
+assert.match(Source, /!HasDedicatedCompositorLayer/);
+assert.doesNotMatch(Source, /Element\.classList\.contains\("HomeHero"\)/, "The shared engine must not identify one page by class name.");
+assert.match(Source, /Record\.attributeName === "data-story-gradient-compositor-layer"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4.5"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "10"/);
+assert.match(Source, /version: "2\.4.6"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "11"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
     "The engine must not overwrite authored data-story-gradient surface tokens.");
 
 assert.match(Source, /rasterizedElements: \(\) => 0/);
-assert.match(Source, /ObserverOptions\.attributeFilter = \[\s*"class", "style", "data-story-gradient-theme",\s*"data-story-gradient-surface", "href", "rel"/);
+assert.match(Source, /ObserverOptions\.attributeFilter = \[\s*"class", "style", "data-story-gradient-theme",\s*"data-story-gradient-surface", "data-story-gradient-compositor-layer", "href", "rel"/);
 assert.match(Source, /data-story-gradient-root/);
 
 const RegisteredSurfaceCount = Source.split('RegisterSurface("').length - 1;
@@ -91,6 +93,9 @@ assert.match(RoomSecurityDialogRule, /radial-gradient/i,
 
 const Css = fs.readFileSync("global-module.css", "utf8");
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-compositor="global-module"\]\s*\{\s*will-change:\s*opacity;\s*\}/);
+assert.match(Css, /\[data-story-gradient\^="token-"\]:not\(\[data-story-gradient-compositor-layer\]\)\s*\{\s*will-change:\s*opacity;\s*\}/);
+assert.match(Css, /\[data-story-gradient-compositor-layer="after"\]::after/);
+assert.match(Css, /\[data-story-gradient-surface\]\s*\{\s*will-change:\s*opacity;\s*\}/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-before="native"\]::before/);
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-after="native"\]::after/);
@@ -121,17 +126,18 @@ for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "0
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261230-gradient-restore1"));
-assert.ok(MainHtml.includes("global-module.js?v=20261230-gradient-restore1"));
+assert.ok(MainHtml.includes("global-module.css?v=20261231-gradient-stability1"));
+assert.ok(MainHtml.includes("global-module.js?v=20261231-gradient-stability1"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
 const ShellVersion = ShellUiScript.match(/const STORY_FRONTEND_VERSION = "([^"]+)"/)?.[1] || "";
 assert.ok(BuildVersion && BuildVersion === ShellVersion, "Visible and shell fallback frontend versions must match.");
 const BuildVersionDigits = BuildVersion.replace(/[^0-9]/g, "");
-assert.ok(MainHtml.includes(`build-version.js?v=20261230-build-v${BuildVersionDigits}`));
-assert.ok(MainHtml.includes(`shell-ui.js?v=20261230-build-v${BuildVersionDigits}`));
+assert.ok(MainHtml.includes(`build-version.js?v=20261231-build-v${BuildVersionDigits}`));
+assert.ok(MainHtml.includes(`shell-ui.js?v=20261231-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.5"'));
+assert.ok(MainHtml.includes('data-story-gradient-compositor-layer="after"'), "The hero gradient must be isolated on its dedicated pseudo surface.");
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.6"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
