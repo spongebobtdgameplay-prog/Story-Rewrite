@@ -148,7 +148,7 @@ const Shell = fs.readFileSync("shell.js", "utf8");
 assert.match(Shell, /window\.GlobalModule\?\.gradients\?\.attachFrame\?\.\(Frame\)/,
     "The shell must hand off each active iframe to the shared GlobalModule backdrop.");
 const ShellHtml = fs.readFileSync("index.html", "utf8");
-const ShellFrameRule = ShellHtml.match(/(?:^|\n)\.StoryShellFrame\s*\{([^}]*)\}/)?.[1] || "";
+const ShellFrameRule = ShellHtml.match(/(?:^|\n)\.StoryShellFrame\s*\{\s*position:\s*absolute;([^}]*)\}/)?.[1] || "";
 assert.match(ShellFrameRule, /background:\s*transparent\s*!important;/,
     "The actual iframe rule must keep its canvas transparent.");
 assert.match(Css, /html\[data-story-shell-hosted="1"\]\s*\{\s*background:\s*transparent\s*!important;/);
