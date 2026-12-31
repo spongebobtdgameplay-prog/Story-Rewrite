@@ -709,6 +709,44 @@
         return true;
     }
 
+    // A persistent shell owns one viewport backdrop for all of its route iframes.
+    // The active child keeps native gradients on its content surfaces, but its
+    // document canvas becomes transparent so switching frames never swaps or
+    // reconstructs a second full-screen gradient.
+    function AttachHostedFrame(Frame) {
+        if (!Frame) return false;
+
+        let ChildDocument;
+        let ChildWindow;
+        try {
+            ChildDocument = Frame.contentDocument;
+            ChildWindow = Frame.contentWindow;
+        } catch {
+            return false;
+        }
+        if (!ChildDocument?.documentElement || !ChildDocument.body) return false;
+
+        let Theme = "";
+        try {
+            Theme = ChildWindow?.GlobalModule?.gradients?.detectTheme?.() || "";
+        } catch {}
+        if (!Registry.has(Theme)) Theme = "parchment";
+
+        const HostBody = document.body;
+        if (!HostBody) return false;
+        if (HostBody.dataset.storyGradientTheme !== Theme) {
+            HostBody.dataset.storyGradientTheme = Theme;
+        }
+        if (!SetTheme(Theme)) return false;
+
+        ChildDocument.documentElement.dataset.storyShellHosted = "1";
+        Frame.style.setProperty("background", "transparent", "important");
+        Frame.style.setProperty("background-color", "transparent", "important");
+        Frame.style.setProperty("background-image", "none", "important");
+
+        return Object.freeze({ theme: Theme, hosted: true });
+    }
+
     function ApplyTheme() {
         return SetTheme(DetectTheme());
     }
@@ -804,13 +842,14 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.6",
+        version: "2.4.7",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
             apply: ApplyTheme,
             repair: RepairGradients,
             detectTheme: DetectTheme,
+            attachFrame: AttachHostedFrame,
             getTheme: () => Root.dataset.storyGradient || "",
             themes: () => Array.from(Registry.keys()),
             registerSurface: RegisterSurface,
@@ -943,5 +982,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "11";
+    Root.dataset.storyGradientTagger = "12";
 })();
