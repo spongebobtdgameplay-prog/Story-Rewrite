@@ -421,13 +421,27 @@ async function LoginTestAccount(Page, AuthFrame) {
         return { status: "skipped_missing_chromium_test_credentials" };
     }
 
+    // The persistent Render Chromium profile can already have a valid login.
+    // Reuse the active route rather than clicking controls inside a hidden auth iframe.
+    let CurrentRoute = "";
+    try {
+        CurrentRoute = await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || ""));
+    } catch {}
+    if (CurrentRoute && !/(?:^|\/)auth\.html(?:[?#]|$)/i.test(CurrentRoute)) {
+        return {
+            status: "logged_in",
+            currentRoute: CurrentRoute.slice(0, 80),
+            reusedPersistentSession: true
+        };
+    }
+
     await AuthFrame.locator("#LoginTab").click();
     await AuthFrame.locator("#UsernameInput").fill(TEST_USERNAME);
     await AuthFrame.locator("#PasswordInput").fill(TEST_PASSWORD);
     await AuthFrame.locator("#AccountSubmit").click();
     await Page.waitForTimeout(6500);
 
-    let CurrentRoute = "";
+    CurrentRoute = "";
     try {
         CurrentRoute = await Page.evaluate(() => String(window.StoryShell?.GetCurrentRoute?.() || ""));
     } catch {}

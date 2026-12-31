@@ -758,11 +758,8 @@
         const AfterTag = AfterStyle.content !== "none" && AfterStyle.display !== "none"
             && IsCssGradientImage(AfterStyle.backgroundImage) ? "native" : "";
         const HasGradient = Boolean(OwnTag || BeforeTag || AfterTag);
-        // The home hero's large panel background is rendered on a dedicated
-        // ::after layer below. Do not promote the entire panel (text and controls
-        // included) into one large compositor texture.
         // A dedicated pseudo-element cache layer keeps the host's text/layout
-        // out of the compositor texture. This marker is generic, not page-specific.
+        // out of its compositor texture. The marker is generic and page-independent.
         const HasDedicatedCompositorLayer = ["before", "after"]
             .includes(Element.dataset.storyGradientCompositorLayer || "");
         const IsCompositorHost = Boolean(OwnTag)
