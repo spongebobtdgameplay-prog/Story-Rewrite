@@ -28,6 +28,9 @@ assert.match(Source, /function ApplyRegisteredSurface\(/);
 assert.match(Source, /function ApplySurfaceTree\(/);
 assert.match(Source, /function HandleGradientMutations\(Records\)/);
 assert.match(Source, /function RepairGradients\(\)/);
+assert.match(Source, /function AttachHostedFrame\(Frame\)/);
+assert.match(Source, /attachFrame: AttachHostedFrame/);
+assert.match(Source, /ChildDocument\.documentElement\.dataset\.storyShellHosted = "1"/);
 assert.match(Source, /function TagGradientElement\(Element\)/);
 assert.match(Source, /function TagGradientTree\(Element = document\.body \|\| Root\)/);
 assert.match(Source, /TagGradientTree\(document\.body\);/);
@@ -42,7 +45,7 @@ assert.match(Source, /!HasDedicatedCompositorLayer/);
 assert.doesNotMatch(Source, /Element\.classList\.contains\("HomeHero"\)/, "The shared engine must not identify one page by class name.");
 assert.match(Source, /Record\.attributeName === "data-story-gradient-compositor-layer"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4.6"/);
+assert.match(Source, /version: "2\.4\.7"/);
 assert.match(Source, /Root\.dataset\.storyGradientTagger = "11"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
@@ -139,5 +142,15 @@ assert.ok(MainHtml.includes(`shell-ui.js?v=20261231-build-v${BuildVersionDigits}
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
 assert.ok(MainHtml.includes('data-story-gradient-compositor-layer="after"'), "The hero gradient must be isolated on its dedicated pseudo surface.");
 assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.7"'));
+
+
+const Shell = fs.readFileSync("shell.js", "utf8");
+assert.match(Shell, /window\.GlobalModule\?\.gradients\?\.attachFrame\?\.\(Frame\)/,
+    "The shell must hand off each active iframe to the shared GlobalModule backdrop.");
+const ShellHtml = fs.readFileSync("index.html", "utf8");
+assert.match(ShellHtml, /\.StoryShellFrame\s*\{[\s\S]*?background:\s*transparent\s*!important;/,
+    "The shell iframe canvas must stay transparent.");
+assert.match(Css, /html\[data-story-shell-hosted="1"\]\s*\{\s*background:\s*transparent\s*!important;/);
+assert.match(Css, /html\[data-story-shell-hosted="1"\] body > \.StoryGlobalGradientBackdrop\s*\{\s*display:\s*none\s*!important;/);
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
