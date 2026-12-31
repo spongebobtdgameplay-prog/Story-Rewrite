@@ -126,8 +126,8 @@ for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "0
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261231-gradient-stability1"));
-assert.ok(MainHtml.includes("global-module.js?v=20261231-gradient-stability1"));
+assert.ok(MainHtml.includes("global-module.css?v=20261231-shell-canvas1"));
+assert.ok(MainHtml.includes("global-module.js?v=20261231-shell-canvas1"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
@@ -138,6 +138,6 @@ assert.ok(MainHtml.includes(`build-version.js?v=20261231-build-v${BuildVersionDi
 assert.ok(MainHtml.includes(`shell-ui.js?v=20261231-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
 assert.ok(MainHtml.includes('data-story-gradient-compositor-layer="after"'), "The hero gradient must be isolated on its dedicated pseudo surface.");
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.6"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.7"'));
 
 console.log("Universal native-CSS gradient discovery and compositor contract passed.");
