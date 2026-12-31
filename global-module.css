@@ -459,3 +459,14 @@ body[data-story-gradient-theme="home"] .HomeHero::after {
 [data-story-gradient-surface] {
     will-change: opacity;
 }
+
+
+/* Persistent Story Rewrite shells own the viewport canvas. Hosted route documents
+   expose a transparent canvas and suppress only their duplicate full-page layer;
+   native gradients on cards, panels, scenes, and other content remain untouched. */
+html[data-story-shell-hosted="1"] {
+    background: transparent !important;
+}
+html[data-story-shell-hosted="1"] body > .StoryGlobalGradientBackdrop {
+    display: none !important;
+}
