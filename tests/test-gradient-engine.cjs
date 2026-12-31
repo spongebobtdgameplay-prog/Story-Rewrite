@@ -148,8 +148,9 @@ const Shell = fs.readFileSync("shell.js", "utf8");
 assert.match(Shell, /window\.GlobalModule\?\.gradients\?\.attachFrame\?\.\(Frame\)/,
     "The shell must hand off each active iframe to the shared GlobalModule backdrop.");
 const ShellHtml = fs.readFileSync("index.html", "utf8");
-assert.match(ShellHtml, /\.StoryShellFrame\s*\{[\s\S]*?background:\s*transparent\s*!important;/,
-    "The shell iframe canvas must stay transparent.");
+const ShellFrameRule = ShellHtml.match(/(?:^|\n)\.StoryShellFrame\s*\{([^}]*)\}/)?.[1] || "";
+assert.match(ShellFrameRule, /background:\s*transparent\s*!important;/,
+    "The actual iframe rule must keep its canvas transparent.");
 assert.match(Css, /html\[data-story-shell-hosted="1"\]\s*\{\s*background:\s*transparent\s*!important;/);
 assert.match(Css, /html\[data-story-shell-hosted="1"\] body > \.StoryGlobalGradientBackdrop\s*\{\s*display:\s*none\s*!important;/);
 
