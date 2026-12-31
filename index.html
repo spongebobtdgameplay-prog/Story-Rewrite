@@ -24,11 +24,7 @@ body,
 html {
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: var(--story-gradient-base, #4d301f);
-    background-image: var(--story-global-gradient-image, var(--story-theme-image-parchment));
-    background-repeat: var(--story-global-gradient-repeat, repeat);
-    background-size: var(--story-global-gradient-size, cover);
-    background-position: var(--story-global-gradient-position, center);
+    background: transparent !important;
 }
 
 body {
@@ -291,9 +287,9 @@ body {
 <script src="server-config.js?v=20261106-sameorigin1"></script>
 <script src="auth-memory.js?v=20261222-refresh-auth2"></script>
 <script src="auth-bootstrap.js?v=20261222-refresh-auth2"></script>
-    <link rel="stylesheet" href="global-module.css?v=20261231-gradient-stability1">
-    <script src="global-module.js?v=20261231-gradient-stability1" defer></script>
-    <meta name="story-rewrite-global-module" content="2.4.6">
+    <link rel="stylesheet" href="global-module.css?v=20261231-shell-canvas1">
+    <script src="global-module.js?v=20261231-shell-canvas1" defer></script>
+    <meta name="story-rewrite-global-module" content="2.4.7">
 
 <script>
 (() => {
@@ -367,7 +363,7 @@ body {
     // Resolve the HttpOnly browser session before the shell chooses its initial route.
     await window.StoryAuthMemory.ready;
     await LoadScript("cache-guard.js?v=20261030-cookie1");
-    await LoadScript("shell.js?v=20261226-device-stable1");
+    await LoadScript("shell.js?v=20261231-shell-canvas1");
 })().catch(Error => {
     console.error("Story Rewrite startup failed", Error);
 });
