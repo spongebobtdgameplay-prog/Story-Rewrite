@@ -24,8 +24,11 @@ Story Rewrite is a browser puzzle game where players cross out sentences to chan
 
 ## Gradient rendering
 
-GlobalModule is the single shared gradient registry and repair engine across the game's pages, embedded route iframes, and dynamically inserted content. Authored gradient-token surfaces receive their native compositor hint directly from generic attribute selectors in `global-module.css`, before the first rendered frame; the runtime then discovers native element and visible `::before`/`::after` gradients, tags them, and handles inserted subtrees plus targeted style/class changes. A host marked `data-story-gradient-compositor-layer="after"` keeps its gradient on a dedicated pseudo-element, so a large panel's text, controls, border, and layout are not promoted as one texture. All authored CSS gradients remain native: this is compositor retention with `will-change: opacity`, not canvas/PNG rasterization, a fixed-position workaround, or per-page selector patches. The shared `.StoryGlobalGradientBackdrop` stays a separate viewport layer. Gameplay keeps its child-list-only observer so timer, vote, focus, and typing updates never trigger page-wide computed-style scans.
+GlobalModule is the shared gradient registry and repair engine for every Story Rewrite page, embedded route iframe, and dynamically inserted surface. It discovers native CSS gradients and pseudo-element layers without replacing authored artwork, and its observer handles new content and targeted style changes without running page-wide scans during gameplay typing, votes, timers, or focus changes.
 
+The persistent shell owns the single viewport-sized page backdrop. When a route iframe becomes active, the shell's GlobalModule adopts that page's registered theme and marks the child document as shell-hosted; the child's duplicate full-screen backdrop is hidden and its document canvas stays transparent. Its own hero, cards, buttons, chapter-map surfaces, gameplay scenes, radial lighting, and other authored gradients remain in the child document. This prevents route switches from swapping between separate full-page background layers while keeping the existing gradients native CSS—not canvas/PNG rasterization or per-page selector patches.
+
+The home hero keeps its gradient on a dedicated pseudo-element so content updates do not invalidate the hero's text and controls. GlobalModule remains responsible for discovering and maintaining that layer alongside all other authored gradient surfaces.
 ## Run the full game locally
 
 Install dependencies:
