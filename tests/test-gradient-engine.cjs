@@ -28,7 +28,12 @@ assert.match(Source, /function ApplyRegisteredSurface\(/);
 assert.match(Source, /function ApplySurfaceTree\(/);
 assert.match(Source, /function HandleGradientMutations\(Records\)/);
 assert.match(Source, /function RepairGradients\(\)/);
-assert.match(Source, /function AttachHostedFrame\(Frame\)/);
+assert.match(Source, /async function AttachHostedFrame\(Frame, IsCurrent = \(\) => true\)/);
+assert.match(Source, /function EnsureGradientBackdropLayers\(Backdrop\)/);
+assert.match(Source, /function ActivateGradientBackdrop\(Name/);
+assert.match(Source, /function CommitBackdropTheme\(Key, Options = \{\}\)/);
+assert.match(Source, /data-story-gradient-backdrop-active/);
+assert.match(Source, /DeferredBackdropTheme/);
 assert.match(Source, /attachFrame: AttachHostedFrame/);
 assert.match(Source, /ChildDocument\.documentElement\.dataset\.storyShellHosted = "1"/);
 assert.match(Source, /function TagGradientElement\(Element\)/);
@@ -45,7 +50,7 @@ assert.match(Source, /!HasDedicatedCompositorLayer/);
 assert.doesNotMatch(Source, /Element\.classList\.contains\("HomeHero"\)/, "The shared engine must not identify one page by class name.");
 assert.match(Source, /Record\.attributeName === "data-story-gradient-compositor-layer"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4\.7"/);
+assert.match(Source, /version: "2\.4\.8"/);
 assert.match(Source, /Root\.dataset\.storyGradientTagger = "12"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
@@ -100,6 +105,8 @@ assert.match(Css, /\[data-story-gradient\^="token-"\]:not\(\[data-story-gradient
 assert.match(Css, /\[data-story-gradient-compositor-layer="after"\]::after/);
 assert.match(Css, /\[data-story-gradient-surface\]\s*\{\s*will-change:\s*opacity;\s*\}/);
 assert.match(Css, /body > \.StoryGlobalGradientBackdrop[\s\S]*?will-change:\s*transform/);
+assert.match(Css, /body > \.StoryGlobalGradientBackdrop > \.StoryGlobalGradientLayer[\s\S]*?will-change:\s*opacity/);
+assert.match(Css, /background-image:\s*none/);
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-before="native"\]::before/);
 assert.match(Css, /body\[data-story-gradient-theme="home"\] \[data-story-gradient-after="native"\]::after/);
 assert.match(Css, /body:not\(\[data-story-gradient-theme="home"\]\) \[data-story-gradient-compositor="global-module"\]\s*\{\s*will-change:\s*opacity;\s*\}/);
@@ -129,8 +136,8 @@ for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "0
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20261231-shell-canvas1"));
-assert.ok(MainHtml.includes("global-module.js?v=20261231-shell-canvas1"));
+assert.ok(MainHtml.includes("global-module.css?v=20270101-gradient-layer-cache1"));
+assert.ok(MainHtml.includes("global-module.js?v=20270101-gradient-layer-cache1"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
@@ -145,10 +152,12 @@ assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.7"'
 
 
 const Shell = fs.readFileSync("shell.js", "utf8");
-assert.match(Shell, /window\.GlobalModule\?\.gradients\?\.attachFrame\?\.\(Frame\)/,
+assert.match(Shell, /await window\.GlobalModule\?\.gradients\?\.attachFrame\?\.\(Frame, IsCurrentActivation\)/,
     "The shell must hand off each active iframe to the shared GlobalModule backdrop.");
 const ShellHtml = fs.readFileSync("index.html", "utf8");
 const ShellFrameRule = ShellHtml.match(/(?:^|\n)\.StoryShellFrame\s*\{\s*position:\s*absolute;([^}]*)\}/)?.[1] || "";
+assert.match(ShellFrameRule, /opacity:\s*0;/);
+assert.match(ShellFrameRule, /will-change:\s*opacity;/);
 assert.match(ShellFrameRule, /background:\s*transparent\s*!important;/,
     "The actual iframe rule must keep its canvas transparent.");
 assert.match(Css, /html\[data-story-shell-hosted="1"\]\s*\{\s*background:\s*transparent\s*!important;/);
