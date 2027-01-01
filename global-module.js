@@ -5,6 +5,8 @@
     const Registry = new Map();
     const SurfaceRegistry = new Map();
     const SurfaceStates = new WeakMap();
+    const BackdropLayerCache = new WeakMap();
+    let DeferredBackdropTheme = "";
 
     function IsCssGradientImage(Value) {
         return /(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(String(Value || ""));
@@ -651,6 +653,71 @@
         color: "#17110d"
     });
 
+    // Keep registered page canvases mounted as independent compositor surfaces.
+    // Route changes activate a cached layer rather than replacing one large
+    // viewport gradient image.
+    function EnsureGradientBackdropLayers(Backdrop) {
+        if (!Backdrop) return new Map();
+        let Layers = BackdropLayerCache.get(Backdrop);
+        if (!Layers) {
+            Layers = new Map();
+            BackdropLayerCache.set(Backdrop, Layers);
+        }
+        for (const [Name, Definition] of Registry) {
+            let Layer = Layers.get(Name);
+            if (!Layer || Layer.parentElement !== Backdrop) {
+                Layer = document.createElement("div");
+                Layer.className = "StoryGlobalGradientLayer";
+                Layer.dataset.storyGradientBackdropTheme = Name;
+                Layer.setAttribute("aria-hidden", "true");
+                Backdrop.appendChild(Layer);
+                Layers.set(Name, Layer);
+            }
+            const Style = Layer.style;
+            const Values = [
+                ["background-color", Definition.color],
+                ["background-image", Definition.image],
+                ["background-repeat", Definition.repeat],
+                ["background-size", Definition.size],
+                ["background-position", Definition.position],
+                ["background-attachment", Definition.attachment],
+                ["opacity", "0.001"]
+            ];
+            for (const [Property, Value] of Values) {
+                if (Style.getPropertyValue(Property) !== Value) Style.setProperty(Property, Value);
+            }
+        }
+        return Layers;
+    }
+
+    function ActivateGradientBackdrop(Name, Backdrop = document.getElementById("StoryGlobalGradientBackdrop")) {
+        if (!Backdrop) return false;
+        const Requested = String(Name || "").trim().toLowerCase();
+        const Key = Registry.has(Requested) ? Requested : "parchment";
+        const Layers = EnsureGradientBackdropLayers(Backdrop);
+        if (!Layers.has(Key)) return false;
+        for (const [LayerName, Layer] of Layers) {
+            const Active = LayerName === Key;
+            const Opacity = Active ? "1" : "0.001";
+            if (Layer.style.opacity !== Opacity) Layer.style.opacity = Opacity;
+            if (Active) Layer.dataset.storyGradientBackdropActive = "true";
+            else Layer.removeAttribute("data-story-gradient-backdrop-active");
+        }
+        Backdrop.dataset.storyGradient = "theme-" + Key;
+        Backdrop.dataset.storyGradientActiveTheme = Key;
+        return true;
+    }
+
+    function CommitBackdropTheme(Key, Options = {}) {
+        if (Options.deferBackdrop === true) {
+            DeferredBackdropTheme = Key;
+            return true;
+        }
+        DeferredBackdropTheme = "";
+        ActivateGradientBackdrop(Key);
+        return true;
+    }
+
     function DetectTheme() {
         const Body = document.body;
         if (!Body) return "parchment";
@@ -667,7 +734,7 @@
         return "parchment";
     }
 
-    function SetTheme(Name) {
+    function SetTheme(Name, Options = {}) {
         const Key = String(Name || "").trim().toLowerCase();
         const Definition = Registry.get(Key);
         if (!Definition) return false;
@@ -693,12 +760,24 @@
                 if (Root.style.getPropertyValue(Property)) Root.style.removeProperty(Property);
             }
             Root.dataset.storyGradient = Key;
+            CommitBackdropTheme(Key, Options);
+            return true;
+        }
+
+        // The shell paints registered layers directly. Avoid rewriting root
+        // gradient tokens on each route and invalidating the full-page observer.
+        if (document.getElementById("StoryShellRoot")) {
+            Root.dataset.storyGradient = Key;
+            CommitBackdropTheme(Key, Options);
             return true;
         }
 
         const ThemeIsUnchanged = Root.dataset.storyGradient === Key &&
             Properties.every(([Property, Value]) => Root.style.getPropertyValue(Property) === Value);
-        if (ThemeIsUnchanged) return true;
+        if (ThemeIsUnchanged) {
+            CommitBackdropTheme(Key, Options);
+            return true;
+        }
 
         Root.dataset.storyGradient = Key;
         for (const [Property, Value] of Properties) {
@@ -706,6 +785,7 @@
                 Root.style.setProperty(Property, Value);
             }
         }
+        CommitBackdropTheme(Key, Options);
         return true;
     }
 
@@ -713,7 +793,7 @@
     // The active child keeps native gradients on its content surfaces, but its
     // document canvas becomes transparent so switching frames never swaps or
     // reconstructs a second full-screen gradient.
-    function AttachHostedFrame(Frame) {
+    async function AttachHostedFrame(Frame, IsCurrent = () => true) {
         if (!Frame) return false;
 
         let ChildDocument;
@@ -737,7 +817,21 @@
         if (HostBody.dataset.storyGradientTheme !== Theme) {
             HostBody.dataset.storyGradientTheme = Theme;
         }
-        if (!SetTheme(Theme)) return false;
+        if (!SetTheme(Theme, { deferBackdrop: true })) return false;
+
+        const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+        const Layers = EnsureGradientBackdropLayers(Backdrop);
+        if (!Backdrop || !Layers.has(Theme)) return false;
+        if (Backdrop.dataset.storyGradientActiveTheme !== Theme) {
+            await new Promise(Resolve => requestAnimationFrame(() =>
+                requestAnimationFrame(Resolve)
+            ));
+        }
+        if (typeof IsCurrent === "function" && !IsCurrent()) {
+            return { theme: Theme, hosted: false, cancelled: true };
+        }
+        if (!ActivateGradientBackdrop(Theme, Backdrop)) return false;
+        if (DeferredBackdropTheme === Theme) DeferredBackdropTheme = "";
 
         ChildDocument.documentElement.dataset.storyShellHosted = "1";
         Frame.style.setProperty("background", "transparent", "important");
@@ -747,8 +841,8 @@
         return Object.freeze({ theme: Theme, hosted: true });
     }
 
-    function ApplyTheme() {
-        return SetTheme(DetectTheme());
+    function ApplyTheme(Options = {}) {
+        return SetTheme(DetectTheme(), Options);
     }
 
     function EnsureGlobalGradientBackdrop() {
@@ -769,6 +863,8 @@
         if (Backdrop.parentElement !== Body || Body.firstElementChild !== Backdrop) {
             Body.insertBefore(Backdrop, Body.firstChild);
         }
+        EnsureGradientBackdropLayers(Backdrop);
+        if (!DeferredBackdropTheme) ActivateGradientBackdrop(DetectTheme(), Backdrop);
         return Backdrop;
     }
 
@@ -842,7 +938,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.7",
+        version: "2.4.8",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -932,7 +1028,8 @@
 
         if (ThemeChanged) {
             const PreviousTheme = String(Root.dataset.storyGradient || "");
-            ApplyTheme();
+            const NextTheme = DetectTheme();
+            ApplyTheme({ deferBackdrop: DeferredBackdropTheme === NextTheme });
             const CurrentTheme = String(Root.dataset.storyGradient || "");
             const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
             if (Backdrop) Backdrop.dataset.storyGradient = "theme-" + DetectTheme();
@@ -982,5 +1079,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "12";
+    Root.dataset.storyGradientTagger = "13";
 })();
