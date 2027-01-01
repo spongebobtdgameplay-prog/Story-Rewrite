@@ -753,6 +753,7 @@ async function InspectShellGradientHandoff(Page) {
                 backdropDisplay: BackdropStyle.display,
                 backdropPosition: BackdropStyle.position,
                 backdropImage: ActiveLayerStyle?.backgroundImage || "",
+                activeLayerColor: ActiveLayerStyle?.backgroundColor || "",
                 activeTheme: ActiveLayer?.dataset.storyGradientBackdropTheme || "",
                 activeLayerCount: Backdrop.querySelectorAll('.StoryGlobalGradientLayer[data-story-gradient-backdrop-active="true"]').length,
                 layerCount: Backdrop.querySelectorAll(":scope > .StoryGlobalGradientLayer").length,
@@ -778,10 +779,16 @@ async function InspectShellGradientHandoff(Page) {
             };
         });
 
+        // account-settings intentionally uses the registered solid brown
+        // canvas (no CSS gradient). Every other shell theme must retain its
+        // native gradient image during the iframe handoff.
+        const BackdropAppearanceValid = Child.theme === "account-settings"
+            ? Host?.backdropImage === "none" && Host?.activeLayerColor === "rgb(141, 104, 73)"
+            : IsGradientString(Host?.backdropImage);
         if (!Host || Host.theme !== Child.theme
             || Host.backdropDisplay !== "block"
             || Host.backdropPosition !== "fixed"
-            || !IsGradientString(Host.backdropImage)
+            || !BackdropAppearanceValid
             || Host.activeTheme !== Child.theme
             || Host.activeLayerCount !== 1
             || Host.layerCount < 10
