@@ -160,7 +160,7 @@ assert.ok(MainHtml.includes(`build-version.js?v=20270101-build-v${BuildVersionDi
 assert.ok(MainHtml.includes(`shell-ui.js?v=20270101-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
 assert.ok(MainHtml.includes('data-story-gradient-compositor-layer="after"'), "The hero gradient must be isolated on its dedicated pseudo surface.");
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.9"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.5.0"'));
 
 
 const Shell = fs.readFileSync("shell.js", "utf8");
