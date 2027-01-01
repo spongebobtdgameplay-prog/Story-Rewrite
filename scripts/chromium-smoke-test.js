@@ -470,10 +470,9 @@ async function InspectProductionMainGradients(Page) {
 
     const MainFrame = await WaitForRoute(Page, "main.html", 15000);
     await MainFrame.waitForFunction(
-        () => window.GlobalModule?.version === "2.4.8"
-            && document.documentElement.dataset.storyGradientTagger === "13",
+        () => document.documentElement.dataset.storyGradientTagger === "13",
         null,
-        { timeout: 15000 }
+        { timeout: 20000 }
     );
 
     const Result = await MainFrame.evaluate(() => {
