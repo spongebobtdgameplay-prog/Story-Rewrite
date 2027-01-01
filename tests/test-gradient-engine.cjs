@@ -30,6 +30,13 @@ assert.match(Source, /function HandleGradientMutations\(Records\)/);
 assert.match(Source, /function RepairGradients\(\)/);
 assert.match(Source, /async function AttachHostedFrame\(Frame, IsCurrent = \(\) => true\)/);
 assert.match(Source, /function EnsureGradientBackdropLayers\(Backdrop\)/);
+const BackdropPreparation = Source.match(
+    /function EnsureGradientBackdropLayers\(Backdrop\) \{([\s\S]*?)function ActivateGradientBackdrop/
+)?.[1] || "";
+assert.match(BackdropPreparation, /const IsNewLayer = !Layer \|\| Layer\.parentElement !== Backdrop/);
+assert.match(BackdropPreparation, /if \(IsNewLayer\) Style\.setProperty\("opacity", "0\.0001"\)/);
+assert.doesNotMatch(BackdropPreparation, /\["opacity",\s*"0\.0001"\]/,
+    "Preparing a destination theme must not reset opacity on the currently active layer.");
 assert.match(Source, /function ActivateGradientBackdrop\(Name/);
 assert.match(Source, /function CommitBackdropTheme\(Key, Options = \{\}\)/);
 assert.match(Source, /data-story-gradient-backdrop-active/);
@@ -55,7 +62,7 @@ assert.match(Source, /!HasDedicatedCompositorLayer/);
 assert.doesNotMatch(Source, /Element\.classList\.contains\("HomeHero"\)/, "The shared engine must not identify one page by class name.");
 assert.match(Source, /Record\.attributeName === "data-story-gradient-compositor-layer"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4\.9"/);
+assert.match(Source, /version: "2\.5\.0"/);
 assert.match(Source, /Root\.dataset\.storyGradientTagger = "14"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);

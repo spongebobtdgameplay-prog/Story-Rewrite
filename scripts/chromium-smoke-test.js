@@ -599,17 +599,17 @@ async function InspectProductionMainGradients(Page) {
 
     const Failures = [];
     if (Result.theme !== "home") Failures.push("main route did not select the home gradient theme");
-    if (Result.module.version !== "2.4.9" || Result.module.tagger !== "14"
+    if (Result.module.version !== "2.5.0" || Result.module.tagger !== "14"
         || Result.module.cssImports !== 1 || Result.module.jsImports !== 1
-        || Result.module.metadata !== "2.4.9" || Result.module.discovered < 1
+        || Result.module.metadata !== "2.5.0" || Result.module.discovered < 1
         || Result.module.composited < 1 || Result.module.rasterized !== 0) {
         Failures.push("GlobalModule did not initialize exactly once with the expected compositor registry");
     }
-    if (Result.buildBadge && !Result.buildBadge.includes("v3.56")) {
+    if (Result.buildBadge && !Result.buildBadge.includes("v3.57")) {
         Failures.push("visible frontend build badge is stale: " + Result.buildBadge);
     }
     if (!Result.shell || !Result.shell.frameHosted || Result.shell.theme !== Result.theme
-        || Result.shell.moduleVersion !== "2.4.9") {
+        || Result.shell.moduleVersion !== "2.5.0") {
         Failures.push("the active route did not hand off its theme to the shell GlobalModule");
     }
     if (!Result.childBackdrop || Result.childBackdrop.display !== "none") {
@@ -746,10 +746,44 @@ async function InspectProductionMainGradients(Page) {
 
 async function InspectShellGradientHandoff(Page) {
     async function InspectRoute(Route) {
-        const Accepted = await Page.evaluate(Value =>
-            Boolean(window.StoryShell?.Navigate?.(Value)), Route
-        );
-        if (!Accepted) throw new Error("The persistent shell rejected route " + Route + ".");
+        const Transition = await Page.evaluate(Value => {
+            const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
+            const PreviousTheme = Backdrop?.dataset.storyGradientActiveTheme || "";
+            const PreviousLayer = PreviousTheme
+                ? Backdrop.querySelector('.StoryGlobalGradientLayer[data-story-gradient-backdrop-theme="' + PreviousTheme + '"]')
+                : null;
+            const PreviousOpacityBeforeNavigate = PreviousLayer
+                ? getComputedStyle(PreviousLayer).opacity : "";
+            const Frame = [...document.querySelectorAll("iframe.StoryShellFrame")]
+                .find(Item => String(Item.dataset.storyRoute || "").split(/[?#]/)[0] === Value);
+            const TargetWasLoaded = Frame?.dataset.storyLoaded === "1";
+            const TargetTheme = Frame?.contentWindow?.GlobalModule?.gradients?.detectTheme?.() || "";
+            const Accepted = Boolean(window.StoryShell?.Navigate?.(Value));
+            const PreviousOpacityAfterNavigate = PreviousLayer
+                ? getComputedStyle(PreviousLayer).opacity : "";
+            return {
+                accepted: Accepted,
+                previousTheme: PreviousTheme,
+                targetTheme: TargetTheme,
+                targetWasLoaded: TargetWasLoaded,
+                previousOpacityBeforeNavigate: PreviousOpacityBeforeNavigate,
+                previousOpacityAfterNavigate: PreviousOpacityAfterNavigate,
+                activeThemeAfterNavigate: Backdrop?.dataset.storyGradientActiveTheme || ""
+            };
+        }, Route);
+        if (!Transition.accepted) throw new Error("The persistent shell rejected route " + Route + ".");
+        const RequiresPrewarmCheck = Transition.targetWasLoaded
+            && Transition.previousTheme
+            && Transition.targetTheme
+            && Transition.previousTheme !== Transition.targetTheme;
+        const PreservedPreviousCanvas = !RequiresPrewarmCheck
+            || (Transition.previousOpacityBeforeNavigate === "1"
+                && Transition.previousOpacityAfterNavigate === "1"
+                && Transition.activeThemeAfterNavigate === Transition.previousTheme);
+        if (!PreservedPreviousCanvas) {
+            throw new Error("The previous gradient canvas was hidden during destination prewarming on "
+                + Route + ": " + JSON.stringify(Transition));
+        }
 
         await Page.waitForFunction(
             Value => window.StoryShell?.GetCurrentRoute?.() === Value,
@@ -835,7 +869,7 @@ async function InspectShellGradientHandoff(Page) {
             || Host.frameBackgroundColor !== "rgba(0, 0, 0, 0)"
             || Host.frameBackgroundImage !== "none"
             || !Child.hosted
-            || Child.moduleVersion !== "2.4.9"
+            || Child.moduleVersion !== "2.5.0"
             || Child.backdropDisplay !== "none") {
             throw new Error("Shell/iframe gradient ownership was not unified on " + Route + ": "
                 + JSON.stringify({ host: Host, child: Child }));
@@ -843,7 +877,13 @@ async function InspectShellGradientHandoff(Page) {
         if (Route === "main.html" && !IsGradientString(Child.heroAfterImage)) {
             throw new Error("The home hero's authored gradient did not survive shell canvas handoff.");
         }
-        return { route: Route, host: Host, child: Child };
+        return {
+            route: Route,
+            host: Host,
+            child: Child,
+            transition: Transition,
+            previousCanvasPreservedDuringPrewarm: PreservedPreviousCanvas
+        };
     }
 
     const RouteSequence = [
@@ -866,8 +906,10 @@ async function InspectShellGradientHandoff(Page) {
             activeTheme: Item.host.activeTheme,
             activeLayerCount: Item.host.activeLayerCount,
             layerCount: Item.host.layerCount,
-            frameOpacity: Item.host.frameOpacity
+            frameOpacity: Item.host.frameOpacity,
+            previousCanvasPreservedDuringPrewarm: Item.previousCanvasPreservedDuringPrewarm
         })),
+        transitionPrewarmChecks: RouteChecks.map(Item => Item.transition),
         homeAfterReturn: Home
     };
 }

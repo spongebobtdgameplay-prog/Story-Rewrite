@@ -667,7 +667,8 @@
         }
         for (const [Name, Definition] of Registry) {
             let Layer = Layers.get(Name);
-            if (!Layer || Layer.parentElement !== Backdrop) {
+            const IsNewLayer = !Layer || Layer.parentElement !== Backdrop;
+            if (IsNewLayer) {
                 Layer = document.createElement("div");
                 Layer.className = "StoryGlobalGradientLayer";
                 Layer.dataset.storyGradientBackdropTheme = Name;
@@ -682,12 +683,17 @@
                 ["background-repeat", Definition.repeat],
                 ["background-size", Definition.size],
                 ["background-position", Definition.position],
-                ["background-attachment", Definition.attachment],
-                ["opacity", "0.0001"]
+                ["background-attachment", Definition.attachment]
             ];
             for (const [Property, Value] of Values) {
                 if (Style.getPropertyValue(Property) !== Value) Style.setProperty(Property, Value);
             }
+
+            // Preparing a destination theme must never fade the currently active
+            // canvas. AttachHostedFrame() waits two animation frames after this
+            // function returns so the destination can be prewarmed; only brand-new
+            // layers receive the near-transparent initial opacity.
+            if (IsNewLayer) Style.setProperty("opacity", "0.0001");
         }
         return Layers;
     }
@@ -965,7 +971,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.9",
+        version: "2.5.0",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
