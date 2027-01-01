@@ -51,7 +51,7 @@ assert.doesNotMatch(Source, /Element\.classList\.contains\("HomeHero"\)/, "The s
 assert.match(Source, /Record\.attributeName === "data-story-gradient-compositor-layer"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
 assert.match(Source, /version: "2\.4\.8"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "12"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "13"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
