@@ -470,7 +470,7 @@ async function InspectProductionMainGradients(Page) {
 
     const MainFrame = await WaitForRoute(Page, "main.html", 15000);
     await MainFrame.waitForFunction(
-        () => document.documentElement.dataset.storyGradientTagger === "13",
+        () => document.documentElement.dataset.storyGradientTagger === "14",
         null,
         { timeout: 20000 }
     );
@@ -599,17 +599,17 @@ async function InspectProductionMainGradients(Page) {
 
     const Failures = [];
     if (Result.theme !== "home") Failures.push("main route did not select the home gradient theme");
-    if (Result.module.version !== "2.4.8" || Result.module.tagger !== "13"
+    if (Result.module.version !== "2.4.9" || Result.module.tagger !== "14"
         || Result.module.cssImports !== 1 || Result.module.jsImports !== 1
-        || Result.module.metadata !== "2.4.8" || Result.module.discovered < 1
+        || Result.module.metadata !== "2.4.9" || Result.module.discovered < 1
         || Result.module.composited < 1 || Result.module.rasterized !== 0) {
         Failures.push("GlobalModule did not initialize exactly once with the expected compositor registry");
     }
-    if (Result.buildBadge && !Result.buildBadge.includes("v3.55")) {
+    if (Result.buildBadge && !Result.buildBadge.includes("v3.56")) {
         Failures.push("visible frontend build badge is stale: " + Result.buildBadge);
     }
     if (!Result.shell || !Result.shell.frameHosted || Result.shell.theme !== Result.theme
-        || Result.shell.moduleVersion !== "2.4.8") {
+        || Result.shell.moduleVersion !== "2.4.9") {
         Failures.push("the active route did not hand off its theme to the shell GlobalModule");
     }
     if (!Result.childBackdrop || Result.childBackdrop.display !== "none") {
@@ -679,6 +679,42 @@ async function InspectProductionMainGradients(Page) {
         Style.remove();
         return { initial: Initial, updated: Updated, pseudo: PseudoState };
     });
+    const MutationFiltering = await MainFrame.evaluate(async () => {
+        const WaitForPaint = () => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+        );
+        const Probe = document.createElement("div");
+        Probe.id = "StoryMainStyleMutationProbe";
+        Probe.style.backgroundImage = "linear-gradient(45deg, #123456, #654321)";
+        document.body.appendChild(Probe);
+        await WaitForPaint();
+
+        const ReadTagPasses = () => Number(window.GlobalModule?.gradients?.tagPasses?.() ?? -1);
+        const BeforeLayoutChange = ReadTagPasses();
+        Probe.style.width = "128px";
+        await WaitForPaint();
+        const AfterLayoutChange = ReadTagPasses();
+
+        Probe.style.backgroundImage = "radial-gradient(circle, #123456, #654321)";
+        await WaitForPaint();
+        const AfterGradientChange = ReadTagPasses();
+        const Result = {
+            layoutOnlyTagPasses: AfterLayoutChange - BeforeLayoutChange,
+            gradientChangeTagPasses: AfterGradientChange - AfterLayoutChange,
+            managedAfterGradientChange: Probe.dataset.storyGradientManaged === "global-module",
+            backgroundImage: getComputedStyle(Probe).backgroundImage
+        };
+        Probe.remove();
+        return Result;
+    });
+    const MutationFilteringPassed = MutationFiltering.layoutOnlyTagPasses === 0
+        && MutationFiltering.gradientChangeTagPasses >= 1
+        && MutationFiltering.managedAfterGradientChange
+        && IsGradientString(MutationFiltering.backgroundImage);
+    if (!MutationFilteringPassed) {
+        Failures.push("GlobalModule re-scanned layout-only inline style changes or missed a real gradient change");
+    }
+
     const DynamicPassed = Dynamic.initial.managed && Dynamic.initial.compositor
         && HasOpacityOrTransform(Dynamic.initial.willChange, "opacity")
         && Dynamic.updated.managed && Dynamic.updated.compositor
@@ -702,7 +738,8 @@ async function InspectProductionMainGradients(Page) {
         backdrop: Result.backdrop,
         hero: Result.hero,
         surfaceGroups: Result.surfaceGroups,
-        dynamicGradientCoverage: Dynamic
+        dynamicGradientCoverage: Dynamic,
+        styleMutationFiltering: MutationFiltering
     };
 }
 
@@ -798,7 +835,7 @@ async function InspectShellGradientHandoff(Page) {
             || Host.frameBackgroundColor !== "rgba(0, 0, 0, 0)"
             || Host.frameBackgroundImage !== "none"
             || !Child.hosted
-            || Child.moduleVersion !== "2.4.8"
+            || Child.moduleVersion !== "2.4.9"
             || Child.backdropDisplay !== "none") {
             throw new Error("Shell/iframe gradient ownership was not unified on " + Route + ": "
                 + JSON.stringify({ host: Host, child: Child }));

@@ -6,6 +6,8 @@
     const SurfaceRegistry = new Map();
     const SurfaceStates = new WeakMap();
     const BackdropLayerCache = new WeakMap();
+    const GradientInlineStyleSignatures = new WeakMap();
+    let GradientTagPasses = 0;
     let DeferredBackdropTheme = "";
 
     function IsCssGradientImage(Value) {
@@ -878,11 +880,36 @@
         }
     }
 
+    // Layout-only inline style churn (width, position, transforms, etc.) cannot
+    // change whether an element owns a native CSS gradient. Keep a compact signature
+    // of background images and GlobalModule gradient tokens so the observer can skip
+    // those unrelated updates without losing dynamic inline-gradient discovery.
+    function GetGradientInlineStyleSignature(Element) {
+        const Style = Element?.style;
+        if (!Style) return "";
+        const Properties = ["background", "background-image"].map(Property =>
+            Property + ":" + Style.getPropertyValue(Property)
+                + "!" + Style.getPropertyPriority(Property)
+        );
+        for (let Index = 0; Index < Style.length; Index += 1) {
+            const Property = String(Style.item(Index) || "");
+            const Normalized = Property.toLowerCase();
+            if (Normalized.startsWith("--story-gradient-")
+                || Normalized.startsWith("--story-theme-image-")) {
+                Properties.push(Property + ":" + Style.getPropertyValue(Property)
+                    + "!" + Style.getPropertyPriority(Property));
+            }
+        }
+        return Properties.sort().join("\u001f");
+    }
+
     // Discover native CSS gradients without changing how Chromium paints them.
     // The browser owns the actual gradient rendering; this registry only identifies
     // existing gradients and keeps newly inserted subtrees discoverable.
     function TagGradientElement(Element) {
         if (!Element || Element.nodeType !== 1) return false;
+        GradientTagPasses += 1;
+        GradientInlineStyleSignatures.set(Element, GetGradientInlineStyleSignature(Element));
         const Style = window.getComputedStyle(Element);
         const OwnTag = IsCssGradientImage(Style.backgroundImage) ? "native" : "";
         const BeforeStyle = window.getComputedStyle(Element, "::before");
@@ -938,7 +965,7 @@
     }
 
     window.GlobalModule = Object.freeze({
-        version: "2.4.8",
+        version: "2.4.9",
         gradients: Object.freeze({
             registerTheme: RegisterTheme,
             setTheme: SetTheme,
@@ -952,6 +979,7 @@
             applySurfaces: ApplySurfaceTree,
             surfaceThemes: () => Array.from(SurfaceRegistry.keys()),
             tag: TagGradientTree,
+            tagPasses: () => GradientTagPasses,
             taggedElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
             discoveredElements: () => document.querySelectorAll('[data-story-gradient-managed="global-module"]').length,
             compositedElements: () => document.querySelectorAll('[data-story-gradient-compositor="global-module"], [data-story-gradient-before="native"], [data-story-gradient-after="native"]').length,
@@ -1018,8 +1046,15 @@
                 StylesheetChanged = true;
                 continue;
             }
+            if (Record.attributeName === "style") {
+                const NextSignature = GetGradientInlineStyleSignature(Record.target);
+                const PreviousSignature = GradientInlineStyleSignatures.get(Record.target) || "";
+                if (NextSignature !== PreviousSignature) {
+                    ChangedElements.set(Record.target, "style");
+                }
+                continue;
+            }
             if (Record.attributeName === "class"
-                || Record.attributeName === "style"
                 || Record.attributeName === "data-story-gradient-surface"
                 || Record.attributeName === "data-story-gradient-compositor-layer") {
                 ChangedElements.set(Record.target, Record.attributeName);
@@ -1079,5 +1114,5 @@
         GradientObserver.observe(Root, ObserverOptions);
     }
 
-    Root.dataset.storyGradientTagger = "13";
+    Root.dataset.storyGradientTagger = "14";
 })();

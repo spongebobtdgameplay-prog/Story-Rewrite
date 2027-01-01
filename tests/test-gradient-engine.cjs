@@ -37,6 +37,11 @@ assert.match(Source, /DeferredBackdropTheme/);
 assert.match(Source, /attachFrame: AttachHostedFrame/);
 assert.match(Source, /ChildDocument\.documentElement\.dataset\.storyShellHosted = "1"/);
 assert.match(Source, /function TagGradientElement\(Element\)/);
+assert.match(Source, /const GradientInlineStyleSignatures = new WeakMap\(\)/);
+assert.match(Source, /function GetGradientInlineStyleSignature\(Element\)/);
+assert.match(Source, /const NextSignature = GetGradientInlineStyleSignature\(Record\.target\)/);
+assert.match(Source, /if \(NextSignature !== PreviousSignature\)/);
+assert.match(Source, /tagPasses: \(\) => GradientTagPasses/);
 assert.match(Source, /function TagGradientTree\(Element = document\.body \|\| Root\)/);
 assert.match(Source, /TagGradientTree\(document\.body\);/);
 assert.match(Source, /function GetCssGradientRootStyleSignature\(\)/);
@@ -50,8 +55,8 @@ assert.match(Source, /!HasDedicatedCompositorLayer/);
 assert.doesNotMatch(Source, /Element\.classList\.contains\("HomeHero"\)/, "The shared engine must not identify one page by class name.");
 assert.match(Source, /Record\.attributeName === "data-story-gradient-compositor-layer"/);
 assert.match(Source, /compositedElements: \(\) => document\.querySelectorAll/);
-assert.match(Source, /version: "2\.4\.8"/);
-assert.match(Source, /Root\.dataset\.storyGradientTagger = "13"/);
+assert.match(Source, /version: "2\.4\.9"/);
+assert.match(Source, /Root\.dataset\.storyGradientTagger = "14"/);
 assert.match(Source, /TagGradientElement\(Element\);/);
 assert.match(Source, /for \(const \[Element, AttributeName\] of ChangedElements\)/);
 assert.doesNotMatch(Source, /SetGradientTag\(Element, "data-story-gradient",/,
@@ -136,8 +141,8 @@ for (const Number of ["046", "047", "048", "049", "050", "051", "058", "059", "0
 }
 
 const MainHtml = fs.readFileSync("main.html", "utf8");
-assert.ok(MainHtml.includes("global-module.css?v=20270101-gradient-layer-cache1"));
-assert.ok(MainHtml.includes("global-module.js?v=20270101-gradient-layer-cache1"));
+assert.ok(MainHtml.includes("global-module.css?v=20270101-gradient-inline-style-filter1"));
+assert.ok(MainHtml.includes("global-module.js?v=20270101-gradient-inline-style-filter1"));
 const BuildScript = fs.readFileSync("build-version.js", "utf8");
 const ShellUiScript = fs.readFileSync("shell-ui.js", "utf8");
 const BuildVersion = BuildScript.match(/const STORY_BUILD_VERSION = "([^"]+)"/)?.[1] || "";
@@ -148,7 +153,7 @@ assert.ok(MainHtml.includes(`build-version.js?v=20270101-build-v${BuildVersionDi
 assert.ok(MainHtml.includes(`shell-ui.js?v=20270101-build-v${BuildVersionDigits}`));
 assert.ok(MainHtml.includes('body data-story-gradient-theme="home"'));
 assert.ok(MainHtml.includes('data-story-gradient-compositor-layer="after"'), "The hero gradient must be isolated on its dedicated pseudo surface.");
-assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.8"'));
+assert.ok(MainHtml.includes('name="story-rewrite-global-module" content="2.4.9"'));
 
 
 const Shell = fs.readFileSync("shell.js", "utf8");
