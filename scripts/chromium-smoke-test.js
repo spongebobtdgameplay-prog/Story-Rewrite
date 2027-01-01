@@ -470,8 +470,8 @@ async function InspectProductionMainGradients(Page) {
 
     const MainFrame = await WaitForRoute(Page, "main.html", 15000);
     await MainFrame.waitForFunction(
-        () => window.GlobalModule?.version === "2.4.7"
-            && document.documentElement.dataset.storyGradientTagger === "12",
+        () => window.GlobalModule?.version === "2.4.8"
+            && document.documentElement.dataset.storyGradientTagger === "13",
         null,
         { timeout: 15000 }
     );
@@ -547,6 +547,9 @@ async function InspectProductionMainGradients(Page) {
         const HeroStyle = Hero ? getComputedStyle(Hero) : null;
         const HeroAfter = Hero ? getComputedStyle(Hero, "::after") : null;
         const BackdropStyle = Backdrop && HostDocument ? HostDocument.defaultView.getComputedStyle(Backdrop) : null;
+        const ActiveBackdropLayer = Backdrop?.querySelector('.StoryGlobalGradientLayer[data-story-gradient-backdrop-active="true"]') || null;
+        const ActiveBackdropStyle = ActiveBackdropLayer && HostDocument
+            ? HostDocument.defaultView.getComputedStyle(ActiveBackdropLayer) : null;
         const ChildBackdropStyle = ChildBackdrop ? getComputedStyle(ChildBackdrop) : null;
         const Badge = document.querySelector(".StoryBuildVersion");
         return {
@@ -569,7 +572,12 @@ async function InspectProductionMainGradients(Page) {
             },
             backdrop: Backdrop && BackdropStyle ? {
                 position: BackdropStyle.position,
-                backgroundImage: BackdropStyle.backgroundImage,
+                backgroundImage: ActiveBackdropStyle?.backgroundImage || "",
+                activeTheme: ActiveBackdropLayer?.dataset.storyGradientBackdropTheme || "",
+                activeLayerCount: Backdrop.querySelectorAll('.StoryGlobalGradientLayer[data-story-gradient-backdrop-active="true"]').length,
+                layerCount: Backdrop.querySelectorAll(":scope > .StoryGlobalGradientLayer").length,
+                activeLayerOpacity: ActiveBackdropStyle?.opacity || "",
+                activeLayerWillChange: ActiveBackdropStyle?.willChange || "",
                 willChange: BackdropStyle.willChange,
                 transform: BackdropStyle.transform
             } : null,
@@ -592,17 +600,17 @@ async function InspectProductionMainGradients(Page) {
 
     const Failures = [];
     if (Result.theme !== "home") Failures.push("main route did not select the home gradient theme");
-    if (Result.module.version !== "2.4.7" || Result.module.tagger !== "12"
+    if (Result.module.version !== "2.4.8" || Result.module.tagger !== "13"
         || Result.module.cssImports !== 1 || Result.module.jsImports !== 1
-        || Result.module.metadata !== "2.4.7" || Result.module.discovered < 1
+        || Result.module.metadata !== "2.4.8" || Result.module.discovered < 1
         || Result.module.composited < 1 || Result.module.rasterized !== 0) {
         Failures.push("GlobalModule did not initialize exactly once with the expected compositor registry");
     }
-    if (Result.buildBadge && !Result.buildBadge.includes("v3.54")) {
+    if (Result.buildBadge && !Result.buildBadge.includes("v3.55")) {
         Failures.push("visible frontend build badge is stale: " + Result.buildBadge);
     }
     if (!Result.shell || !Result.shell.frameHosted || Result.shell.theme !== Result.theme
-        || Result.shell.moduleVersion !== "2.4.7") {
+        || Result.shell.moduleVersion !== "2.4.8") {
         Failures.push("the active route did not hand off its theme to the shell GlobalModule");
     }
     if (!Result.childBackdrop || Result.childBackdrop.display !== "none") {
@@ -610,9 +618,14 @@ async function InspectProductionMainGradients(Page) {
     }
     if (!Result.backdrop || Result.backdrop.position !== "fixed"
         || !IsGradientString(Result.backdrop.backgroundImage)
+        || Result.backdrop.activeTheme !== "home"
+        || Result.backdrop.activeLayerCount !== 1
+        || Result.backdrop.layerCount < 10
+        || Result.backdrop.activeLayerOpacity !== "1"
+        || !HasOpacityOrTransform(Result.backdrop.activeLayerWillChange, "opacity")
         || !HasOpacityOrTransform(Result.backdrop.willChange, "transform")
         || Result.backdrop.transform === "none") {
-        Failures.push("the shell-owned viewport backdrop lost its dedicated compositor layer");
+        Failures.push("the shell backdrop did not retain one active, prewarmed registered theme layer");
     }
     if (!Result.hero || Result.hero.marker !== "after" || !Result.hero.managed
         || Result.hero.backgroundImage !== "none"
@@ -716,6 +729,17 @@ async function InspectShellGradientHandoff(Page) {
         );
         await Page.waitForTimeout(100);
 
+        await Page.waitForFunction(Value => {
+            const FrameElement = [...document.querySelectorAll("iframe.StoryShellFrame")]
+                .find(Item => String(Item.dataset.storyRoute || "").split(/[?#]/)[0] === Value);
+            if (!FrameElement || FrameElement.style.opacity !== "1"
+                || getComputedStyle(FrameElement).visibility !== "visible") return false;
+            const Theme = FrameElement.contentWindow?.GlobalModule?.gradients?.detectTheme?.() || "";
+            const ActiveLayer = document.getElementById("StoryGlobalGradientBackdrop")
+                ?.querySelector('.StoryGlobalGradientLayer[data-story-gradient-backdrop-active="true"]');
+            return ActiveLayer?.dataset.storyGradientBackdropTheme === Theme;
+        }, Route, { timeout: 15000 });
+
         const Host = await Page.evaluate(Value => {
             const Backdrop = document.getElementById("StoryGlobalGradientBackdrop");
             const FrameElement = [...document.querySelectorAll("iframe.StoryShellFrame")]
@@ -723,13 +747,21 @@ async function InspectShellGradientHandoff(Page) {
             if (!Backdrop || !FrameElement) return null;
             const BackdropStyle = getComputedStyle(Backdrop);
             const FrameStyle = getComputedStyle(FrameElement);
+            const ActiveLayer = Backdrop.querySelector('.StoryGlobalGradientLayer[data-story-gradient-backdrop-active="true"]');
+            const ActiveLayerStyle = ActiveLayer ? getComputedStyle(ActiveLayer) : null;
             return {
                 theme: document.body.dataset.storyGradientTheme || "",
                 backdropDisplay: BackdropStyle.display,
                 backdropPosition: BackdropStyle.position,
-                backdropImage: BackdropStyle.backgroundImage,
+                backdropImage: ActiveLayerStyle?.backgroundImage || "",
+                activeTheme: ActiveLayer?.dataset.storyGradientBackdropTheme || "",
+                activeLayerCount: Backdrop.querySelectorAll('.StoryGlobalGradientLayer[data-story-gradient-backdrop-active="true"]').length,
+                layerCount: Backdrop.querySelectorAll(":scope > .StoryGlobalGradientLayer").length,
                 frameBackgroundColor: FrameStyle.backgroundColor,
-                frameBackgroundImage: FrameStyle.backgroundImage
+                frameBackgroundImage: FrameStyle.backgroundImage,
+                frameOpacity: FrameStyle.opacity,
+                frameVisibility: FrameStyle.visibility,
+                framePointerEvents: FrameStyle.pointerEvents
             };
         }, Route);
         const Child = await Frame.evaluate(() => {
@@ -751,10 +783,16 @@ async function InspectShellGradientHandoff(Page) {
             || Host.backdropDisplay !== "block"
             || Host.backdropPosition !== "fixed"
             || !IsGradientString(Host.backdropImage)
+            || Host.activeTheme !== Child.theme
+            || Host.activeLayerCount !== 1
+            || Host.layerCount < 10
+            || Host.frameOpacity !== "1"
+            || Host.frameVisibility !== "visible"
+            || Host.framePointerEvents !== "auto"
             || Host.frameBackgroundColor !== "rgba(0, 0, 0, 0)"
             || Host.frameBackgroundImage !== "none"
             || !Child.hosted
-            || Child.moduleVersion !== "2.4.7"
+            || Child.moduleVersion !== "2.4.8"
             || Child.backdropDisplay !== "none") {
             throw new Error("Shell/iframe gradient ownership was not unified on " + Route + ": "
                 + JSON.stringify({ host: Host, child: Child }));
@@ -765,14 +803,28 @@ async function InspectShellGradientHandoff(Page) {
         return { route: Route, host: Host, child: Child };
     }
 
-    const Levels = await InspectRoute("levels.html");
-    const Home = await InspectRoute("main.html");
+    const RouteSequence = [
+        "levels.html", "main.html",
+        "settings.html", "main.html",
+        "social.html", "main.html",
+        "multiplayer.html", "main.html",
+        "levels.html", "main.html"
+    ];
+    const RouteChecks = [];
+    for (const Route of RouteSequence) RouteChecks.push(await InspectRoute(Route));
+    const Home = RouteChecks[RouteChecks.length - 1];
     const HomeFrame = await WaitForRoute(Page, "main.html", 10000);
     await EmitFrameScreenshot(HomeFrame, "production-main-gradient-shell-return");
     return {
         status: "passed",
         singleBackdropAcrossRoutes: true,
-        levels: Levels,
+        repeatedRouteSwitches: RouteChecks.map(Item => ({
+            route: Item.route,
+            activeTheme: Item.host.activeTheme,
+            activeLayerCount: Item.host.activeLayerCount,
+            layerCount: Item.host.layerCount,
+            frameOpacity: Item.host.frameOpacity
+        })),
         homeAfterReturn: Home
     };
 }
