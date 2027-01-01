@@ -681,7 +681,7 @@
                 ["background-size", Definition.size],
                 ["background-position", Definition.position],
                 ["background-attachment", Definition.attachment],
-                ["opacity", "0.001"]
+                ["opacity", "0.0001"]
             ];
             for (const [Property, Value] of Values) {
                 if (Style.getPropertyValue(Property) !== Value) Style.setProperty(Property, Value);
@@ -698,7 +698,7 @@
         if (!Layers.has(Key)) return false;
         for (const [LayerName, Layer] of Layers) {
             const Active = LayerName === Key;
-            const Opacity = Active ? "1" : "0.001";
+            const Opacity = Active ? "1" : "0.0001";
             if (Layer.style.opacity !== Opacity) Layer.style.opacity = Opacity;
             if (Active) Layer.dataset.storyGradientBackdropActive = "true";
             else Layer.removeAttribute("data-story-gradient-backdrop-active");
