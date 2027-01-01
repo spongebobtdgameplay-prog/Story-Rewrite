@@ -1,5 +1,5 @@
 (() => {
-    const FrontendVersion = "20261231.1";
+    const FrontendVersion = "20270101.1";
     const Root = document.getElementById("StoryShellRoot");
     const InitialFrame = document.getElementById("StoryShellFrame");
     if (!Root || !InitialFrame) return;
@@ -42,6 +42,7 @@
     let TransientFrame = null;
     let ActiveFrame = InitialFrame;
     let PendingFrame = null;
+    let FrameActivationSerial = 0;
     let CurrentRoute = "main.html";
     let CurrentMusicName = "";
     const LastShellStateKey = "StoryRewriteLastShellStateV1";
@@ -532,36 +533,42 @@
     });
 
     function HideFrame(Frame) {
-        // Keep cached page documents in the render tree. display:none tears down
-        // their rendered surface; switching back then exposes a blank/repaint
-        // frame while gradients, fonts, and large page layers are reconstructed.
-        // visibility:hidden preserves the mounted page while preventing paint,
-        // hit testing, and accessibility exposure.
+        // Keep cached documents in Chromium's render tree. visibility:hidden can
+        // discard their painted surfaces and expose a blank frame when revisited.
         Frame.style.display = "block";
-        Frame.style.visibility = "hidden";
+        Frame.style.visibility = "visible";
+        Frame.style.opacity = "0";
         Frame.style.pointerEvents = "none";
         Frame.inert = true;
         Frame.setAttribute("aria-hidden", "true");
     }
 
-    function ActivateFrame(Frame, Route) {
+    async function ActivateFrame(Frame, Route) {
         if (!Frame || Frame.dataset.storyLoaded !== "1") return false;
+        const ActivationId = ++FrameActivationSerial;
+        const IsCurrentActivation = () =>
+            ActivationId === FrameActivationSerial
+            && CurrentRoute === Route
+            && Frame.dataset.storyLoaded === "1";
+
+        // Prepare the destination gradient while the current page stays visible.
+        try {
+            await window.GlobalModule?.gradients?.attachFrame?.(Frame, IsCurrentActivation);
+        } catch {}
+        if (!IsCurrentActivation()) return false;
 
         if (ActiveFrame && ActiveFrame !== Frame) {
             DispatchFrameEvent(ActiveFrame, "StoryShellDeactivate", ActiveFrame.dataset.storyRoute || "");
         }
 
-        // Transfer viewport gradient ownership to the shell before revealing the
-        // destination. The child retains all authored surface gradients, but its
-        // duplicate page backdrop is hidden by GlobalModule.
-        window.GlobalModule?.gradients?.attachFrame?.(Frame);
-
         for (const Child of Root.querySelectorAll("iframe.StoryShellFrame")) HideFrame(Child);
 
         Frame.style.display = "block";
         Frame.style.visibility = "visible";
+        Frame.style.opacity = "1";
         Frame.style.pointerEvents = "auto";
         Frame.inert = false;
+        Frame.dataset.storyEverActivated = "1";
         Frame.removeAttribute("aria-hidden");
         ActiveFrame = Frame;
         if (PendingFrame === Frame) PendingFrame = null;
@@ -684,9 +691,8 @@
         Frame.dataset.storyLoaded = "1";
         Frame.dataset.storyLoadFailed = "0";
         InstallResponsiveUiEngine(Frame);
-        // The initial frame is deliberately hidden while it loads to prevent FOUC.
-        // Reveal it as soon as its load event confirms the document is ready.
-        if (Frame === ActiveFrame) Frame.style.visibility = "visible";
+        // Keep the initial frame hidden until ActivateFrame warms its registered
+        // gradient layer and reveals the page and canvas together.
         WireFrameInteractionBridge(Frame);
         if (Frame === InitialFrame) {
             FlushAudioHost();
@@ -729,6 +735,7 @@
         // document has loaded and ActivateFrame makes them the active page.
         Frame.style.display = "block";
         Frame.style.visibility = "hidden";
+        Frame.style.opacity = "0";
         Frame.style.pointerEvents = "none";
         Frame.inert = true;
         Frame.setAttribute("aria-hidden", "true");
