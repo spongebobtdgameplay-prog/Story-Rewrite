@@ -136,8 +136,6 @@ body {
 body > .StoryGlobalGradientBackdrop {
     position: fixed;
     inset: -4px;
-    /* Retain the viewport gradient as a single composited layer while iframe
-       routes are hidden and restored, rather than repainting it on page scroll. */
     transform: translate3d(0, 0, 0);
     backface-visibility: hidden;
     will-change: transform;
@@ -145,11 +143,24 @@ body > .StoryGlobalGradientBackdrop {
     display: block;
     pointer-events: none;
     background-color: var(--story-gradient-base);
-    background-image: var(--story-global-gradient-image);
-    background-repeat: var(--story-global-gradient-repeat);
-    background-position: var(--story-global-gradient-position);
-    background-size: var(--story-global-gradient-size);
+    background-image: none;
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-size: auto;
     background-attachment: scroll;
+}
+
+/* Registered theme canvases remain mounted and composited. GlobalModule switches
+   opacity only instead of replacing the full-viewport gradient image. */
+body > .StoryGlobalGradientBackdrop > .StoryGlobalGradientLayer {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    will-change: opacity;
+    opacity: 0.001;
 }
 
 body[data-story-gradient-theme="home"] > #App {
