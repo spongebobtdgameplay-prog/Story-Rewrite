@@ -160,7 +160,7 @@ body > .StoryGlobalGradientBackdrop > .StoryGlobalGradientLayer {
     transform: translate3d(0, 0, 0);
     backface-visibility: hidden;
     will-change: opacity;
-    opacity: 0.001;
+    opacity: 0.0001;
 }
 
 body[data-story-gradient-theme="home"] > #App {
